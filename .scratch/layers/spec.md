@@ -39,6 +39,8 @@ The factory makes the process portable and shared:
      - `retro`: runs the upstream skill, then routes each finding to its layer (decision 15).
    - Owned here: `experience-review`, `ship`, `clean-up`, `setup-factory`, `acceptance-coverage`.
 
+   `acceptance-coverage` is the agent's side of the gate's coverage rule. The CLI only computes which criterion IDs lack a test. The skill takes those IDs, writes the missing tests or tags existing ones with the stack's convention, and runs `factory gate` again. `ship` calls it when the gate reports missing coverage.
+
    A fork is the fallback only when an override can't express the change. A fork records its upstream commit.
 
 3. **The Pocock planning skills become a pack**: `to-spec`, `to-tickets`, `implement`, `implement-spec`, `triage`, `wayfinder`, `grill-with-docs`, `to-questionnaire`, `setup-matt-pocock-skills`. A pack never ships a skill with a factory skill's name.
@@ -169,6 +171,7 @@ The factory makes the process portable and shared:
 19. **Reviews can run outside the agent.** `factory review <axis>` runs one review in a fresh headless session (`claude -p`, `codex exec`, `opencode run`, `pi -p`).
     - Locally it uses the person's own agent, from the command line or their config.
     - In CI it uses the agent the manifest names, so results are comparable and the API cost sits on one key. CI runs a review only when the project provides that key.
+    - A CI review is advisory: it posts its findings as a PR comment and never blocks a merge. The required job (decision 12) needs no agent: the doctor, the frozen restore and the gate are plain commands.
     - This gives every agent the same fresh-context reviews, including Pi, which has no sub-agents built in. `ship` uses it where the agent can't start sub-agents.
 
 20. **Every release is tried in every supported agent.** Before a factory release, one small change goes from `ship` to a PR in a scratch repo with each supported agent and each pack. The release notes record the result per agent. A supported agent that fails blocks the release, or leaves the supported list with a note. An agent joins the list when someone who uses it offers to run its trial; Cursor and GitHub Copilot are candidates after v1.
