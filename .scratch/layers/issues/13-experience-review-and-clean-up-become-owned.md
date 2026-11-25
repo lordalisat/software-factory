@@ -1,0 +1,11 @@
+# 13: `experience-review` and `clean-up` become owned skills
+
+**What to build:** `experience-review` and `clean-up` move into the factory as owned skills, agent-neutral, reading the run contract (serve, seed, ui widths) instead of naming Chores' scripts or ports.
+
+**Blocked by:** 06 (Pinned skills in Chores), 08 (The skill lint).
+
+**Status:** ready-for-agent
+
+- [ ] Both pass the skill lint
+- [ ] Neither names a script, folder or port; they read them from the manifest (A7)
+- [ ] `experience-review` reviews Chores' UI at the widths the run contract gives
