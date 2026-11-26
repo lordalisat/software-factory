@@ -3,9 +3,8 @@ import { chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { doctor } from '../src/doctor.js';
-import { project, validManifest } from './fixtures.js';
+import { project, validManifest, ruleResult } from './fixtures.js';
 
-const ruleResult = (dir, rule) => doctor(dir).find((r) => r.rule === rule);
 
 test("a run contract command that doesn't exist fails, naming the role and the command", () => {
   const result = ruleResult(project(undefined, { seed: null }), 'run contract');
@@ -59,4 +58,16 @@ test('the doctor never runs check', () => {
   doctor(dir);
 
   assert.equal(existsSync(join(dir, 'check-ran')), false);
+});
+
+test('a schema problem outside the run contract does not hide a missing command', () => {
+  const manifest = validManifest.replace('agents: [claude-code,', 'agents: [cursor,');
+
+  const result = ruleResult(project(manifest, { serve: null }), 'run contract');
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(
+    result.problems.map((p) => p.key),
+    ['run.serve', 'run.serve-stop'],
+  );
 });

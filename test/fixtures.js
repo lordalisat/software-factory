@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { doctor } from '../src/doctor.js';
 import { dirname, join } from 'node:path';
 
 export const validManifest = `\
@@ -48,3 +49,6 @@ export function project(manifest = validManifest, scripts = {}) {
   }
   return dir;
 }
+
+/** The doctor's result for `rule` on the project in `dir`. */
+export const ruleResult = (dir, rule) => doctor(dir).find((r) => r.rule === rule);

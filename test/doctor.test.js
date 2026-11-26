@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { doctor } from '../src/doctor.js';
-import { project, validManifest } from './fixtures.js';
+import { project, validManifest, ruleResult } from './fixtures.js';
 
 test('a conforming project passes every rule, one result per rule', () => {
   const results = doctor(project());
@@ -17,7 +17,7 @@ test('a conforming project passes every rule, one result per rule', () => {
   );
 });
 
-const schemaResult = (dir) => doctor(dir).find((r) => r.rule === 'manifest schema');
+const schemaResult = (dir) => ruleResult(dir, 'manifest schema');
 
 test('a manifest missing a required key fails, naming the key with a fix', () => {
   const result = schemaResult(project(validManifest.replace('  check: ./check\n', '')));

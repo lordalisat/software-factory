@@ -23,7 +23,7 @@ test('factory doctor prints a failing rule with the key and its fix, and exits 1
       '✗ manifest schema: run.check is missing\n' +
       '    fix: add run.check to factory.yaml: the command that runs everything a PR must pass, as CI runs it\n' +
       '- run contract: skipped\n' +
-      '- acceptance criteria: skipped\n',
+      '✓ acceptance criteria\n',
   );
   assert.equal(status, 1);
 });

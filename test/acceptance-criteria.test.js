@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { doctor } from '../src/doctor.js';
-import { project } from './fixtures.js';
+import { project, ruleResult } from './fixtures.js';
 
-const criteriaResult = (dir) => doctor(dir).find((r) => r.rule === 'acceptance criteria');
+const criteriaResult = (dir) => ruleResult(dir, 'acceptance criteria');
 
 test('an active spec for which criteria prints nothing fails, naming the spec', () => {
   const dir = project(undefined, {
@@ -49,6 +48,19 @@ test('a failing active command fails, with its output', () => {
       key: 'pack.active',
       message: 'pack.active failed: no .scratch folder',
       fix: 'make pack.active succeed: a command printing the path of each active spec, one per line',
+    },
+  ]);
+});
+
+test("a pack command that doesn't exist fails like a run contract command, without running it", () => {
+  const result = criteriaResult(project(undefined, { 'scripts/criteria': null }));
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(result.problems, [
+    {
+      key: 'pack.criteria',
+      message: "pack.criteria runs ./scripts/criteria, which doesn't exist",
+      fix: "add ./scripts/criteria to the project, or point pack.criteria in factory.yaml at a command printing a spec's acceptance-criterion IDs, given the spec's path",
     },
   ]);
 });

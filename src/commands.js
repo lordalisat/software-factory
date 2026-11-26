@@ -3,7 +3,7 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
 
 /**
- * Why `command` can't run from `dir`: "doesn't exist", "isn't executable", or null when it can.
+ * Why `command` can't run from `dir`: 'missing', 'not-executable', or null when it can.
  * The program is the command's first word: a path in the project when it has a slash, otherwise found on PATH.
  */
 export function whyNotRunnable(command, dir) {
@@ -12,8 +12,8 @@ export function whyNotRunnable(command, dir) {
     ? [resolve(dir, program)]
     : (process.env.PATH ?? '').split(delimiter).filter(Boolean).map((p) => join(p, program));
   const files = candidates.filter(isFile);
-  if (!files.length) return "doesn't exist";
-  return files.some(isExecutable) ? null : "isn't executable";
+  if (!files.length) return 'missing';
+  return files.some(isExecutable) ? null : 'not-executable';
 }
 
 /** The program `command` runs: its first word. */

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { programOf, run, whyNotRunnable } from './commands.js';
-import { MANIFEST as FILE, about, validate } from './manifest.js';
+import { COMMAND_ROLES, MANIFEST as FILE, about, validate } from './manifest.js';
 
 /**
  * Check the project in `dir` against the factory: one result per conformance rule,
@@ -10,42 +10,51 @@ import { MANIFEST as FILE, about, validate } from './manifest.js';
  */
 export function doctor(dir) {
   const { manifest, problems } = read(join(dir, FILE));
-  if (problems.length) {
-    return [
-      result('manifest', problems),
-      skip('manifest schema'),
-      skip('run contract'),
-      skip('acceptance criteria'),
-    ];
-  }
-  const invalid = validate(manifest);
+  if (problems.length) return [result('manifest', problems), skip('manifest schema'), ...RULES.map(({ rule }) => skip(rule))];
+
+  const schemaProblems = validate(manifest);
+  const sectionValid = (section) =>
+    !schemaProblems.some(({ key }) => key === FILE || key === section || key.startsWith(`${section}.`));
   return [
     result('manifest', []),
-    result('manifest schema', invalid),
-    ...(invalid.length ? [skip('run contract'), skip('acceptance criteria')] : [
-      result('run contract', runContract(manifest.run, dir)),
-      result('acceptance criteria', acceptanceCriteria(manifest.pack, dir)),
-    ]),
+    result('manifest schema', schemaProblems),
+    ...RULES.map(({ rule, needs, problems }) =>
+      sectionValid(needs) ? result(rule, problems(manifest[needs], dir)) : skip(rule),
+    ),
   ];
 }
 
-const COMMANDS = ['check', 'serve', 'serve-stop', 'seed', 'test-one', 'covered'];
+/** The rules that read one section of the manifest, and skip while that section is invalid. */
+const RULES = [
+  { rule: 'run contract', needs: 'run', problems: (contract, dir) => runContract(contract, dir) },
+  { rule: 'acceptance criteria', needs: 'pack', problems: (pack, dir) => acceptanceCriteria(pack, dir) },
+];
 
 /** Problems with the run contract's commands: each must exist and be executable. It runs none of them. */
 function runContract(contract, dir) {
-  return COMMANDS.filter((role) => contract[role] !== undefined).flatMap((role) => {
-    const why = whyNotRunnable(contract[role], dir);
-    if (!why) return [];
-    const key = `run.${role}`;
-    const program = programOf(contract[role]);
-    return [
-      {
-        key,
-        message: `${key} runs ${program}, which ${why}`,
-        fix: `${remedy(why, program)}, or point ${key} in ${FILE} at ${about(key)}`,
-      },
-    ];
-  });
+  return COMMAND_ROLES.filter((role) => contract[role] !== undefined).flatMap((role) =>
+    notRunnable(`run.${role}`, contract[role], dir),
+  );
+}
+
+/** A problem, as a list of zero or one, when the command at manifest key `key` can't run. */
+function notRunnable(key, command, dir) {
+  const why = whyNotRunnable(command, dir);
+  if (!why) return [];
+  const program = programOf(command);
+  const remedy =
+    why === 'not-executable'
+      ? `make ${program} executable (chmod +x ${program})`
+      : program.includes('/')
+        ? `add ${program} to the project`
+        : `install ${program} on PATH`;
+  return [
+    {
+      key,
+      message: `${key} runs ${program}, which ${why === 'missing' ? "doesn't exist" : "isn't executable"}`,
+      fix: `${remedy}, or point ${key} in ${FILE} at ${about(key)}`,
+    },
+  ];
 }
 
 function read(path) {
@@ -67,6 +76,9 @@ function read(path) {
 
 /** Problems with the active specs' acceptance criteria: `pack.criteria` must print some for each. */
 function acceptanceCriteria(pack, dir) {
+  const unrunnable = [...notRunnable('pack.active', pack.active, dir), ...notRunnable('pack.criteria', pack.criteria, dir)];
+  if (unrunnable.length) return unrunnable;
+
   const active = run(pack.active, dir);
   if (!active.ok) {
     return [
@@ -97,11 +109,6 @@ function acceptanceCriteria(pack, dir) {
       },
     ];
   });
-}
-
-function remedy(why, program) {
-  if (why === "isn't executable") return `make ${program} executable (chmod +x ${program})`;
-  return program.includes('/') ? `add ${program} to the project` : `install ${program} on PATH`;
 }
 
 const skip = (rule) => ({ rule, status: 'skip', problems: [] });

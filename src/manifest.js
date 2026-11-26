@@ -44,6 +44,11 @@ const schema = object('the manifest', {
   ),
 });
 
+/** The run contract's roles that hold a command, such as check and serve (not ui). */
+export const COMMAND_ROLES = Object.entries(schema.keys.run.keys)
+  .filter(([, node]) => node.type === 'string')
+  .map(([role]) => role);
+
 /** What the manifest key `key` (like `run.seed`) holds, as the schema describes it. */
 export function about(key) {
   return key.split('.').reduce((node, name) => node.keys[name], schema).about;
