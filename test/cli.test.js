@@ -10,7 +10,7 @@ const factory = (dir, ...args) => spawnSync(process.execPath, [bin, ...args], { 
 test('factory doctor on a conforming project prints one passing line per rule and exits 0', () => {
   const { status, stdout } = factory(project(), 'doctor');
 
-  assert.equal(stdout, '✓ manifest\n✓ manifest schema\n✓ run contract\n');
+  assert.equal(stdout, '✓ manifest\n✓ manifest schema\n✓ run contract\n✓ accepted exceptions\n');
   assert.equal(status, 0);
 });
 
@@ -22,7 +22,8 @@ test('factory doctor prints a failing rule with the key and its fix, and exits 1
     '✓ manifest\n' +
       '✗ manifest schema: run.check is missing\n' +
       '    fix: add run.check to factory.yaml: the command that runs everything a PR must pass, as CI runs it\n' +
-      '- run contract: skipped\n',
+      '- run contract: skipped\n' +
+      '✓ accepted exceptions\n',
   );
   assert.equal(status, 1);
 });
@@ -37,7 +38,15 @@ test('factory doctor names a run contract command that is missing, and exits 1',
       "✗ run contract: run.serve runs ./serve, which doesn't exist\n" +
       '    fix: add ./serve to the project, or point run.serve in factory.yaml at the command that serves the app on a throwaway database\n' +
       "✗ run contract: run.serve-stop runs ./serve, which doesn't exist\n" +
-      '    fix: add ./serve to the project, or point run.serve-stop in factory.yaml at the command that stops what serve started\n',
+      '    fix: add ./serve to the project, or point run.serve-stop in factory.yaml at the command that stops what serve started\n' +
+      '✓ accepted exceptions\n',
   );
   assert.equal(status, 1);
+});
+
+test('factory doctor prints an excused rule with its reason', () => {
+  const manifest = `${validManifest}exceptions:\n  - rule: run contract\n    reason: the client owns the scripts\n`;
+  const { stdout } = factory(project(manifest, { serve: null }), 'doctor');
+
+  assert.match(stdout, /^~ run contract: excused, the client owns the scripts$/m);
 });

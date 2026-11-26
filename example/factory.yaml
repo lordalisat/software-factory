@@ -1,0 +1,10 @@
+factory: 0.1.0
+pack: pocock
+run:
+  check: ./check
+  serve: ./serve
+  serve-stop: ./serve stop
+  seed: ./seed
+  test-one: node --test
+  ui: [390, 1280]
+agents: [claude-code, codex, opencode, pi]

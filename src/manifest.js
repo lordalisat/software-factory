@@ -32,6 +32,15 @@ const schema = object('the manifest', {
   }),
   agents: nonEmpty(list('the supported agents this project uses, such as [claude-code, codex]', oneOf('a supported agent', AGENTS)),
   ),
+  exceptions: optional(
+    list(
+      'the conformance rules this project is excused from, each with a reason; the list can only shrink',
+      object('an accepted exception', {
+        rule: string('the conformance rule this project is excused from, as the doctor names it'),
+        reason: nonEmpty(string('why this project is excused from the rule')),
+      }),
+    ),
+  ),
 });
 
 /** The run contract's roles that hold a command, such as check and serve (not ui). */
@@ -88,7 +97,9 @@ function problemsIn(value, node, key) {
       }));
     return [...Object.entries(node.keys).flatMap(([name, child]) => problemsIn(value[name], child, keyOf(name))), ...unknown];
   }
-  if (node.nonEmpty && !value.length) return problem('is empty', `add at least one item to ${key} in ${MANIFEST}`);
+  if (node.nonEmpty && !(node.type === 'string' ? value.trim() : value).length) {
+    return problem('is empty', node.type === 'list' ? `add at least one item to ${key} in ${MANIFEST}` : `fill in ${key} in ${MANIFEST}`);
+  }
   if (node.type === 'list') return value.flatMap((item, i) => problemsIn(item, node.items, `${key}[${i}]`));
   return [];
 }

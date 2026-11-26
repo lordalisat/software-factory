@@ -7,3 +7,7 @@ echo "lint"
 node_modules/.bin/oxlint --deny-warnings
 echo "test"
 node --test 'test/*.test.js'
+echo "doctor on example/"
+(cd example && node ../bin/factory.js doctor)
+echo "example/ check"
+example/check
