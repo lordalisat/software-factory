@@ -2,7 +2,7 @@
 
 **What to build:** Running `code-review` in a project runs the override, which receives the spec's path and calls `upstream-code-review` with it, in every supported agent. Without a spec, it runs the Standards axis only. See ADR 0001.
 
-**Blocked by:** 07 (Pinned skills in Chores), 09 (The skill lint).
+**Blocked by:** 07 (Pinned skills in the example project), 09 (The skill lint).
 
 **Status:** ready-for-agent
 

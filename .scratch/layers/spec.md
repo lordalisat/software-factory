@@ -24,7 +24,7 @@ This repo makes both portable, shared and separate:
 
 ## Scope
 
-- **v1**: a private repo under a personal account, with one pack (Pocock). Its users are Chores and 4Dotnet colleagues, who get read access to it. The parts are built so a second pack (OpenSpec) can be added without changing the backbone or the factory.
+- **v1**: a private repo under a personal account, with one pack (Pocock). Its users are Chores and 4Dotnet colleagues, who get read access to it. The parts are built so a second pack (OpenSpec) can be added without changing the backbone or the factory. v1 is built and tested on an example project in this repo (`example/`) and a sandbox GitHub repo, and Chores adopts it once it works.
 - **Later**: see the Later section.
 
 ## Decisions
@@ -206,14 +206,15 @@ This repo makes both portable, shared and separate:
 
 ## Slices
 
-1. **Manifest and doctor**: the `factory.yaml` schema, the run contract rule, accepted exceptions, and Chores' manifest written by hand.
-2. **CI**: the workflow template that fetches this repo with a token, copied into Chores, and Chores' ruleset requiring it. From here, Chores can't drift.
-3. **Pinned skills, any agent**: the upstream pins and the Pocock pack template (with its setup step and check) installed per project in Chores under `.agents/skills/`, mirrored for Claude Code, restored by its devcontainer; the skills removed from the author's personal folders; the shadowing rule; the skill lint.
+1. **Manifest and doctor**: the `factory.yaml` schema, the run contract rule, accepted exceptions, and the example project with its manifest written by hand.
+2. **CI**: the workflow template that fetches this repo with a token, copied into the sandbox repo, and the sandbox's ruleset requiring it.
+3. **Pinned skills, any agent**: the upstream pins and the Pocock pack template (with its setup step and check) installed per project in the example project under `.agents/skills/`, mirrored for Claude Code, restored by its devcontainer; the shadowing rule; the skill lint.
 4. **Assurance**: `spec-review`, `security-review`, the `code-review` override receiving the spec, `experience-review` and `clean-up` as owned skills, `factory review`, and the session hook for each agent.
 5. **Factory**: `batch`, `implement` with its checkpoints, `open-pr` with the PR template, and `babysit`.
 6. **Setup and upgrades**: `setup-factory`/`factory init`, the .NET + React stack template, `factory upgrade` and the scheduled upgrade workflow.
 7. **Retro routing**: the `retro` override.
 8. **Agent matrix**: the release trial of decision 21, scripted as far as the agents allow, and run for the first release.
+9. **Adoption in Chores**: Chores gets the manifest, CI and its ruleset, the pinned skills and hooks, and the skills leave the author's personal folders.
 
 ## Later
 

@@ -2,7 +2,7 @@
 
 **What to build:** Running `retro` runs the override, which calls `upstream-retro` and routes each finding to its part: the project's standards, checks or scripts; the pack template; or the factory or backbone in this repo, as a PR.
 
-**Blocked by:** 07 (Pinned skills in Chores), 09 (The skill lint).
+**Blocked by:** 07 (Pinned skills in the example project), 09 (The skill lint).
 
 **Status:** ready-for-agent
 

@@ -7,5 +7,5 @@
 **Status:** ready-for-agent
 
 - [ ] After `factory upgrade`, the doctor passes at the new release
-- [ ] A release reaches Chores as a PR moving the manifest, the lock and the workflow copy together (A8)
+- [ ] A release reaches the sandbox as a PR moving the manifest, the lock and the workflow copy together (A8)
 - [ ] A major version's PR includes the release's notes on what the project must change

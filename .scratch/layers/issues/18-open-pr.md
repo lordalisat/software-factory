@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] A Chores batch goes from `open-pr` to a PR with the checkpoint's findings for its head commit, a `Spec:` line and the tickets it closes (A15)
+- [ ] A sandbox batch goes from `open-pr` to a PR with the checkpoint's findings for its head commit, a `Spec:` line and the tickets it closes (A15)
 - [ ] A commit after the checkpoint makes it run again before opening
 - [ ] A failing doctor or check stops it, naming the rule; a shadowed skill stops it (A4)
 - [ ] It doesn't rebase or check the branch against main
-- [ ] Chores' agent instructions say "finish with `open-pr`" instead of listing steps
+- [ ] The example's agent instructions say "finish with `open-pr`" instead of listing steps
