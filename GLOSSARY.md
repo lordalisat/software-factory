@@ -40,11 +40,8 @@ The run contract role that runs everything a PR must pass, as CI runs it.
 _Avoid_: using "check" for doctor results or the gate
 
 **Pack binding**:
-The manifest's answer to where the pack keeps a branch's spec, which specs are active, their acceptance criteria and their work items, and which commands plan and build.
+The manifest's answer to where the pack keeps a branch's spec, its acceptance criteria and its work items, and which commands plan and build.
 _Avoid_: Workflow adapter
-
-**Active spec**:
-A spec the pack says is still being worked on, which the doctor requires to have acceptance criteria. The pack binding's `active` command lists them.
 
 **Pack template**:
 The factory's starting point for one pack's binding, filled in when a project is set up.

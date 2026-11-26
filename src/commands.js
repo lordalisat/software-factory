@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import { accessSync, constants, statSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
 
@@ -36,16 +35,3 @@ function isExecutable(path) {
   }
 }
 
-/** Run `command` in `dir` through the shell, with `args` appended as separate words: `{ ok, output, lines }`. */
-export function run(command, dir, ...args) {
-  const { status, stdout, stderr, error } = spawnSync('sh', ['-c', `${command} "$@"`, 'sh', ...args], {
-    cwd: dir,
-    encoding: 'utf8',
-  });
-  if (error) throw error;
-  return {
-    ok: status === 0,
-    output: (stdout + stderr).trim(),
-    lines: stdout.split('\n').map((line) => line.trim()).filter(Boolean),
-  };
-}

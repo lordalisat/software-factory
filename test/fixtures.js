@@ -5,22 +5,13 @@ import { dirname, join } from 'node:path';
 
 export const validManifest = `\
 factory: 0.1.0
-pack:
-  name: pocock
-  specs: .scratch/<feature>/spec.md
-  active: ./scripts/active
-  criteria: ./scripts/criteria
-  work:
-    items: .scratch/<feature>/issues/NN-*.md
-    done: "Status: resolved"
-  entry: [/grill-with-docs, /to-spec, /to-tickets, /implement]
+pack: pocock
 run:
   check: ./check
   serve: ./serve
   serve-stop: ./serve stop
   seed: ./seed
   test-one: ./check --one
-  covered: ./covered
   ui: [390, 1280]
 agents: [claude-code, codex, opencode, pi]
 `;
@@ -30,9 +21,6 @@ export const validScripts = {
   check: 'touch "$(dirname "$0")/check-ran"',
   serve: 'true',
   seed: 'true',
-  covered: 'echo A1',
-  'scripts/active': 'echo .scratch/demo/spec.md',
-  'scripts/criteria': 'echo A1; echo A2',
 };
 
 /**

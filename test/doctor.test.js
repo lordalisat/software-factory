@@ -12,7 +12,6 @@ test('a conforming project passes every rule, one result per rule', () => {
       ['manifest', 'pass'],
       ['manifest schema', 'pass'],
       ['run contract', 'pass'],
-      ['acceptance criteria', 'pass'],
     ],
   );
 });
@@ -142,20 +141,20 @@ test('a key the manifest does not know fails, listing the keys it could be', () 
     {
       key: 'run.sed',
       message: 'run.sed is not a manifest key',
-      fix: 'remove run.sed from factory.yaml, or rename it to one of run.check, run.serve, run.serve-stop, run.seed, run.test-one, run.covered, run.ui',
+      fix: 'remove run.sed from factory.yaml, or rename it to one of run.check, run.serve, run.serve-stop, run.seed, run.test-one, run.ui',
     },
   ]);
 });
 
-test('a manifest without pack.active fails, naming the key with a fix', () => {
-  const result = schemaResult(project(validManifest.replace('  active: ./scripts/active\n', '')));
+test('a pack that is not a known pack fails, naming the packs there are', () => {
+  const result = schemaResult(project(validManifest.replace('pack: pocock', 'pack: openspec')));
 
   assert.equal(result.status, 'fail');
   assert.deepEqual(result.problems, [
     {
-      key: 'pack.active',
-      message: 'pack.active is missing',
-      fix: 'add pack.active to factory.yaml: a command printing the path of each active spec, one per line',
+      key: 'pack',
+      message: 'pack is openspec, not one of pocock',
+      fix: 'set pack to one of pocock in factory.yaml: the pack this project writes its specs with',
     },
   ]);
 });

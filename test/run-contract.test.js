@@ -21,33 +21,33 @@ test("a run contract command that doesn't exist fails, naming the role and the c
 
 test("a run contract command that isn't executable fails, naming the role and the command", () => {
   const dir = project();
-  chmodSync(join(dir, 'covered'), 0o644);
+  chmodSync(join(dir, 'seed'), 0o644);
 
   const result = ruleResult(dir, 'run contract');
 
   assert.equal(result.status, 'fail');
   assert.deepEqual(result.problems, [
     {
-      key: 'run.covered',
-      message: "run.covered runs ./covered, which isn't executable",
-      fix: 'make ./covered executable (chmod +x ./covered), or point run.covered in factory.yaml at the command printing the acceptance-criterion IDs that have a test naming them',
+      key: 'run.seed',
+      message: "run.seed runs ./seed, which isn't executable",
+      fix: 'make ./seed executable (chmod +x ./seed), or point run.seed in factory.yaml at the command that seeds data in every state a screen can show',
     },
   ]);
 });
 
 test('a run contract command is found on PATH when it names a program, not a path', () => {
   const manifest = validManifest
-    .replace('test-one: ./check --one', 'test-one: sh -c true')
-    .replace('covered: ./covered', 'covered: no-such-program-in-factory-tests --ids');
+    .replace('serve-stop: ./serve stop', 'serve-stop: sh -c true')
+    .replace('test-one: ./check --one', 'test-one: no-such-program-in-factory-tests --one');
 
   const result = ruleResult(project(manifest), 'run contract');
 
   assert.equal(result.status, 'fail');
   assert.deepEqual(result.problems, [
     {
-      key: 'run.covered',
-      message: "run.covered runs no-such-program-in-factory-tests, which doesn't exist",
-      fix: 'install no-such-program-in-factory-tests on PATH, or point run.covered in factory.yaml at the command printing the acceptance-criterion IDs that have a test naming them',
+      key: 'run.test-one',
+      message: "run.test-one runs no-such-program-in-factory-tests, which doesn't exist",
+      fix: 'install no-such-program-in-factory-tests on PATH, or point run.test-one in factory.yaml at the command that runs a single test file or name',
     },
   ]);
 });
