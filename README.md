@@ -27,10 +27,13 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **manifest**: `factory.yaml` exists and is valid YAML.
 - **manifest schema**: it matches the manifest's schema.
 - **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
+- **accepted exceptions**: each exception names a rule a project can be excused from, and none is new compared with the default branch (`origin/HEAD`, else `origin/main` or `origin/master`). Outside a git repo with that remote there's nothing to compare with, so CI needs the default branch fetched.
+
+A rule listed as an accepted exception prints as excused, with its reason, instead of running.
 
 ## The manifest
 
-`factory.yaml` at a project's root holds the release, the pack, the run contract and the project's supported agents:
+`factory.yaml` at a project's root holds the release, the pack, the run contract, the project's supported agents and its accepted exceptions:
 
 ```yaml
 factory: 0.1.0 # the release this project pins
@@ -46,6 +49,10 @@ run: # the run contract: one command per role
   ui: [390, 1280] # the widths the UI is reviewed at, or [] when there is no UI
 
 agents: [claude-code, codex, opencode, pi]
+
+exceptions: # optional: rules this project is excused from; the list can only shrink
+  - rule: run contract
+    reason: the client's repo has no serve command yet
 ```
 
 There's no pack binding. The spec's path is passed to each checkpoint and recorded in the PR, so no backbone code needs to know where a pack keeps its specs.
@@ -54,7 +61,9 @@ The **run contract** names one command per role, so no factory skill or command 
 
 ## Working on this repo
 
-`./check` runs the lint (oxlint) and the tests (`node:test`). It's what CI runs on every PR.
+`./check` runs the lint (oxlint) and the tests (`node:test`), then the doctor and the check on `example/`. It's what CI runs on every PR.
+
+`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`) and one page. Later work builds and tests against it.
 
 ```sh
 npm ci

@@ -12,6 +12,7 @@ test('a conforming project passes every rule, one result per rule', () => {
       ['manifest', 'pass'],
       ['manifest schema', 'pass'],
       ['run contract', 'pass'],
+      ['accepted exceptions', 'pass'],
     ],
   );
 });
@@ -89,7 +90,7 @@ test('an empty manifest fails the schema, naming the file', () => {
     {
       key: 'factory.yaml',
       message: 'factory.yaml is empty, not a mapping',
-      fix: 'write factory.yaml as a mapping with the keys factory, pack, run, agents',
+      fix: 'write factory.yaml as a mapping with the keys factory, pack, run, agents, exceptions',
     },
   ]);
 });
