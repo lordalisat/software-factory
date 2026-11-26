@@ -13,3 +13,4 @@
 ## Comments
 
 - 2026-11-26: Implemented on branch `upstream-pins`, stacked on `accepted-exceptions`. The pins are `pins.yaml`, all from `mattpocock/skills` at `6f7f783`. Two rules: `skills lock` (entries against the pins) and `installed skills` (content against the lock's hashes; a skill not installed yet passes, since CI restores after the doctor). The hash is the skills CLI 1.9.0's `computeSkillFolderHash`, checked against it. Owned skills aren't in the pins yet: they'll join when the first one ships. `example/` gets a lock with real hashes; installing the skills there is ticket 07.
+- 2026-11-26: Trimmed the pins to what the flow uses and what those skills call (17 entries). Dropped `grill-me`, `improve-codebase-architecture`, `wait-what`, `teach`, `handoff` and `diagnosing-bugs`; spec decision 3 and ADR 0001 say why. `research` and `prototype` stay because `wayfinder` calls them, and `writing-for-agents` because `retro` does.
