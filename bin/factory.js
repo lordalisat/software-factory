@@ -4,7 +4,7 @@ import { doctor } from '../src/doctor.js';
 const USAGE = `usage: factory <command>
 
 commands:
-  doctor   check this project's structure against the factory, one line per conformance rule`;
+  doctor   verify this project's structure against its pinned release, one line per conformance rule`;
 
 const MARKS = { pass: '✓', fail: '✗', skip: '-' };
 

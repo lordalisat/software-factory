@@ -15,7 +15,7 @@ const AGENTS = ['claude-code', 'codex', 'opencode', 'pi'];
 const PACKS = ['pocock'];
 
 const schema = object('the manifest', {
-  factory: shaped(string('the factory version this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
+  factory: shaped(string('the release this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
     /^\d+\.\d+\.\d+$/.test(v),
   ),
   pack: oneOf('the pack this project writes its specs with', PACKS),

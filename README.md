@@ -20,9 +20,9 @@ Plain Node (22 or later), run with `npx` from a tag of this repo, with nothing t
 npx -y --allow-git=root 'github:lordalisat/software-factory#v0.1.0' doctor
 ```
 
-From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git=root` is needed. It allows only the factory itself to come from git, not its dependencies.
+From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git=root` is needed. It allows only this repo's CLI to come from git, not its dependencies.
 
-`factory doctor` checks a project's structure against the factory. It prints one line per conformance rule, with a fix for each failure, and exits non-zero when a rule fails. Its conformance rules so far:
+`factory doctor` verifies a project's structure against its pinned release. It prints one line per conformance rule, with a fix for each failure, and exits non-zero when a rule fails. Its conformance rules so far:
 
 - **manifest**: `factory.yaml` exists and is valid YAML.
 - **manifest schema**: it matches the manifest's schema.
@@ -52,7 +52,7 @@ There's no pack binding. The spec's path is passed to each checkpoint and record
 
 The **run contract** names one command per role, so no factory skill or command hard-codes `./check` or a port. In a repo we own, these are scripts from a stack template. In a client's repo, they map onto what's already there.
 
-## Working on the factory
+## Working on this repo
 
 `./check` runs the lint (oxlint) and the tests (`node:test`). It's what CI runs on every PR.
 

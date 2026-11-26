@@ -5,7 +5,7 @@ import { programOf, whyNotRunnable } from './commands.js';
 import { COMMAND_ROLES, MANIFEST as FILE, about, validate } from './manifest.js';
 
 /**
- * Check the project in `dir` against the factory: one result per conformance rule,
+ * Verify the project in `dir` against its pinned release: one result per conformance rule,
  * each `{ rule, status: 'pass' | 'fail' | 'skip', problems }`.
  */
 export function doctor(dir) {

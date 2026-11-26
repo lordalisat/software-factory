@@ -39,7 +39,7 @@ test('a manifest key with the wrong type fails, naming the key and the type it n
     {
       key: 'factory',
       message: 'factory is a number, not a string',
-      fix: "set factory to a string in factory.yaml, in quotes so YAML doesn't read it as a number: the factory version this project pins, such as 0.1.0",
+      fix: "set factory to a string in factory.yaml, in quotes so YAML doesn't read it as a number: the release this project pins, such as 0.1.0",
     },
   ]);
 });
@@ -128,7 +128,7 @@ test('a factory version that is not semver fails, naming the shape it needs', ()
     {
       key: 'factory',
       message: 'factory is latest, not a version like 1.2.3',
-      fix: 'set factory to a version like 1.2.3 in factory.yaml: the factory version this project pins, such as 0.1.0',
+      fix: 'set factory to a version like 1.2.3 in factory.yaml: the release this project pins, such as 0.1.0',
     },
   ]);
 });
