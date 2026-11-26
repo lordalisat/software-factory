@@ -14,7 +14,12 @@ npx -y --allow-git=root 'github:lordalisat/software-factory#v0.1.0' doctor
 
 From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git=root` is needed. It allows only the factory itself to come from git, not its dependencies.
 
-`factory doctor` checks a project's structure against the factory. It prints one line per conformance rule, with a fix for each failure, and exits non-zero when a rule fails. For now it checks that `factory.yaml` exists and matches the manifest's schema.
+`factory doctor` checks a project's structure against the factory. It prints one line per conformance rule, with a fix for each failure, and exits non-zero when a rule fails. Its conformance rules so far:
+
+- **manifest**: `factory.yaml` exists and is valid YAML.
+- **manifest schema**: it matches the manifest's schema.
+- **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
+- **acceptance criteria**: `pack.criteria` prints at least one ID for each spec `pack.active` lists.
 
 ## The manifest
 
@@ -26,7 +31,8 @@ factory: 0.1.0 # the factory version this project pins
 pack: # the pack binding
   name: pocock
   specs: .scratch/<feature>/spec.md # where the spec for a branch is
-  criteria: ./scripts/criteria # a command printing a spec's acceptance-criterion IDs
+  active: ./scripts/active # a command printing the path of each active spec, one per line
+  criteria: ./scripts/criteria # a command printing a spec's acceptance-criterion IDs, given its path
   work:
     items: .scratch/<feature>/issues/NN-*.md # where work items are
     done: "Status: resolved" # how a work item closes
@@ -44,7 +50,7 @@ run: # the run contract: one command per role
 agents: [claude-code, codex, opencode, pi]
 ```
 
-The **pack binding** is how factory skills find a pack's specs, criteria and work items without parsing any spec format. The pack supplies `criteria`, and the stack supplies `covered`. Acceptance coverage is the set of IDs `criteria` prints that `covered` doesn't.
+The **pack binding** is how factory skills find a pack's specs, criteria and work items without parsing any spec format. The pack supplies `active` and `criteria`, and the stack supplies `covered`. Acceptance coverage is the set of IDs `criteria` prints that `covered` doesn't.
 
 The **run contract** names one command per role, so no factory skill or command hard-codes `./check` or a port. In a repo we own, these are scripts from a stack template. In a client's repo, they map onto what's already there.
 

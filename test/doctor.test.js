@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { doctor } from '../src/doctor.js';
 import { project, validManifest } from './fixtures.js';
 
-test('a valid manifest passes every rule, one result per rule', () => {
+test('a conforming project passes every rule, one result per rule', () => {
   const results = doctor(project());
 
   assert.deepEqual(
@@ -11,6 +11,8 @@ test('a valid manifest passes every rule, one result per rule', () => {
     [
       ['manifest', 'pass'],
       ['manifest schema', 'pass'],
+      ['run contract', 'pass'],
+      ['acceptance criteria', 'pass'],
     ],
   );
 });
@@ -141,6 +143,19 @@ test('a key the manifest does not know fails, listing the keys it could be', () 
       key: 'run.sed',
       message: 'run.sed is not a manifest key',
       fix: 'remove run.sed from factory.yaml, or rename it to one of run.check, run.serve, run.serve-stop, run.seed, run.test-one, run.covered, run.ui',
+    },
+  ]);
+});
+
+test('a manifest without pack.active fails, naming the key with a fix', () => {
+  const result = schemaResult(project(validManifest.replace('  active: ./scripts/active\n', '')));
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(result.problems, [
+    {
+      key: 'pack.active',
+      message: 'pack.active is missing',
+      fix: 'add pack.active to factory.yaml: a command printing the path of each active spec, one per line',
     },
   ]);
 });

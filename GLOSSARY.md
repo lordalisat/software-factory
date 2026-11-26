@@ -40,7 +40,7 @@ The run contract role that runs everything a PR must pass, as CI runs it.
 _Avoid_: using "check" for doctor results or the gate
 
 **Pack binding**:
-The manifest's answer to where the pack keeps a branch's spec, its acceptance criteria and its work items, and which commands plan and build.
+The manifest's answer to where the pack keeps a branch's spec, which specs are active, their acceptance criteria and their work items, and which commands plan and build.
 _Avoid_: Workflow adapter
 
 **Pack template**:

@@ -73,11 +73,12 @@ The factory makes the process portable and shared:
    | Key | Pocock pack | OpenSpec |
    |---|---|---|
    | `specs` (where the spec for a branch is) | `.scratch/<feature>/spec.md` | `openspec/changes/<change>/` |
-   | `criteria` (a command printing a spec's acceptance-criterion IDs) | `A1`… under `## Acceptance` | `#### Scenario:` names |
+   | `active` (a command printing the path of each active spec) | specs with open work items | the changes `openspec list` shows, as `openspec/changes/<change>/` |
+| `criteria` (a command printing a spec's acceptance-criterion IDs) | `A1`… under `## Acceptance` | `#### Scenario:` names |
    | `work` (where work items are, how work closes) | `issues/NN-*.md`, `Status: resolved` | `tasks.md`, then `openspec archive` |
    | `entry` (the commands that plan and build) | `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement` | `/opsx:propose`, `/opsx:apply` |
 
-   The pack supplies `criteria`, so no factory code parses a spec format. Acceptance coverage is the set difference between `criteria` and the run contract's `covered`. Each pack has a pack template that `setup-factory` fills in. The template also pins the pack's tested version: the Pocock skills' commits, or OpenSpec's npm version.
+   The pack supplies `active` and `criteria`, so no factory code parses a spec format or knows where a pack keeps its specs. Acceptance coverage is the set difference between `criteria` and the run contract's `covered`. Each pack has a pack template that `setup-factory` fills in. The template also pins the pack's tested version: the Pocock skills' commits, or OpenSpec's npm version.
 
 ### Everyone gets the same tools
 

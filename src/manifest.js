@@ -20,7 +20,8 @@ const schema = object('the manifest', {
   pack: object('the pack and its binding', {
     name: string('the pack this project plans and builds with, such as pocock or openspec'),
     specs: string("the path of a branch's spec, with <feature> standing for the feature"),
-    criteria: string("a command printing a spec's acceptance-criterion IDs"),
+    active: string('a command printing the path of each active spec, one per line'),
+    criteria: string("a command printing a spec's acceptance-criterion IDs, given the spec's path"),
     work: object('where work items are and how work closes', {
       items: string("the path pattern of a spec's work items, with <feature> standing for the feature"),
       done: string('how a work item closes, such as "Status: resolved"'),
@@ -42,6 +43,11 @@ const schema = object('the manifest', {
   agents: nonEmpty(list('the supported agents this project uses, such as [claude-code, codex]', oneOf('a supported agent', AGENTS)),
   ),
 });
+
+/** What the manifest key `key` (like `run.seed`) holds, as the schema describes it. */
+export function about(key) {
+  return key.split('.').reduce((node, name) => node.keys[name], schema).about;
+}
 
 /** Problems with `manifest` against the schema: `{ key, message, fix }` each. */
 export function validate(manifest) {
