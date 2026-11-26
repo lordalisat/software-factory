@@ -16,14 +16,6 @@
   part: backbone
   source: mattpocock/skills
   commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: research
-  part: backbone
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: prototype
-  part: backbone
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
 - name: codebase-design
   part: backbone
   source: mattpocock/skills
@@ -50,16 +42,24 @@
   part: factory
   source: mattpocock/skills
   commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: wayfinder
-  part: factory
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
 - name: implement
   part: factory
   source: mattpocock/skills
   commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
 - name: implement-spec
   part: factory
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: research
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: prototype
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: wayfinder
+  part: pocock
   source: mattpocock/skills
   commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
 - name: grill-with-docs
