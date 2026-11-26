@@ -56,11 +56,13 @@ This repo makes both portable, shared and separate:
 
 3. **Skills by part**, installed in each project ([ADR 0001](../../docs/adr/0001-upstream-skills-with-wrapping-overrides.md)).
    - **Backbone**:
-     - upstream: `grilling`, `grill-me`, `writing-for-agents`, `domain-modeling`, `research`, `prototype`, `diagnosing-bugs`, `codebase-design`, `improve-codebase-architecture`, `wait-what`, `teach`, `handoff`, `tdd`;
+     - upstream: `grilling`, `domain-modeling`, `codebase-design`, `tdd`, `writing-for-agents`, `research`, `prototype`: what the factory's flow and its other pinned skills call, and nothing more;
      - overrides: `code-review` (receives the spec's path and gives it to the upstream Spec axis) and `retro` (routes each finding to its part, decision 16);
      - owned: `spec-review`, `experience-review`, `security-review`, `clean-up`, `setup-factory`.
    - **Factory**: the Pocock process skills `to-tickets`, `triage`, `wayfinder`, `implement` and `implement-spec`, upstream; and owned `batch`, `open-pr` and `babysit`.
    - **Pocock pack**: `grill-with-docs`, `to-spec` and `to-questionnaire`, upstream, plus its setup step and setup check.
+
+   General-purpose skills (`grill-me`, `teach`, `handoff`, `wait-what`, `diagnosing-bugs`, `improve-codebase-architecture`) aren't pinned: each pin is a lock entry in every project, a name that can be shadowed and a reason to release, so they stay personal. A skill joins the pins when a pinned skill starts calling it.
 
    No part ships a skill with another part's skill name. A fork is the fallback only when an override can't express the change, and it records its upstream commit. Whether `security-review` is pinned from upstream or owned is settled when its ticket is cut.
 
