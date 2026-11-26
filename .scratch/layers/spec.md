@@ -146,8 +146,9 @@ This repo makes both portable, shared and separate:
 
 16. **Retro routes each finding to its part**:
     - something only this project needs goes into its standards, checks or scripts;
-    - something about writing specs goes into the pack template;
-    - something about the process goes into the factory, and something about assurance or tools into the backbone, as a PR to this repo.
+    - something about writing specs (the pack template), the process (the factory), or assurance and tools (the backbone) becomes a GitHub issue on this repo, labelled `needs-triage`, with the project, the evidence, the part and a proposed change. Read access is enough to open one, so every user can feed findings back. Where the agent can't open an issue, `retro` prints it ready to paste.
+
+    Triage in this repo turns accepted issues into tickets in `.scratch/`, which stays the working tracker. `CONTRIBUTING.md` describes a good finding and how triage handles it.
 
 17. **Upgrades are PRs.** `factory upgrade` moves the manifest's release, the lock entries and the copied workflow together. A scheduled workflow in each project opens that PR when a new release comes out. An upstream bump is a release, so it reaches projects the same way. Releases follow semver, and a major version notes what a project must change.
 
@@ -195,7 +196,7 @@ This repo makes both portable, shared and separate:
 - A6. `implement` refuses to build from a spec `spec-review` judges not ready, and says what's missing.
 - A7. No backbone or factory skill or CLI command names `.scratch`, `openspec/`, `./check`, `./serve` or a port. It reads them from the manifest or receives them as input.
 - A8. A new release, including one that only bumps an upstream pin, reaches a project as a PR that moves the manifest, the lock and the CI workflow together.
-- A9. A retro finding names the part it belongs to.
+- A9. A retro finding names the part it belongs to. One about the pack, the factory or the backbone becomes a `needs-triage` issue on this repo, or is printed ready to paste.
 - A10. With each of Claude Code, Codex, OpenCode and Pi, a collaborator can run the pack's spec commands, `batch`, `implement` and `open-pr` on a project, and the doctor passes.
 - A11. An owned skill naming an agent-specific tool, environment variable or folder outside an adapter fails this repo's own `check`. An upstream skill doing so makes it warn.
 - A12. The before-PR reviews each get a fresh context in an agent without sub-agents, through `factory review`.
