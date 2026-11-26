@@ -20,25 +20,22 @@ Plain Node (22 or later), run with `npx` from a tag of this repo, with nothing t
 npx -y --allow-git=root 'github:lordalisat/software-factory#v0.1.0' doctor
 ```
 
-From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git=root` is needed. It allows only the factory itself to come from git, not its dependencies.
+From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git=root` is needed. It allows only this repo's CLI to come from git, not its dependencies.
 
-`factory doctor` checks a project's structure against the factory. It prints one line per conformance rule, with a fix for each failure, and exits non-zero when a rule fails. For now it checks that `factory.yaml` exists and matches the manifest's schema.
+`factory doctor` verifies a project's structure against its pinned release. It prints one line per conformance rule, with a fix for each failure, and exits non-zero when a rule fails. Its conformance rules so far:
+
+- **manifest**: `factory.yaml` exists and is valid YAML.
+- **manifest schema**: it matches the manifest's schema.
+- **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
 
 ## The manifest
 
-`factory.yaml` at a project's root holds the factory version, the pack and its binding, the run contract and the project's supported agents:
+`factory.yaml` at a project's root holds the release, the pack, the run contract and the project's supported agents:
 
 ```yaml
-factory: 0.1.0 # the factory version this project pins
+factory: 0.1.0 # the release this project pins
 
-pack: # the pack binding
-  name: pocock
-  specs: .scratch/<feature>/spec.md # where the spec for a branch is
-  criteria: ./scripts/criteria # a command printing a spec's acceptance-criterion IDs
-  work:
-    items: .scratch/<feature>/issues/NN-*.md # where work items are
-    done: "Status: resolved" # how a work item closes
-  entry: [/grill-with-docs, /to-spec, /to-tickets, /implement] # the commands that plan and build
+pack: pocock # how this project writes its specs; its version comes with the release
 
 run: # the run contract: one command per role
   check: ./check # everything a PR must pass, as CI runs it
@@ -46,17 +43,16 @@ run: # the run contract: one command per role
   serve-stop: ./serve stop
   seed: ./seed # optional: data in every state a screen can show
   test-one: ./check --one # a single test file or name
-  covered: ./covered # the acceptance-criterion IDs that have a test naming them
   ui: [390, 1280] # the widths the UI is reviewed at, or [] when there is no UI
 
 agents: [claude-code, codex, opencode, pi]
 ```
 
-The **pack binding** is how factory skills find a pack's specs, criteria and work items without parsing any spec format. The pack supplies `criteria`, and the stack supplies `covered`. Acceptance coverage is the set of IDs `criteria` prints that `covered` doesn't.
+There's no pack binding. The spec's path is passed to each checkpoint and recorded in the PR, so no backbone code needs to know where a pack keeps its specs.
 
 The **run contract** names one command per role, so no factory skill or command hard-codes `./check` or a port. In a repo we own, these are scripts from a stack template. In a client's repo, they map onto what's already there.
 
-## Working on the factory
+## Working on this repo
 
 `./check` runs the lint (oxlint) and the tests (`node:test`). It's what CI runs on every PR.
 

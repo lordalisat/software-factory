@@ -12,28 +12,19 @@ const oneOf = (about, values) => ({ type: 'string', about, values });
 const shaped = (schema, is, test) => ({ ...schema, shape: { is, test } });
 
 const AGENTS = ['claude-code', 'codex', 'opencode', 'pi'];
+const PACKS = ['pocock'];
 
 const schema = object('the manifest', {
-  factory: shaped(string('the factory version this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
+  factory: shaped(string('the release this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
     /^\d+\.\d+\.\d+$/.test(v),
   ),
-  pack: object('the pack and its binding', {
-    name: string('the pack this project plans and builds with, such as pocock or openspec'),
-    specs: string("the path of a branch's spec, with <feature> standing for the feature"),
-    criteria: string("a command printing a spec's acceptance-criterion IDs"),
-    work: object('where work items are and how work closes', {
-      items: string("the path pattern of a spec's work items, with <feature> standing for the feature"),
-      done: string('how a work item closes, such as "Status: resolved"'),
-    }),
-    entry: nonEmpty(list('the commands that plan and build, such as [/to-spec, /implement]', string('a command'))),
-  }),
+  pack: oneOf('the pack this project writes its specs with', PACKS),
   run: object('the run contract: one command per role', {
     check: string('the command that runs everything a PR must pass, as CI runs it'),
     serve: string('the command that serves the app on a throwaway database'),
     'serve-stop': string('the command that stops what serve started'),
     seed: optional(string('the command that seeds data in every state a screen can show')),
     'test-one': string('the command that runs a single test file or name'),
-    covered: string('the command printing the acceptance-criterion IDs that have a test naming them'),
     ui: list(
       'the widths in pixels the UI is reviewed at, such as [390, 1280], or [] when there is no UI',
       shaped({ type: 'number', about: 'a width in pixels' }, 'a positive whole number', (n) => Number.isInteger(n) && n > 0),
@@ -42,6 +33,16 @@ const schema = object('the manifest', {
   agents: nonEmpty(list('the supported agents this project uses, such as [claude-code, codex]', oneOf('a supported agent', AGENTS)),
   ),
 });
+
+/** The run contract's roles that hold a command, such as check and serve (not ui). */
+export const COMMAND_ROLES = Object.entries(schema.keys.run.keys)
+  .filter(([, node]) => node.type === 'string')
+  .map(([role]) => role);
+
+/** What the manifest key `key` (like `run.seed`) holds, as the schema describes it. */
+export function about(key) {
+  return key.split('.').reduce((node, name) => node.keys[name], schema).about;
+}
 
 /** Problems with `manifest` against the schema: `{ key, message, fix }` each. */
 export function validate(manifest) {

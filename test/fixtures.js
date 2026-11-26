@@ -1,31 +1,42 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { doctor } from '../src/doctor.js';
+import { dirname, join } from 'node:path';
 
 export const validManifest = `\
 factory: 0.1.0
-pack:
-  name: pocock
-  specs: .scratch/<feature>/spec.md
-  criteria: ./scripts/criteria
-  work:
-    items: .scratch/<feature>/issues/NN-*.md
-    done: "Status: resolved"
-  entry: [/grill-with-docs, /to-spec, /to-tickets, /implement]
+pack: pocock
 run:
   check: ./check
   serve: ./serve
   serve-stop: ./serve stop
   seed: ./seed
   test-one: ./check --one
-  covered: ./covered
   ui: [390, 1280]
 agents: [claude-code, codex, opencode, pi]
 `;
 
-/** A temp project dir, with factory.yaml holding `manifest` unless it is null. */
-export function project(manifest = validManifest) {
+/** Executable scripts for every command in `validManifest`, by path. `check` leaves a mark when it runs. */
+export const validScripts = {
+  check: 'touch "$(dirname "$0")/check-ran"',
+  serve: 'true',
+  seed: 'true',
+};
+
+/**
+ * A temp project dir, with factory.yaml holding `manifest` unless it is null,
+ * and each of `scripts` as an executable shell script, unless its body is null.
+ */
+export function project(manifest = validManifest, scripts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-'));
   if (manifest !== null) writeFileSync(join(dir, 'factory.yaml'), manifest);
+  for (const [path, body] of Object.entries({ ...validScripts, ...scripts })) {
+    if (body === null) continue;
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
   return dir;
 }
+
+/** The doctor's result for `rule` on the project in `dir`. */
+export const ruleResult = (dir, rule) => doctor(dir).find((r) => r.rule === rule);

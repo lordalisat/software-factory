@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { doctor } from '../src/doctor.js';
-import { project, validManifest } from './fixtures.js';
+import { project, validManifest, ruleResult } from './fixtures.js';
 
-test('a valid manifest passes every rule, one result per rule', () => {
+test('a conforming project passes every rule, one result per rule', () => {
   const results = doctor(project());
 
   assert.deepEqual(
@@ -11,11 +11,12 @@ test('a valid manifest passes every rule, one result per rule', () => {
     [
       ['manifest', 'pass'],
       ['manifest schema', 'pass'],
+      ['run contract', 'pass'],
     ],
   );
 });
 
-const schemaResult = (dir) => doctor(dir).find((r) => r.rule === 'manifest schema');
+const schemaResult = (dir) => ruleResult(dir, 'manifest schema');
 
 test('a manifest missing a required key fails, naming the key with a fix', () => {
   const result = schemaResult(project(validManifest.replace('  check: ./check\n', '')));
@@ -38,7 +39,7 @@ test('a manifest key with the wrong type fails, naming the key and the type it n
     {
       key: 'factory',
       message: 'factory is a number, not a string',
-      fix: "set factory to a string in factory.yaml, in quotes so YAML doesn't read it as a number: the factory version this project pins, such as 0.1.0",
+      fix: "set factory to a string in factory.yaml, in quotes so YAML doesn't read it as a number: the release this project pins, such as 0.1.0",
     },
   ]);
 });
@@ -127,7 +128,7 @@ test('a factory version that is not semver fails, naming the shape it needs', ()
     {
       key: 'factory',
       message: 'factory is latest, not a version like 1.2.3',
-      fix: 'set factory to a version like 1.2.3 in factory.yaml: the factory version this project pins, such as 0.1.0',
+      fix: 'set factory to a version like 1.2.3 in factory.yaml: the release this project pins, such as 0.1.0',
     },
   ]);
 });
@@ -140,7 +141,20 @@ test('a key the manifest does not know fails, listing the keys it could be', () 
     {
       key: 'run.sed',
       message: 'run.sed is not a manifest key',
-      fix: 'remove run.sed from factory.yaml, or rename it to one of run.check, run.serve, run.serve-stop, run.seed, run.test-one, run.covered, run.ui',
+      fix: 'remove run.sed from factory.yaml, or rename it to one of run.check, run.serve, run.serve-stop, run.seed, run.test-one, run.ui',
+    },
+  ]);
+});
+
+test('a pack that is not a known pack fails, naming the packs there are', () => {
+  const result = schemaResult(project(validManifest.replace('pack: pocock', 'pack: openspec')));
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(result.problems, [
+    {
+      key: 'pack',
+      message: 'pack is openspec, not one of pocock',
+      fix: 'set pack to one of pocock in factory.yaml: the pack this project writes its specs with',
     },
   ]);
 });
