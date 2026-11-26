@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Everything a PR must pass, as CI runs it.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+echo "lint"
+node_modules/.bin/oxlint --deny-warnings
+echo "test"
+node --test 'test/*.test.js'
