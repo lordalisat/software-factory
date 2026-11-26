@@ -2,6 +2,14 @@
 
 Issues and specs for this repo live as markdown files in `.scratch/`.
 
+## Incoming findings
+
+Findings from projects that use this repo arrive as GitHub issues labelled `needs-triage`, usually opened by `retro` (see `CONTRIBUTING.md`). GitHub issues are only the inbox; `.scratch/` stays the working tracker. When triaging:
+
+- accepted: cut a ticket under the relevant `.scratch/<feature>/issues/`, link the GitHub issue in its `## Comments`, and close the issue with a link to the ticket;
+- needs more: comment on the issue and label it `needs-info`;
+- rejected: close it with the reason, labelled `wontfix`.
+
 ## Conventions
 
 - One feature per directory: `.scratch/<feature-slug>/`
