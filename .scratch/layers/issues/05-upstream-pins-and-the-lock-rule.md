@@ -4,8 +4,12 @@
 
 **Blocked by:** 01 (CLI skeleton and manifest validation).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Each release carries the list of pinned skills with source, commit, install name and part
-- [ ] A lock entry missing, extra, or at another commit than the release lists fails the doctor, naming the skill
-- [ ] An installed skill whose content differs from the lock's hash fails the doctor
+- [x] Each release carries the list of pinned skills with source, commit, install name and part
+- [x] A lock entry missing, extra, or at another commit than the release lists fails the doctor, naming the skill
+- [x] An installed skill whose content differs from the lock's hash fails the doctor
+
+## Comments
+
+- 2026-11-26: Implemented on branch `upstream-pins`, stacked on `accepted-exceptions`. The pins are `pins.yaml`, all from `mattpocock/skills` at `6f7f783`. Two rules: `skills lock` (entries against the pins) and `installed skills` (content against the lock's hashes; a skill not installed yet passes, since CI restores after the doctor). The hash is the skills CLI 1.9.0's `computeSkillFolderHash`, checked against it. Owned skills aren't in the pins yet: they'll join when the first one ships. `example/` gets a lock with real hashes; installing the skills there is ticket 07.

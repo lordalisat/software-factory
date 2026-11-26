@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { doctor } from '../src/doctor.js';
+import { pinsFor } from '../src/skills.js';
 import { dirname, join } from 'node:path';
 
 export const validManifest = `\
@@ -30,6 +31,7 @@ export const validScripts = {
 export function project(manifest = validManifest, scripts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-'));
   if (manifest !== null) writeFileSync(join(dir, 'factory.yaml'), manifest);
+  writeLock(dir, lockFor(pinsFor('pocock')));
   for (const [path, body] of Object.entries({ ...validScripts, ...scripts })) {
     if (body === null) continue;
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -40,3 +42,23 @@ export function project(manifest = validManifest, scripts = {}) {
 
 /** The doctor's result for `rule` on the project in `dir`. */
 export const ruleResult = (dir, rule) => doctor(dir).find((r) => r.rule === rule);
+
+/** A skills lock's `skills`, as the skills CLI writes them for `pins`. */
+export const lockFor = (pins) =>
+  Object.fromEntries(
+    pins.map((pin) => [
+      pin.name,
+      {
+        source: pin.source,
+        ref: pin.commit,
+        commit: pin.commit,
+        sourceType: 'github',
+        ...(pin.skill && { skillName: pin.skill }),
+        computedHash: 'not-installed',
+      },
+    ]),
+  );
+
+/** Write `skills` as the project's skills-lock.json. */
+export const writeLock = (dir, skills) =>
+  writeFileSync(join(dir, 'skills-lock.json'), JSON.stringify({ version: 2, skills }, null, 2));
