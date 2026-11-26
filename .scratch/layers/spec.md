@@ -24,7 +24,7 @@ This repo makes both portable, shared and separate:
 
 ## Scope
 
-- **v1**: a private repo under a personal account, with one pack (Pocock). Its users are Chores and 4Dotnet colleagues, who get read access to it. The parts are built so a second pack (OpenSpec) can be added without changing the backbone or the factory. v1 is built and tested on an example project in this repo (`example/`) and a sandbox GitHub repo, and Chores adopts it once it works.
+- **v1**: a private repo under a personal account, with one pack (Pocock). Its users are Chores and 4Dotnet colleagues, who get read access to it. The parts are built so a second pack (OpenSpec) can be added without changing the backbone or the factory. v1 is built and tested on an example project in this repo (`example/`) and a sandbox GitHub repo, and the author then adopts it from inside Chores, following a written guide.
 - **Later**: see the Later section.
 
 ## Decisions
@@ -214,7 +214,7 @@ This repo makes both portable, shared and separate:
 6. **Setup and upgrades**: `setup-factory`/`factory init`, the .NET + React stack template, `factory upgrade` and the scheduled upgrade workflow.
 7. **Retro routing**: the `retro` override.
 8. **Agent matrix**: the release trial of decision 21, scripted as far as the agents allow, and run for the first release.
-9. **Adoption in Chores**: Chores gets the manifest, CI and its ruleset, the pinned skills and hooks, and the skills leave the author's personal folders.
+9. **How to adopt**: a guide the author follows from inside Chores, with Chores as the worked example: setup, the run contract mapping, CI and the ruleset, checking the result, and removing the personal skills.
 
 ## Later
 
