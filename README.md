@@ -1,6 +1,12 @@
 # software-factory
 
-A reusable, agent-driven development process. What's about how we work and improve is owned here and pinned by each project. How a project plans and builds is its **pack**, chosen per repo. Each project states both in one machine-readable **manifest**, `factory.yaml`, which the `factory` CLI checks and CI enforces.
+A reusable, agent-driven development process, in three parts ([ADR 0003](docs/adr/0003-backbone-factory-and-pack.md)):
+
+- the **backbone** makes sure what's built is good, through checkpoints, reviews and CI, and that everyone has the same tools at the same version;
+- the **factory** is the shared process from a ready spec to a merged PR: tickets, batches, implementing, opening the PR, and watching it until merged;
+- the **pack** is how a project writes its specs, chosen per repo. v1 has the Pocock pack.
+
+Each project pins a release in one machine-readable **manifest**, `factory.yaml`. The `factory` CLI checks it, and CI enforces it.
 
 Status: v1 in progress. The design is the spec, [`.scratch/layers/spec.md`](.scratch/layers/spec.md). Terms are defined in [`GLOSSARY.md`](GLOSSARY.md), and decisions with lasting trade-offs are in [`docs/adr/`](docs/adr/).
 
