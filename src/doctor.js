@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { validate } from './manifest.js';
-
-const FILE = 'factory.yaml';
+import { MANIFEST as FILE, validate } from './manifest.js';
 
 /**
  * Check the project in `dir` against the factory: one result per conformance rule,
@@ -13,11 +11,11 @@ export function doctor(dir) {
   const { manifest, problems } = read(join(dir, FILE));
   if (problems.length) {
     return [
-      { rule: 'manifest', status: 'fail', problems },
+      result('manifest', problems),
       { rule: 'manifest schema', status: 'skip', problems: [] },
     ];
   }
-  return [{ rule: 'manifest', status: 'pass', problems: [] }, result('manifest schema', validate(manifest))];
+  return [result('manifest', []), result('manifest schema', validate(manifest))];
 }
 
 function read(path) {

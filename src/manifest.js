@@ -1,6 +1,8 @@
 // The manifest's schema, and validation against it.
 // Each key says what it holds, so a failure can tell the reader how to fix it.
 
+export const MANIFEST = 'factory.yaml';
+
 const string = (about) => ({ type: 'string', about });
 const object = (about, keys) => ({ type: 'object', about, keys });
 const list = (about, items) => ({ type: 'list', about, items });
@@ -13,10 +15,10 @@ const schema = object('the manifest', {
   factory: string('the factory version this project pins, such as 0.1.0'),
   pack: object('the pack and its binding', {
     name: string('the pack this project plans and builds with, such as pocock or openspec'),
-    specs: string('where the spec for a branch is, such as .scratch/<feature>/spec.md'),
+    specs: string("the path of a branch's spec, with <feature> standing for the feature"),
     criteria: string("a command printing a spec's acceptance-criterion IDs"),
     work: object('where work items are and how work closes', {
-      items: string('where work items are, such as .scratch/<feature>/issues/NN-*.md'),
+      items: string("the path pattern of a spec's work items, with <feature> standing for the feature"),
       done: string('how a work item closes, such as "Status: resolved"'),
     }),
     entry: list('the commands that plan and build, such as [/to-spec, /implement]', string('a command')),
@@ -41,32 +43,32 @@ export function validate(manifest) {
   if (typeOf(manifest) !== 'object') {
     return [
       {
-        key: 'factory.yaml',
-        message: `factory.yaml is ${NAMES[typeOf(manifest)]}, not a mapping`,
-        fix: `write factory.yaml as a mapping with the keys ${Object.keys(schema.keys).join(', ')}`,
+        key: MANIFEST,
+        message: `${MANIFEST} is ${NAMES[typeOf(manifest)]}, not a mapping`,
+        fix: `write ${MANIFEST} as a mapping with the keys ${Object.keys(schema.keys).join(', ')}`,
       },
     ];
   }
-  return check(manifest, schema, '');
+  return problemsIn(manifest, schema, '');
 }
 
-function check(value, node, key) {
+function problemsIn(value, node, key) {
   const problem = (message, fix) => [{ key, message: `${key} ${message}`, fix: `${fix}: ${node.about}` }];
 
-  if (value === undefined) return node.optional ? [] : problem('is missing', `add ${key} to factory.yaml`);
+  if (value === undefined) return node.optional ? [] : problem('is missing', `add ${key} to ${MANIFEST}`);
   if (typeOf(value) !== node.type) {
-    return problem(`is ${NAMES[typeOf(value)]}, not ${NAMES[node.type]}`, `set ${key} to ${NAMES[node.type]} in factory.yaml`);
+    return problem(`is ${NAMES[typeOf(value)]}, not ${NAMES[node.type]}`, `set ${key} to ${NAMES[node.type]} in ${MANIFEST}`);
   }
   if (node.values && !node.values.includes(value)) {
     const values = node.values.join(', ');
-    return problem(`is ${value}, not one of ${values}`, `set ${key} to one of ${values} in factory.yaml`);
+    return problem(`is ${value}, not one of ${values}`, `set ${key} to one of ${values} in ${MANIFEST}`);
   }
   if (node.type === 'object') {
     return Object.entries(node.keys).flatMap(([name, child]) =>
-      check(value[name], child, key ? `${key}.${name}` : name),
+      problemsIn(value[name], child, key ? `${key}.${name}` : name),
     );
   }
-  if (node.type === 'list') return value.flatMap((item, i) => check(item, node.items, `${key}[${i}]`));
+  if (node.type === 'list') return value.flatMap((item, i) => problemsIn(item, node.items, `${key}[${i}]`));
   return [];
 }
 
