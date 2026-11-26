@@ -9,4 +9,4 @@
 - [ ] A run contract command that doesn't exist or isn't executable fails the doctor, naming the role and the command
 - [ ] A command naming a program is found on PATH; a command naming a path is found in the project
 - [ ] The doctor never runs `check`
-- [ ] The manifest has no pack binding: `pack` holds the pack's name and version, and the run contract has no `covered`
+- [ ] The manifest has no pack binding: `pack` names the pack (`pocock` in v1), and the run contract has no `covered`

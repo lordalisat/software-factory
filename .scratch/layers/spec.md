@@ -68,7 +68,7 @@ This repo makes both portable, shared and separate:
 
 4. **One machine-readable manifest**, `factory.yaml`, so the doctor can validate it and every skill reads the same facts. It holds:
    - the release the project pins;
-   - the pack: its name and its version;
+   - the pack, by name, since its version comes with the release;
    - the run contract (decision 5);
    - the project's supported agents (decision 18);
    - accepted exceptions (decision 12).
