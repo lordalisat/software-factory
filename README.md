@@ -9,8 +9,10 @@ Status: v1 in progress. The design is the spec, [`.scratch/layers/spec.md`](.scr
 Plain Node (22 or later), run with `npx` from a tag of this repo, with nothing to install. While the repo is private, this needs read access to it.
 
 ```sh
-npx -y github:lordalisat/software-factory#v0.1.0 doctor
+npx -y --allow-git=root github:lordalisat/software-factory#v0.1.0 doctor
 ```
+
+From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git=root` is needed. It allows only the factory itself to come from git, not its dependencies.
 
 `factory doctor` checks a project's structure against the factory. It prints one line per conformance rule, with a fix for each failure, and exits non-zero when a rule fails. For now it checks that `factory.yaml` exists and matches the manifest's schema.
 
