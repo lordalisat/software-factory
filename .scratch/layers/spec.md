@@ -36,8 +36,8 @@ This repo makes both portable, shared and separate:
    | Part | Contains | Per project? |
    |---|---|---|
    | Backbone | assurance: the checkpoints, the reviews, the doctor and CI; distribution: pins, the lock, `init`, `upgrade` and the CI template | shared, pinned |
-   | Factory | the process from a ready spec to a merged PR: tickets, batches, implementing, opening the PR, babysitting it | shared, pinned |
-   | Pack | the spec method, ending at a spec; its setup step and setup check | chosen, pinned |
+   | Factory | the process from a ready spec to a merged PR: the checkpoints around a batch, opening the PR, babysitting it | shared, pinned |
+   | Pack | the spec method, and the roles the factory calls: next batch, implement, close, spec check ([ADR 0005](../../docs/adr/0005-packs-fill-the-factorys-roles.md)); its setup step and setup check | chosen, pinned |
    | Project | `GLOSSARY.md`, `docs/adr/`, `CODING_STANDARDS.md`, specs, tickets, the manifest | the repo |
 
    - All three live in this repo, released together under one version. Packs live under `packs/<name>/`, and the backbone's code never imports from a pack. The repo is split when a part needs its own release cadence.
@@ -49,7 +49,7 @@ This repo makes both portable, shared and separate:
    | Checkpoint | When | What |
    |---|---|---|
    | Spec ready | before building | `spec-review`: an agent judges whether the spec has what's needed to build from |
-   | Before-PR | at the end of `implement` | the check, `code-review`, `experience-review` when the diff touches a UI, and `security-review` |
+   | Before-PR | in `build`, after the pack's implement | the check, `code-review`, `experience-review` when the diff touches a UI, and `security-review` |
    | CI | before merge | the doctor, the frozen skills restore and the check, for every PR from anyone (decision 13) |
 
    The spec's path is passed in at each checkpoint, and `open-pr` records it as a `Spec:` line in the PR body. CI's advisory reviews read it from there. A PR without a `Spec:` line gets the Standards axis only.
@@ -86,17 +86,23 @@ This repo makes both portable, shared and separate:
 
    In a repo we own, these are `./check`, `./serve` and `./seed` from a stack template. In a client's repo (later), they map onto what's there (`npm run verify`, `docker compose up`), and nothing is added to its root but the manifest.
 
-6. **A pack template** supplies the pack's pinned skills, a **setup step** that `init` runs, and a **setup check** that the doctor runs as one conformance rule. Pocock's setup writes the issue tracker and triage label docs. OpenSpec's would run `openspec init`.
+6. **A pack template** supplies the pack's pinned and owned skills, its **roles** (decision 7), a **setup step** that `init` runs, and a **setup check** that the doctor runs as one conformance rule. The doctor also checks that each role names a skill the release pins or the pack owns, for that pack. Pocock's setup writes the issue tracker and triage label docs. OpenSpec's would run `openspec init`.
 
 ### The factory
 
-7. **Tickets and batches.** `to-tickets` cuts a ready spec into tickets with their dependencies. `batch` reads the ticket graph (`Blocked by:`, `Status:`), proposes the next batch, and hands it to `implement`. A batch is unblocked tickets that belong together and are small enough for one PR. In v1, the ticket format is the Pocock issue tracker's. Another pack that writes specs differently still hands the factory a spec, and `to-tickets` cuts it.
+7. **The pack fills the factory's roles** ([ADR 0005](../../docs/adr/0005-packs-fill-the-factorys-roles.md)). The pack template names a skill for each:
+   - **next batch**: the spec's path, the batch and a one-line description. Pocock: `batch` reads the ticket graph (`Blocked by:`, `Status:`) that `to-tickets` cut, and proposes unblocked tickets that belong together and fit one PR. OpenSpec (later): one change.
+   - **implement**: build the batch. Pocock: `implement`. OpenSpec: `/opsx:apply`.
+   - **close**: make the batch's closing changes on the branch and return the PR's closing lines. Pocock: marks markdown tickets `resolved`, or returns `Closes #N` for GitHub issues. OpenSpec: archives the change in the PR.
+   - **spec check** (optional): a mechanical spec check before spec ready. Pocock names none; OpenSpec: `openspec validate --strict`.
 
-8. **`implement` ends with the before-PR checkpoint.** Before building, it calls spec ready and refuses while the spec isn't ready. After building, it runs the before-PR checkpoint, fixes what it finds, and runs it again until it's clean. The results are recorded against the commit they ran on.
+   The manifest names only the pack; the roles come from the pinned release's pack template.
+
+8. **`build` runs a batch through the checkpoints.** It asks next batch for a batch and goes on once the person agrees, or takes a batch it's handed. It runs the spec check, if any, and spec ready, and refuses while the spec isn't ready. It calls the pack's implement, passing its questions to the person: `build` is interactive in v1. Then it runs the before-PR checkpoint, fixes what it finds, and runs it again until it's clean, recording the results against the commit they ran on. It calls close, then `open-pr`.
 
 9. **`open-pr` is the one way finished work becomes a PR.**
    - It requires before-PR results for the current commit. If the branch has changed since, it runs the checkpoint again.
-   - It writes the PR body from the repo's PR template, with the checkpoint's findings as evidence, a `Spec:` line, and the tickets the PR closes.
+   - It writes the PR body from the repo's PR template, with the checkpoint's findings as evidence, a `Spec:` line, and close's lines, copied without knowing the tracker.
    - It opens the PR and starts `babysit`.
    - It doesn't rebase or check that the branch is up to date with main; the ruleset does.
 
@@ -129,7 +135,7 @@ This repo makes both portable, shared and separate:
 
     It doesn't run `check`. It prints one line per rule, with a fix for each failure. A project can list accepted exceptions in the manifest, each with a reason. The doctor fails if the list grows compared with the default branch, so it can only shrink.
 
-    Agents settle a name clash differently. In Claude Code, a personal skill beats a project one, silently. Pi keeps the first one it finds, with a warning. Codex doesn't merge them. So `open-pr` and `implement` refuse to run while a skill they use is shadowed, and name the skill and the folder. Skills this repo now provides leave the author's personal folders on migration, including `pr`.
+    Agents settle a name clash differently. In Claude Code, a personal skill beats a project one, silently. Pi keeps the first one it finds, with a warning. Codex doesn't merge them. So `open-pr` and `build` refuse to run while a skill they use is shadowed, and name the skill and the folder. Skills this repo now provides leave the author's personal folders on migration, including `pr`.
 
 13. **CI enforces it, for every PR, from anyone** ([ADR 0002](../../docs/adr/0002-ci-from-a-copied-workflow-template.md)).
     - `factory init` copies a workflow template into the project. It fetches the release named in the manifest with a read-only token stored as a repo secret, using `npx --allow-git=root`, since npm 12 doesn't fetch from git by default. It then runs `factory doctor`, `npx skills install --frozen-lockfile` and the run contract's `check`.
@@ -137,7 +143,7 @@ This repo makes both portable, shared and separate:
     - The project's ruleset requires that job on the default branch, and requires branches to be up to date, so no PR merges around it, whether a person or an agent wrote it.
 
 14. **Agents get early warning where they can.**
-    - `implement` refuses to build while spec ready fails. `open-pr` refuses while the doctor or the check fails, or a skill it uses is shadowed, and says why. That works in every agent.
+    - `build` refuses to build while spec ready fails. `open-pr` refuses while the doctor or the check fails, or a skill it uses is shadowed, and says why. That works in every agent.
     - Where an agent has session hooks, its adapter also runs `factory doctor` at the start of a session: a `SessionStart` hook in Claude Code's shared `.claude/settings.json`, a `SessionStart` hook in `.codex/hooks.json`, a plugin in OpenCode, an extension in Pi. Codex hooks and Pi extensions run only once each person trusts them.
     - None of this is enforcement; CI is (decision 13). Managed settings aren't used; revisit only if a client team on Claude Enterprise needs it.
 
@@ -177,7 +183,7 @@ This repo makes both portable, shared and separate:
     - In CI it uses the agent the manifest names, so results are comparable and the API cost sits on one key. CI runs a review only when the project provides that key.
     - A CI review is advisory: it posts its findings as a PR comment and never blocks a merge. The required job (decision 13) needs no agent.
 
-21. **Every release is tried in every supported agent.** Before a release, one small change goes from `batch` through `implement` and `open-pr` to a PR in a scratch repo, with each supported agent. The release notes record the result per agent. A supported agent that fails blocks the release, or leaves the supported list with a note. An agent joins the list when someone who uses it offers to run its trial; Cursor and GitHub Copilot are candidates after v1.
+21. **Every release is tried in every supported agent.** Before a release, one small change goes through `build` and `open-pr` to a PR in a scratch repo, with each supported agent. The release notes record the result per agent. A supported agent that fails blocks the release, or leaves the supported list with a note. An agent joins the list when someone who uses it offers to run its trial; Cursor and GitHub Copilot are candidates after v1.
 
 22. **`setup-factory` (and `factory init`) prepares a project**:
     - writes the manifest;
@@ -193,18 +199,18 @@ This repo makes both portable, shared and separate:
 - A1. A collaborator with read access to this repo, who clones a project and opens its devcontainer, has the pinned skills and pack for their agent, without installing anything else.
 - A2. `factory doctor` passes on a conforming project. On a project missing any manifest key, command, lock entry, CI step or pack setup, it fails and names it with a fix.
 - A3. A PR whose `check` fails, or whose lock differs from the manifest's release, can't merge.
-- A4. A personal skill with the name of any skill in the project's lock, in any supported agent's personal folder, makes the doctor warn. It makes `implement` and `open-pr` refuse when they use that skill.
-- A5. `setup-factory` with the Pocock pack leaves a fresh project where `/to-spec`, `batch`, `implement` and `open-pr` work and the doctor passes.
-- A6. `implement` refuses to build from a spec `spec-review` judges not ready, and says what's missing.
+- A4. A personal skill with the name of any skill in the project's lock, in any supported agent's personal folder, makes the doctor warn. It makes `build` and `open-pr` refuse when they use that skill.
+- A5. `setup-factory` with the Pocock pack leaves a fresh project where `/to-spec`, `build` and `open-pr` work and the doctor passes.
+- A6. `build` refuses to build from a spec `spec-review` judges not ready, and says what's missing.
 - A7. No backbone or factory skill or CLI command names `.scratch`, `openspec/`, `./check`, `./serve` or a port. It reads them from the manifest or receives them as input.
 - A8. A new release, including one that only bumps an upstream pin, reaches a project as a PR that moves the manifest, the lock and the CI workflow together.
 - A9. A retro finding names the part it belongs to. One about the pack, the factory or the backbone becomes a `needs-triage` issue on this repo, or is printed ready to paste.
-- A10. With each of Claude Code, Codex, OpenCode and Pi, a collaborator can run the pack's spec commands, `batch`, `implement` and `open-pr` on a project, and the doctor passes.
+- A10. With each of Claude Code, Codex, OpenCode and Pi, a collaborator can run the pack's spec commands, `build` and `open-pr` on a project, and the doctor passes.
 - A11. An owned skill naming an agent-specific tool, environment variable or folder outside an adapter fails this repo's own `check`. An upstream skill doing so makes it warn.
 - A12. The before-PR reviews each get a fresh context in an agent without sub-agents, through `factory review`.
 - A13. Running `code-review` invokes the override, which calls `upstream-code-review`, in every supported agent.
 - A14. Adding an accepted exception to the manifest fails the doctor; removing one passes.
-- A15. A PR opened by `open-pr` carries the before-PR checkpoint's findings for its head commit, a `Spec:` line and the tickets it closes.
+- A15. A PR opened by `open-pr` carries the before-PR checkpoint's findings for its head commit, a `Spec:` line and the closing lines the pack's close returned.
 - A16. `babysit` fixes a failing CI run on its PR and answers a review comment asking for a concrete change, without merging, and asks before acting on a comment that questions the design.
 
 ## Slices
@@ -213,7 +219,7 @@ This repo makes both portable, shared and separate:
 2. **CI**: the workflow template that fetches this repo with a token, copied into the sandbox repo, and the sandbox's ruleset requiring it.
 3. **Pinned skills, any agent**: the upstream pins and the Pocock pack template (with its setup step and check) installed per project in the example project under `.agents/skills/`, mirrored for Claude Code, restored by its devcontainer; the shadowing rule; the skill lint.
 4. **Assurance**: `spec-review`, `security-review`, the `code-review` override receiving the spec, `experience-review` and `clean-up` as owned skills, `factory review`, and the session hook for each agent.
-5. **Factory**: `batch`, `implement` with its checkpoints, `open-pr` with the PR template, and `babysit`.
+5. **Factory**: the Pocock pack's roles (`batch` among them), `build` with its checkpoints, `open-pr` with the PR template, and `babysit`.
 6. **Setup and upgrades**: `setup-factory`/`factory init`, the .NET + React stack template, `factory upgrade` and the scheduled upgrade workflow.
 7. **Retro routing**: the `retro` override.
 8. **Agent matrix**: the release trial of decision 21, scripted as far as the agents allow, and run for the first release.
@@ -221,7 +227,7 @@ This repo makes both portable, shared and separate:
 
 ## Later
 
-- **A second pack**: OpenSpec, on InnovationRadar, set up with `factory init`, with a collaborator's clone as the test of A1. Its pack template supplies `openspec init` as setup, and its propose step ends in a spec the factory can cut tickets from.
+- **A second pack**: OpenSpec, on InnovationRadar, set up with `factory init`, with a collaborator's clone as the test of A1. Its pack template supplies `openspec init` as setup, and fills the roles with one change as the batch, `/opsx:apply`, archiving in the PR, and `openspec validate --strict`. Start from `research/openspec.md`; open questions there include what `apply` does with no person to answer its pauses.
 - **Mechanical acceptance coverage** ([ADR 0004](../../docs/adr/0004-agent-judgement-over-mechanical-coverage.md)): a pack command printing a spec's criterion IDs, a run contract command printing the IDs tests name, and a checkpoint that fails on the difference. It comes back if agent reviews miss untested criteria.
 - **Babysitting from CI**: a workflow that runs a headless agent on PR comments and failures, which needs its own decision about unattended pushes with a repo secret.
 - **Client repos**: making the repo public, vendoring it, an Azure Pipelines template, and GitLab and Azure DevOps issue-tracker templates.

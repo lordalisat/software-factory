@@ -9,11 +9,11 @@ The shared part that makes sure what's built is good and that everyone has the s
 _Avoid_: Factory (for this part), guardrails
 
 **Factory**:
-The shared process from a ready spec to a merged PR: tickets, what can be picked up, batches, implementing and opening the PR.
+The shared process from a ready spec to a merged PR: the order of the checkpoints around a batch, opening the PR and babysitting it. It calls the pack's roles for the rest.
 _Avoid_: Pipeline, workflow
 
 **Pack**:
-The method a project uses to write a spec, such as the Pocock skills or OpenSpec. It ends at a spec.
+The method a project uses to write specs and organise work, such as the Pocock skills or OpenSpec: it writes the spec, and fills the factory's roles.
 _Avoid_: Workflow pack, workflow
 
 **Project**:
@@ -65,13 +65,33 @@ The run contract role that runs everything a PR must pass, as CI runs it.
 _Avoid_: using "check" for doctor results or a checkpoint
 
 **Pack template**:
-The starting point for one pack in a project: its pinned skills, its setup step and its setup check.
+The starting point for one pack in a project: its pinned and owned skills, its roles, its setup step and its setup check.
 _Avoid_: Adapter template
 
 ## The factory
 
 **Batch**:
-The tickets the factory takes on in one session and one PR.
+The work the factory takes on in one session and one PR: some tickets, or one OpenSpec change.
+
+**Role**:
+A step of the factory's process that the pack fills with one of its skills, named in the pack template: next batch, implement, close and, optionally, spec check.
+_Avoid_: hook, binding
+
+**Next batch**:
+The role that proposes what to build next, with the spec's path.
+
+**Implement** (role):
+The role that builds a batch, such as Pocock's `implement` or OpenSpec's `apply`.
+
+**Close**:
+The role that makes a batch's closing changes in its PR, such as marking tickets resolved or archiving a change, and returns the PR's closing lines.
+
+**Spec check**:
+An optional role: a mechanical check of a spec that runs before spec ready.
+
+**Build**:
+The factory skill that takes a batch from next batch to an open PR, calling the pack's roles around the checkpoints.
+_Avoid_: ship
 
 **Babysitting**:
 Watching an open PR until it's merged or closed, fixing CI failures and answering review comments.

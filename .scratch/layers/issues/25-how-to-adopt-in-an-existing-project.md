@@ -5,7 +5,7 @@
 - running `setup-factory` (or `factory init`) from the project, and what it writes;
 - mapping the project's existing commands onto the run contract (for Chores: `./check`, `./serve` and `./seed`);
 - proposing the CI workflow and the ruleset, and applying them;
-- checking the result: the doctor passes, a PR with a failing `check` can't merge, and a batch goes through `implement` and `open-pr`;
+- checking the result: the doctor passes, a PR with a failing `check` can't merge, and a batch goes through `build` and `open-pr`;
 - removing the skills this repo now provides, and the personal `pr` skill, from the personal folders, and confirming the shadowing warning is gone.
 
 The adoption itself is the project owner's, done from the project. This ticket only writes the guide.
