@@ -4,13 +4,13 @@ Drafted 2026-11-25 and grilled the same day. Re-grilled on 2026-11-26, when the 
 
 ## Why
 
-The agent-driven process built on Chores (12–24 Nov: 26 PRs in about 19 active hours) works, but it lives in one repo and on one machine:
-- Its PR checklist sits in Chores' `AGENTS.md`.
-- Its run commands (`./check`, `./serve`, `./seed`) are Chores scripts the skills assume.
+Our agent-driven process works (on its first project, 12–24 Nov: 26 PRs in about 19 active hours), but it lives in one repo and on one machine:
+- Its PR checklist sits in that project's `AGENTS.md`.
+- Its run commands (`./check`, `./serve`, `./seed`) are that project's scripts, which the skills assume.
 - Its planning is tied to one method, the Pocock skills.
 - Its skills are installed in one person's `~/.agents` and `~/.claude`, including a personal `pr` skill.
 
-A collaborator who clones Chores gets none of the skills, and nothing stops them, or their agent, from skipping the process.
+A collaborator who clones the project gets none of the skills, and nothing stops them, or their agent, from skipping the process.
 
 Two different jobs were mixed in that process:
 - making sure what's built is good: is the spec ready, does the build match it, is it correct and secure;
@@ -24,7 +24,7 @@ This repo makes both portable, shared and separate:
 
 ## Scope
 
-- **v1**: a private repo under a personal account, with one pack (Pocock). Its users are Chores and 4Dotnet colleagues, who get read access to it. The parts are built so a second pack (OpenSpec) can be added without changing the backbone or the factory. v1 is built and tested on an example project in this repo (`example/`) and a sandbox GitHub repo, and the author then adopts it from inside Chores, following a written guide.
+- **v1**: a private repo under a personal account, with one pack (Pocock). Its users are the author's projects and 4Dotnet colleagues, who get read access to it. The parts are built so a second pack (OpenSpec) can be added without changing the backbone or the factory. v1 is built and tested on an example project in this repo (`example/`) and a sandbox GitHub repo, and existing projects then adopt it from inside themselves, following a written guide.
 - **Later**: see the Later section.
 
 ## Decisions
@@ -184,7 +184,7 @@ This repo makes both portable, shared and separate:
     - for a stack it has a template for, scaffolds `./check`, `./serve` and `./seed`;
     - proposes the ruleset and the token secret.
 
-    The first stack template is .NET + React, from Chores.
+    The first stack template is .NET + React, taken from the scripts of the project the process started on.
 
 ## Acceptance
 
@@ -215,7 +215,7 @@ This repo makes both portable, shared and separate:
 6. **Setup and upgrades**: `setup-factory`/`factory init`, the .NET + React stack template, `factory upgrade` and the scheduled upgrade workflow.
 7. **Retro routing**: the `retro` override.
 8. **Agent matrix**: the release trial of decision 21, scripted as far as the agents allow, and run for the first release.
-9. **How to adopt**: a guide the author follows from inside Chores, with Chores as the worked example: setup, the run contract mapping, CI and the ruleset, checking the result, and removing the personal skills.
+9. **How to adopt**: a guide for adopting v1 from inside an existing project: setup, the run contract mapping, CI and the ruleset, checking the result, and removing the personal skills.
 
 ## Later
 
