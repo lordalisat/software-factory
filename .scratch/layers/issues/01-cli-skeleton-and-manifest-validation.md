@@ -10,4 +10,5 @@
 - [ ] A manifest missing a required key, or with a wrong type, fails the doctor with a line naming the key and a fix
 - [ ] A valid manifest passes, one line per rule
 - [ ] The factory's own check runs its tests and lint, and is what its CI runs
+- [ ] The factory's own check validates its docs: relative links resolve, every ticket has a `Status:` from the triage labels, and every `Blocked by:` names an existing ticket with no cycles
 - [ ] The README no longer mentions the run contract and workflow adapter as markdown files, and links the spec, glossary and ADRs
