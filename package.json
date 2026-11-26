@@ -1,0 +1,27 @@
+{
+  "name": "software-factory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The factory CLI: conformance of a project against the factory.",
+  "type": "module",
+  "bin": {
+    "factory": "bin/factory.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test 'test/*.test.js'",
+    "lint": "oxlint --deny-warnings"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "oxlint": "^1.95.0"
+  }
+}
