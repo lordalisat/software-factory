@@ -94,7 +94,7 @@ The factory skill that takes a batch from next batch to an open PR, calling the 
 _Avoid_: ship
 
 **Babysitting**:
-Watching an open PR until it's merged or closed, fixing CI failures and answering review comments.
+Watching an open PR until it's merged, closed or idle, fixing failing checks and answering review comments. It's done in **passes**: one look at the PR that handles what's new on it, then reports.
 
 ## Runs
 
