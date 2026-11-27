@@ -27,8 +27,9 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **manifest**: `factory.yaml` exists and is valid YAML.
 - **manifest schema**: it matches the manifest's schema.
 - **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
-- **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name.
+- **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name. It also holds the release's owned skills and the pack's, from this repo at the release's tag, each with the content hash of the release's own folder.
 - **installed skills**: each skill installed under `.agents/skills/` matches its hash in the lock. A skill not installed yet passes; `npx skills install` restores it.
+- **skills mirror**: when the manifest lists `claude-code`, each skill in the lock that's installed under `.agents/skills/` is also in `.claude/skills/` with the same content, and none is only there, so Claude Code sees the same skills as Codex, OpenCode and Pi. The skills CLI mirrors them as links with `--agent claude-code`.
 - **pack roles**: the pack template of the manifest's pack names a skill for each role (next batch, implement, close, and optionally spec check), and each is one the release pins or the pack owns, for that pack.
 - **pack setup**: the pack template's setup check passes on the project, such as the Pocock pack's issue tracker and triage label docs. The doctor reports the check's own problems and fixes.
 - **CI workflow**: `.github/workflows/factory.yml` is the release's workflow template (`templates/factory.yml`), byte for byte.
@@ -41,7 +42,7 @@ A rule listed as an accepted exception prints as excused, with its reason, inste
 
 ## CI
 
-Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its one job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor` and the run contract's `check`. It needs no agent and no API key.
+Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its one job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor`, restores the skills with `npx skills@1.9.0 install --frozen-lockfile` (which fails when a restored skill differs from its hash in the lock), and runs the run contract's `check`. The token also lets the restore fetch the factory's owned skills from this repo. It needs no agent and no API key.
 
 To set it up in a project:
 
@@ -53,6 +54,10 @@ To set it up in a project:
 ## Pinned skills
 
 `pins.yaml` lists the upstream skills this release pins for the backbone and the factory, and each pack template lists its own; each pin has a part (`backbone`, `factory` or the pack's name), source and commit. An override's upstream copy has the override's `upstream-` name and the upstream `skill` it comes from ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). Moving a pin is a release.
+
+The owned skills (`skills/` and each pack's `skills/`) are pinned too: a project locks them from this repo at the release's tag (`lordalisat/software-factory@v0.1.0`), and the doctor checks each lock entry's hash against the release's own folder. Changing an owned skill changes `example/skills-lock.json`'s hash for it, so `./check` fails until the example's lock is updated.
+
+A project doesn't commit its installed skills: `.agents/skills/` and `.claude/skills/` are gitignored, and the skills CLI (pinned at 1.9.0, since `install` is still experimental) restores them from the lock. The devcontainer's post-create step runs `npx --yes skills@1.9.0 install --frozen-lockfile --agent <the manifest's agents>`, so opening it is enough; CI runs the same restore, frozen.
 
 ## Pack templates
 
@@ -101,7 +106,7 @@ The **skill lint** (`scripts/lint-skills.js`) reads every Markdown file in `skil
 
 `./check` runs the lint (oxlint), the skill lint, the tests (`node:test`), then the doctor and the check on `example/`. It's what CI runs on every PR.
 
-`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`), the Pocock pack's tracker docs and one page. Later work builds and tests against it.
+`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`), the Pocock pack's tracker docs, its skills lock, a devcontainer that restores the skills, and one page. Later work builds and tests against it.
 
 ```sh
 npm ci

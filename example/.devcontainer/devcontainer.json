@@ -1,0 +1,5 @@
+{
+  "name": "factory example",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "postCreateCommand": "npx --yes skills@1.9.0 install --frozen-lockfile --agent claude-code codex opencode pi"
+}

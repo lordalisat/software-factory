@@ -13,7 +13,7 @@ const factory = (dir, ...args) => factoryWith(home(), dir, ...args);
 test('factory doctor on a conforming project prints one passing line per rule and exits 0', () => {
   const { status, stdout } = factory(project(), 'doctor');
 
-  assert.equal(stdout, '✓ manifest\n✓ manifest schema\n✓ run contract\n✓ skills lock\n✓ installed skills\n✓ pack roles\n✓ pack setup\n✓ CI workflow\n✓ accepted exceptions\n✓ shadowing\n');
+  assert.equal(stdout, '✓ manifest\n✓ manifest schema\n✓ run contract\n✓ skills lock\n✓ installed skills\n✓ skills mirror\n✓ pack roles\n✓ pack setup\n✓ CI workflow\n✓ accepted exceptions\n✓ shadowing\n');
   assert.equal(status, 0);
 });
 
@@ -28,6 +28,7 @@ test('factory doctor prints a failing rule with the key and its fix, and exits 1
       '- run contract: skipped\n' +
       '✓ skills lock\n' +
       '✓ installed skills\n' +
+      '✓ skills mirror\n' +
       '✓ pack roles\n' +
       '✓ pack setup\n' +
       '✓ CI workflow\n' +
@@ -50,6 +51,7 @@ test('factory doctor names a run contract command that is missing, and exits 1',
       '    fix: add ./serve to the project, or point run.serve-stop in factory.yaml at the command that stops what serve started\n' +
       '✓ skills lock\n' +
       '✓ installed skills\n' +
+      '✓ skills mirror\n' +
       '✓ pack roles\n' +
       '✓ pack setup\n' +
       '✓ CI workflow\n' +

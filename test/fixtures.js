@@ -65,14 +65,16 @@ export const lockFor = (pins) =>
   Object.fromEntries(
     pins.map((pin) => [
       pin.name,
-      {
-        source: pin.source,
-        ref: pin.commit,
-        commit: pin.commit,
-        sourceType: 'github',
-        ...(pin.skill && { skillName: pin.skill }),
-        computedHash: 'not-installed',
-      },
+      pin.ref
+        ? { source: pin.source, ref: pin.ref, sourceType: 'github', skillPath: `${pin.path}/SKILL.md`, computedHash: pin.hash }
+        : {
+            source: pin.source,
+            ref: pin.commit,
+            commit: pin.commit,
+            sourceType: 'github',
+            ...(pin.skill && { skillName: pin.skill }),
+            computedHash: 'not-installed',
+          },
     ]),
   );
 

@@ -12,6 +12,7 @@
     "src",
     "packs",
     "pins.yaml",
+    "skills",
     "templates"
   ],
   "engines": {

@@ -6,7 +6,7 @@ import { parse } from 'yaml';
 import { programOf, whyNotRunnable } from './commands.js';
 import { packTemplate, PACKS, roleProblems, setupProblems } from './packs.js';
 import { shadowingProblems } from './shadowing.js';
-import { hashProblems, lockProblems, pinsFor, readLock } from './skills.js';
+import { hashProblems, lockProblems, mirrorProblems, pinsFor, readLock } from './skills.js';
 import { COMMAND_ROLES, MANIFEST as FILE, about, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
@@ -44,6 +44,12 @@ const RULES = [
     problems: (pack, dir, { packs }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, packs))),
   },
   { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
+  {
+    rule: 'skills mirror',
+    needs: 'agents',
+    problems: (agents, dir) =>
+      agents.includes('claude-code') ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
+  },
   { rule: 'pack roles', needs: 'pack', problems: (pack, _, { packs }) => roleProblems(packTemplate(pack, packs)) },
   { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { packs }) => setupProblems(pack, dir, packs) },
   { rule: 'CI workflow', needs: 'factory', problems: (release, dir) => workflowProblems(release, dir) },

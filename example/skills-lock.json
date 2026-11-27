@@ -1,6 +1,20 @@
 {
   "version": 2,
   "skills": {
+    "batch": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "packs/pocock/skills/batch/SKILL.md",
+      "computedHash": "5f4c61d0b04c483302c2313806d4f0f05b6dfd00c32e0ba21a91b9e0701dc770"
+    },
+    "close-batch": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "packs/pocock/skills/close-batch/SKILL.md",
+      "computedHash": "ff6e9fa42d4d3219fa3bfb0ea599f628e6d3325a60abd0fff8254a4cad5f95fc"
+    },
     "codebase-design": {
       "source": "mattpocock/skills",
       "ref": "6f7f7831a625f040a8e06a0e7954826b87ce775a",
@@ -56,6 +70,20 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/research/SKILL.md",
       "computedHash": "7662666af51f8b1672ed7d88360d4b82656da21bb7b11c49e956eeb3036b85d5"
+    },
+    "security-review": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/security-review/SKILL.md",
+      "computedHash": "5a4e3bf1355f8d0a7201e38e48e22e2c681a16a326c3da0201621ee16272c0fb"
+    },
+    "spec-review": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/spec-review/SKILL.md",
+      "computedHash": "30bd32770547cbbc88bfa26bb2a781cc4cfdabd55dbc431825f33306e65995b5"
     },
     "tdd": {
       "source": "mattpocock/skills",
