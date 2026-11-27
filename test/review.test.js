@@ -10,6 +10,7 @@ import { AXES, specLine } from '../src/review.js';
 
 const bin = fileURLToPath(new URL('../bin/factory.js', import.meta.url));
 const securityBrief = readFileSync(new URL('../skills/security-review/SKILL.md', import.meta.url), 'utf8');
+const codeReviewSkill = readFileSync(new URL('../skills/code-review/SKILL.md', import.meta.url), 'utf8');
 const specBrief = readFileSync(new URL('../skills/spec-review/REVIEW.md', import.meta.url), 'utf8');
 
 /**
@@ -166,6 +167,26 @@ test('the spec review starts from only REVIEW.md and the spec, without the diff'
   assert.doesNotMatch(prompt, /git diff/);
 });
 
+test("the code review starts from the override's brief, which follows upstream-code-review, with the diff and the spec", () => {
+  const stub = stubs();
+  factoryReview(project(), stub, ['code-review', 'specs/login.md', '--agent', 'pi', '--base', 'main']);
+  const prompt = stub.calls()[0].args.find(isPrompt);
+
+  assert.match(prompt, /^Review `git diff main\.\.\.HEAD` by following the `upstream-code-review` skill/);
+  assert.doesNotMatch(prompt, /<fixed-point>|## 1\./);
+  assert.match(prompt, /Your input, and nothing else:\n- The diff: `git diff main\.\.\.HEAD`.*\n- The spec: `specs\/login\.md`\.\n/);
+});
+
+test('the code review runs without a spec, and its brief then asks for the Standards axis only', () => {
+  const stub = stubs();
+  const { status } = factoryReview(project(), stub, ['code-review', '--agent', 'pi']);
+  const prompt = stub.calls()[0].args.find(isPrompt);
+
+  assert.equal(status, 0);
+  assert.match(prompt, /when it names none, run only the Standards axis/);
+  assert.doesNotMatch(prompt, /- The spec:/);
+});
+
 test('the spec review needs a spec', () => {
   const stub = stubs();
   const { status, stderr } = factoryReview(project(), stub, ['spec-review', '--agent', 'pi']);
@@ -185,8 +206,9 @@ test('Claude Code and Codex review read-only', () => {
 });
 
 test('the axes are the names the review skills give their fallback', () => {
-  assert.deepEqual(Object.keys(AXES), ['spec-review', 'security']);
+  assert.deepEqual(Object.keys(AXES), ['spec-review', 'security', 'code-review']);
   assert.match(securityBrief, /`factory review security`/);
+  assert.match(codeReviewSkill, /`factory review code-review \[<spec-path>\]`/);
   assert.match(readFileSync(new URL('../skills/spec-review/SKILL.md', import.meta.url), 'utf8'), /`factory review spec-review <spec-path>`/);
 });
 

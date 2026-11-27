@@ -15,6 +15,13 @@
       "skillPath": "packs/pocock/skills/close-batch/SKILL.md",
       "computedHash": "ff6e9fa42d4d3219fa3bfb0ea599f628e6d3325a60abd0fff8254a4cad5f95fc"
     },
+    "code-review": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/code-review/SKILL.md",
+      "computedHash": "603d50ae59c58ed2637909a82145df714988a181fc80b534f1df0f21f41a3a60"
+    },
     "codebase-design": {
       "source": "mattpocock/skills",
       "ref": "6f7f7831a625f040a8e06a0e7954826b87ce775a",

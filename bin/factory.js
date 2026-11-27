@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { doctor } from '../src/doctor.js';
 import { parseArgs } from 'node:util';
-import { review } from '../src/review.js';
+import { AXES, review } from '../src/review.js';
 import { shadowingProblems } from '../src/shadowing.js';
 
 const USAGE = `usage: factory <command>
@@ -10,7 +10,7 @@ commands:
   doctor             verify this project's structure against its pinned release, one line per conformance rule
   shadowed <skill>…  name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
-                     run one review (spec-review, security) in a fresh headless agent session`;
+                     run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session`;
 
 const MARKS = { pass: '✓', fail: '✗', warn: '!', skip: '-', excused: '~' };
 

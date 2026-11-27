@@ -88,7 +88,16 @@ jobs:
             opencode) npm install --global opencode-ai ;;
             pi) npm install --global @mariozechner/pi-coding-agent ;;
           esac
-      - name: factory review security, at the release factory.yaml pins
+      - name: skills restore, frozen to skills-lock.json
+        env:
+          FACTORY_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+        run: |
+          # The code review follows the project's upstream-code-review skill, so the reviews need the skills.
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${FACTORY_TOKEN}@github.com/lordalisat/software-factory.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/lordalisat/software-factory"
+          npx --yes skills@1.9.0 install --frozen-lockfile
+      - name: factory review security and code-review, at the release factory.yaml pins
         env:
           FACTORY_TOKEN: ${{ secrets.FACTORY_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -98,4 +107,8 @@ jobs:
           export GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="url.https://x-access-token:${FACTORY_TOKEN}@github.com/lordalisat/software-factory.insteadOf"
           export GIT_CONFIG_VALUE_0="https://github.com/lordalisat/software-factory"
-          npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#v$(yq '.factory' factory.yaml)" factory review security
+          # Each review posts its own comment; one failing doesn't stop the next.
+          factory() { npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#v$(yq '.factory' factory.yaml)" factory "$@"; }
+          factory review security || failed=1
+          factory review code-review || failed=1
+          exit "${failed:-0}"

@@ -24,6 +24,22 @@ test('spec-review takes the spec path and falls back to factory review for a fre
   assert.match(body, /`factory review spec-review <spec-path>`/);
 });
 
+test('the code-review override takes the canonical name and calls upstream-code-review (ADR 0001)', () => {
+  const front = text('code-review').match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
+  assert.match(front, /^name: code-review$/m);
+  assert.doesNotMatch(front, /disable-model-invocation/);
+  const body = text('code-review');
+  assert.match(body, /Run the `upstream-code-review` skill/);
+  assert.match(body, /`\.agents\/skills\/upstream-code-review\/SKILL\.md`/);
+});
+
+test('the code-review override gives the Spec axis the spec it receives, and runs only Standards without one', () => {
+  const body = text('code-review');
+  assert.match(body, /spec's path/);
+  assert.match(body, /only the Standards axis/);
+  assert.match(body, /`factory review code-review \[<spec-path>\]`/);
+});
+
 test("no backbone or factory skill names a pack's or a project's paths, scripts or ports (A7)", () => {
   const files = readdirSync(SKILLS, { recursive: true }).filter((file) => file.endsWith('.md'));
   const named = files.flatMap((file) =>
