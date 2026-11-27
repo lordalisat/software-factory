@@ -40,9 +40,24 @@ A rule listed as an accepted exception prints as excused, with its reason, inste
 
 `factory shadowed <skill>...` asks the same about the skills given: it names each one a personal folder shadows, with the fix, and exits 1 if any is. `build` and `open-pr` use it to refuse while a skill they use is shadowed.
 
+`factory review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]` runs one review in a fresh headless agent session, for an agent without sub-agents and for CI. The session starts from only the axis's brief, the diff (`git diff <base>...HEAD`, base `origin/HEAD` by default) and the spec when given. The axes are the names the review skills give their fallback, and their briefs come from those skills, shipped with the release:
+
+- `spec-review <spec-path>`: the spec-ready checkpoint, from `skills/spec-review/REVIEW.md`; it reads the spec, not the diff;
+- `security`: from the brief at the end of `skills/security-review/SKILL.md`.
+
+Locally it runs the person's own agent, from `--agent` or `agent:` in `~/.config/factory/config.yaml`: `claude -p` (limited to reading files and `git diff`, `log` and `show`), `codex exec --sandbox read-only`, `opencode run` or `pi -p`. It exits with the agent's exit code.
+
+In CI (`GITHUB_ACTIONS=true`) it runs the agent listed first under `agents` in `factory.yaml`, takes the spec from the PR body's `Spec:` line when none is given, diffs against the PR's base branch, and posts the report as a PR comment with `gh`. Without the agent's API key (`ANTHROPIC_API_KEY` for `claude-code`, `OPENAI_API_KEY` for `codex`, either for `opencode` and `pi`) it prints that the review is skipped and exits 0, as it does for `spec-review` on a PR without a `Spec:` line. A verdict of fail still exits 0: the review is advisory. The agent reads a diff anyone with push access wrote, so it gets only the API key it runs on, never `FACTORY_TOKEN` or the GitHub token, and any of the job's secrets in its report is redacted before it's printed or posted.
+
 ## CI
 
+<<<<<<< HEAD
 Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its one job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor`, restores the skills with `npx skills@1.9.0 install --frozen-lockfile` (which fails when a restored skill differs from its hash in the lock), and runs the run contract's `check`. The token also lets the restore fetch the factory's owned skills from this repo. It needs no agent and no API key.
+=======
+Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its required job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor` and the run contract's `check`. It needs no agent and no API key.
+
+Its second job, `review`, is advisory: on a pull request it installs the manifest's first agent and runs `factory review security`, which posts its report as a PR comment. It runs on the repo secret `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and skips the review without the one its agent needs. The ruleset doesn't require it, and a failing verdict doesn't fail it, so it never blocks a merge. The agent CLI it installs isn't pinned yet.
+>>>>>>> layers-v1
 
 To set it up in a project:
 

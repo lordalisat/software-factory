@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 import { doctor } from '../src/doctor.js';
+import { parseArgs } from 'node:util';
+import { review } from '../src/review.js';
 import { shadowingProblems } from '../src/shadowing.js';
 
 const USAGE = `usage: factory <command>
 
 commands:
   doctor             verify this project's structure against its pinned release, one line per conformance rule
-  shadowed <skill>…  name each given skill a personal skills folder shadows; exits 1 if any is`;
+  shadowed <skill>…  name each given skill a personal skills folder shadows; exits 1 if any is
+  review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
+                     run one review (spec-review, security) in a fresh headless agent session`;
 
 const MARKS = { pass: '✓', fail: '✗', warn: '!', skip: '-', excused: '~' };
 
@@ -30,6 +34,19 @@ if (command === 'doctor') {
     for (const { message, fix } of problems) console.log(`${message}\n    fix: ${fix}`);
     process.exitCode = problems.length ? 1 : 0;
   }
+} else if (command === 'review') {
+  let parsed;
+  try {
+    parsed = parseArgs({ args, allowPositionals: true, options: { agent: { type: 'string' }, base: { type: 'string' } } });
+  } catch (error) {
+    console.error(`${error.message}\n\n${USAGE}`);
+    process.exit(2);
+  }
+  const [axis, spec] = parsed.positionals;
+  process.exitCode = review(
+    { axis, spec, ...parsed.values },
+    { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) },
+  );
 } else if (!command || ['help', '-h', '--help'].includes(command)) {
   console.log(USAGE);
 } else {

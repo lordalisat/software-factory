@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -175,4 +175,58 @@ test('close refuses a ticket path that does not exist, changing nothing', () => 
   assert.throws(() => close(dir, 'a.md', 'missing.md'), /missing\.md/);
   assert.equal(readFileSync(join(dir, 'a.md'), 'utf8'), 'Status: open\n');
   assert.ok(!existsSync(join(dir, 'missing.md')));
+});
+
+const frontier = (dir, ...args) =>
+  spawnSync(process.execPath, [join(packTemplate('pocock').dir, 'skills/batch/frontier.js'), ...args], {
+    cwd: dir,
+    encoding: 'utf8',
+  });
+
+const graph = (tickets) => {
+  const dir = mkdtempSync(join(tmpdir(), 'frontier-'));
+  mkdirSync(join(dir, 'feature/issues'), { recursive: true });
+  writeFileSync(join(dir, 'feature/spec.md'), '# Spec\n');
+  for (const [file, text] of Object.entries(tickets)) writeFileSync(join(dir, 'feature/issues', file), text);
+  return dir;
+};
+
+test("batch's frontier lists only the unblocked, unresolved tickets of a spec's graph", () => {
+  const dir = graph({
+    '01-done.md': '# 01: Done\n\n**Blocked by:** None (can start immediately).\n\n**Status:** resolved\n',
+    '02-open.md': '# 02: Open\n\n**Blocked by:** 01 (Done).\n\n**Status:** ready-for-agent\n',
+    '03-waits.md': '# 03: Waits\n\n**Blocked by:** 01 (Done), 02 (Open).\n\n**Status:** ready-for-agent\n',
+    '04-free.md': '# 04: Free\n\nStatus: needs-triage\n',
+    '05-plain.md': '# 05: Plain\n\nBlocked by: 01, 04\nStatus: ready-for-agent\n',
+    '06-dropped.md': '# 06: Dropped\n\nStatus: wontfix\n',
+  });
+
+  const run = frontier(dir, 'feature/spec.md');
+  assert.equal(run.status, 0);
+  assert.equal(run.stdout, 'feature/issues/02-open.md\tready-for-agent\t02: Open\nfeature/issues/04-free.md\tneeds-triage\t04: Free\n');
+});
+
+test("batch's frontier takes the spec's folder too, and is empty when everything left is blocked", () => {
+  const dir = graph({
+    '01-a.md': '# 01: A\n\nBlocked by: 02\nStatus: ready-for-agent\n',
+    '02-b.md': '# 02: B\n\nBlocked by: 01\nStatus: ready-for-agent\n',
+  });
+  const run = frontier(dir, 'feature');
+  assert.equal(run.status, 0);
+  assert.equal(run.stdout, '');
+});
+
+test("batch's frontier counts a blocker with no ticket as open, and says so", () => {
+  const dir = graph({ '01-a.md': '# 01: A\n\nBlocked by: 09 (Gone)\nStatus: ready-for-agent\n' });
+  const run = frontier(dir, 'feature');
+  assert.equal(run.status, 0);
+  assert.equal(run.stdout, '');
+  assert.match(run.stderr, /feature\/issues\/01-a\.md is blocked by 09, which has no ticket/);
+});
+
+test("batch's frontier refuses a spec with no issues folder", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'frontier-'));
+  const run = frontier(dir, 'nowhere/spec.md');
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /no tickets at nowhere\/issues/);
 });

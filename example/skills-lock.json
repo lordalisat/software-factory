@@ -6,7 +6,7 @@
       "ref": "v0.1.0",
       "sourceType": "github",
       "skillPath": "packs/pocock/skills/batch/SKILL.md",
-      "computedHash": "5f4c61d0b04c483302c2313806d4f0f05b6dfd00c32e0ba21a91b9e0701dc770"
+      "computedHash": "b4b6092b0f5ac0c19bfc29559dda877d036555a72442add8803b1819f4b3747b"
     },
     "close-batch": {
       "source": "lordalisat/software-factory",
