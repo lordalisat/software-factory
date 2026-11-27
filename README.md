@@ -67,7 +67,9 @@ The **run contract** names one command per role, so no factory skill or command 
 
 ## Working on this repo
 
-`./check` runs the lint (oxlint) and the tests (`node:test`), then the doctor and the check on `example/`. It's what CI runs on every PR.
+The **skill lint** (`scripts/lint-skills.js`) reads every Markdown file in `skills/`, `packs/` and `example/.agents/skills/`. It fails an owned skill that names one agent's tools (`AskUserQuestion`, "the Agent tool"), environment variables (`$CLAUDE_*`) or folders (`.claude/`), and prints the line and a neutral wording. On an upstream skill (one `pins.yaml` names) it only warns. Files under an `adapters/` folder are exempt.
+
+`./check` runs the lint (oxlint), the skill lint, the tests (`node:test`), then the doctor and the check on `example/`. It's what CI runs on every PR.
 
 `example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`) and one page. Later work builds and tests against it.
 

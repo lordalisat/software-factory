@@ -5,6 +5,8 @@ cd "$(dirname "$0")"
 
 echo "lint"
 node_modules/.bin/oxlint --deny-warnings
+echo "skill lint"
+node scripts/lint-skills.js
 echo "test"
 node --test 'test/*.test.js'
 echo "doctor on example/"
