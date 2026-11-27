@@ -126,6 +126,7 @@ test('the release lists its owned skills and the pack\'s, locked from this repo 
       ['clean-up', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/clean-up'],
       ['code-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/code-review'],
       ['experience-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/experience-review'],
+      ['open-pr', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/open-pr'],
       ['retro', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/retro'],
       ['security-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/security-review'],
       ['spec-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/spec-review'],

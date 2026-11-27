@@ -83,6 +83,13 @@
       "skillPath": "skills/engineering/implement/SKILL.md",
       "computedHash": "560465496ad0669329993bfdd0604e5c93b5c2446309a76f486040010b063908"
     },
+    "open-pr": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/open-pr/SKILL.md",
+      "computedHash": "e9618bfc335a36aa5d1dc77f9bb142c0672687771a44904b54ba3188464f8615"
+    },
     "prototype": {
       "source": "mattpocock/skills",
       "ref": "6f7f7831a625f040a8e06a0e7954826b87ce775a",
