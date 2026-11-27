@@ -1,6 +1,8 @@
 // The manifest's schema, and validation against it.
 // Each key says what it holds, so a failure can tell the reader how to fix it.
 
+import { packNames } from './packs.js';
+
 export const MANIFEST = 'factory.yaml';
 
 const string = (about) => ({ type: 'string', about });
@@ -12,7 +14,7 @@ const oneOf = (about, values) => ({ type: 'string', about, values });
 const shaped = (schema, is, test) => ({ ...schema, shape: { is, test } });
 
 const AGENTS = ['claude-code', 'codex', 'opencode', 'pi'];
-const PACKS = ['pocock'];
+const PACKS = packNames();
 
 const schema = object('the manifest', {
   factory: shaped(string('the release this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>

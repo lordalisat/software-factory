@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { programOf, whyNotRunnable } from './commands.js';
+import { packTemplate, PACKS, roleProblems, setupProblems } from './packs.js';
 import { hashProblems, lockProblems, pinsFor, readLock } from './skills.js';
 import { COMMAND_ROLES, MANIFEST as FILE, about, validate } from './manifest.js';
 
@@ -11,8 +12,9 @@ const EXCEPTIONS = 'accepted exceptions';
 /**
  * Verify the project in `dir` against its pinned release: one result per conformance rule,
  * each `{ rule, status: 'pass' | 'fail' | 'skip' | 'excused', problems }`.
+ * `packs` is where the release's pack templates live.
  */
-export function doctor(dir) {
+export function doctor(dir, { packs = PACKS } = {}) {
   const { manifest, problems } = read(join(dir, FILE));
   if (problems.length) return [result('manifest', problems), skip('manifest schema'), ...RULES.map(({ rule }) => skip(rule))];
 
@@ -25,7 +27,7 @@ export function doctor(dir) {
     result('manifest schema', schemaProblems),
     ...RULES.map(({ rule, needs, problems }) => {
       if (excused.has(rule) && EXCUSABLE.includes(rule)) return { rule, status: 'excused', reason: excused.get(rule), problems: [] };
-      return sectionValid(needs) ? result(rule, problems(manifest[needs], dir)) : skip(rule);
+      return sectionValid(needs) ? result(rule, problems(manifest[needs], dir, packs)) : skip(rule);
     }),
   ];
 }
@@ -33,8 +35,14 @@ export function doctor(dir) {
 /** The rules that read one section of the manifest, and skip while that section is invalid. */
 const RULES = [
   { rule: 'run contract', needs: 'run', problems: (contract, dir) => runContract(contract, dir) },
-  { rule: 'skills lock', needs: 'pack', problems: (pack, dir) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack))) },
+  {
+    rule: 'skills lock',
+    needs: 'pack',
+    problems: (pack, dir, packs) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, packs))),
+  },
   { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
+  { rule: 'pack roles', needs: 'pack', problems: (pack, _, packs) => roleProblems(packTemplate(pack, packs)) },
+  { rule: 'pack setup', needs: 'pack', problems: (pack, dir, packs) => setupProblems(pack, dir, packs) },
   { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir) => acceptedExceptions(exceptions, dir) },
 ];
 

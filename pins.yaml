@@ -34,39 +34,3 @@
   skill: retro
   source: mattpocock/skills
   commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: to-tickets
-  part: pocock
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: triage
-  part: pocock
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: implement
-  part: pocock
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: research
-  part: pocock
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: prototype
-  part: pocock
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: wayfinder
-  part: pocock
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: grill-with-docs
-  part: pocock
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: to-spec
-  part: pocock
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-- name: to-questionnaire
-  part: pocock
-  source: mattpocock/skills
-  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
