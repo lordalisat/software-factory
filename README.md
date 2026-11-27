@@ -27,9 +27,15 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **manifest**: `factory.yaml` exists and is valid YAML.
 - **manifest schema**: it matches the manifest's schema.
 - **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
+- **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name.
+- **installed skills**: each skill installed under `.agents/skills/` matches its hash in the lock. A skill not installed yet passes; `npx skills install` restores it.
 - **accepted exceptions**: each exception names a rule a project can be excused from, and none is new compared with the default branch (`origin/HEAD`, else `origin/main` or `origin/master`). Outside a git repo with that remote there's nothing to compare with, so CI needs the default branch fetched.
 
 A rule listed as an accepted exception prints as excused, with its reason, instead of running.
+
+## Pinned skills
+
+`pins.yaml` lists every upstream skill this release pins, with its part (`backbone`, `factory` or a pack), source and commit. An override's upstream copy has the override's `upstream-` name and the upstream `skill` it comes from ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). Moving a pin is a release.
 
 ## The manifest
 

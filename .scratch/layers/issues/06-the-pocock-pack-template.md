@@ -1,6 +1,6 @@
 # 06: The Pocock pack template
 
-**What to build:** `packs/pocock/` holds the Pocock pack: its pinned spec skills (`grill-with-docs`, `to-spec`, `to-questionnaire`), a setup step that writes the issue tracker and triage label docs, and a setup check. The doctor runs the pack's setup check as one conformance rule, without knowing the pack's layout.
+**What to build:** `packs/pocock/` holds the Pocock pack: its pinned spec skills (`grill-with-docs`, `to-spec`, `to-questionnaire`, and `wayfinder` with `research` and `prototype`), a setup step that writes the issue tracker docs (with their wayfinding operations) and triage label docs, and a setup check. The doctor runs the pack's setup check as one conformance rule, without knowing the pack's layout.
 
 **Blocked by:** 05 (Upstream pins and the lock rule).
 

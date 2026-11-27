@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import assert from 'node:assert/strict';
+import { folderHash, pins, pinsFor } from '../src/skills.js';
+import { lockFor, project, ruleResult, writeLock } from './fixtures.js';
+
+test('the release lists each pinned skill with its source, commit, install name and part', () => {
+  for (const pin of pins()) {
+    assert.match(pin.name, /^[a-z-]+$/);
+    assert.match(pin.source, /^[\w-]+\/[\w-]+$/);
+    assert.match(pin.commit, /^[0-9a-f]{40}$/);
+    assert.ok(['backbone', 'factory', 'pocock'].includes(pin.part), pin.part);
+  }
+  const overrides = pins().filter((pin) => pin.skill);
+  assert.deepEqual(
+    overrides.map((pin) => [pin.name, pin.skill]),
+    [
+      ['upstream-code-review', 'code-review'],
+      ['upstream-retro', 'retro'],
+    ],
+  );
+});
+
+const lockResult = (dir) => ruleResult(dir, 'skills lock');
+
+test('a missing lock fails, with a fix', () => {
+  const dir = project();
+  rmSync(join(dir, 'skills-lock.json'));
+
+  assert.deepEqual(lockResult(dir).problems.map((p) => p.message), ['skills-lock.json is missing']);
+});
+
+test('a lock entry missing, extra, or at another commit fails, naming the skill', () => {
+  const dir = project();
+  const skills = lockFor(pinsFor('pocock'));
+  delete skills.tdd;
+  skills.grilling.commit = 'abc';
+  skills['my-own'] = { source: 'me/skills', commit: 'def' };
+  writeLock(dir, skills);
+
+  const result = lockResult(dir);
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(
+    result.problems.map((p) => p.message),
+    [
+      'tdd is pinned by the release but not in skills-lock.json',
+      `grilling is locked at mattpocock/skills@abc, not mattpocock/skills@${pinsFor('pocock')[0].commit} as the release pins`,
+      "my-own is in the lock but the release doesn't pin it",
+    ],
+  );
+  assert.match(result.problems[0].fix, /npx skills add mattpocock\/skills@[0-9a-f]{40} --skill tdd$/);
+});
+
+test('an override installed without its upstream rename fails, with a fix that renames it', () => {
+  const dir = project();
+  const skills = lockFor(pinsFor('pocock'));
+  delete skills['upstream-retro'].skillName;
+  writeLock(dir, skills);
+
+  const [problem] = lockResult(dir).problems;
+
+  assert.equal(problem.message, 'upstream-retro is locked as upstream-retro, not retro');
+  assert.match(problem.fix, /--skill retro --rename upstream-retro$/);
+});
+
+test("the lock holds only the project's pack, not another pack's skills", () => {
+  const dir = project();
+  writeLock(dir, lockFor(pins()));
+
+  assert.equal(lockResult(dir).status, 'pass');
+});
+
+/** Install `name` under .agents/skills with `files`, and lock it at the hash of `locked` files. */
+function install(dir, name, files, locked = files) {
+  const folder = join(dir, '.agents', 'skills', name);
+  const write = (content) => {
+    rmSync(folder, { recursive: true, force: true });
+    mkdirSync(folder, { recursive: true });
+    for (const [path, body] of Object.entries(content)) {
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), body);
+    }
+  };
+  write(locked);
+  const skills = lockFor(pinsFor('pocock'));
+  skills[name].computedHash = folderHash(folder);
+  writeLock(dir, skills);
+  write(files);
+}
+
+test('an installed skill whose content differs from the lock hash fails', () => {
+  const dir = project();
+  install(dir, 'tdd', { 'SKILL.md': 'edited locally' }, { 'SKILL.md': 'upstream' });
+
+  const result = ruleResult(dir, 'installed skills');
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(result.problems.map((p) => p.key), ['.agents/skills/tdd']);
+});
+
+test('an installed skill matching its lock hash passes, ignoring metadata.json and CRLF line endings', () => {
+  const dir = project();
+  install(dir, 'tdd', { 'SKILL.md': 'a\r\nb', 'metadata.json': '{}' }, { 'SKILL.md': 'a\nb' });
+
+  assert.equal(ruleResult(dir, 'installed skills').status, 'pass');
+});
+
+test('the content hash matches the skills CLI for a known folder', () => {
+  const dir = project();
+  install(dir, 'tdd', { 'SKILL.md': '# tdd\n', 'refs/a.md': 'x' });
+
+  // Computed with the skills CLI 1.9.0's computeSkillFolderHash on the same files.
+  assert.equal(folderHash(join(dir, '.agents', 'skills', 'tdd')), EXPECTED);
+});
+const EXPECTED = '82816de4a087798f02090c61c0afd66415f14265a6c245fbcf584d4146407fd1';

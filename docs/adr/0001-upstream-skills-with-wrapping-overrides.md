@@ -11,6 +11,7 @@ Projects install every upstream skill from its own source, at the commit the fac
 ## Consequences
 
 - A factory version lists the upstream source and commit of every skill it pins, and `factory init` and `factory upgrade` write exactly those entries into a project's lock. An upstream bump is a factory release.
+- A release pins only the skills the factory's flow uses and what those call; general-purpose upstream skills stay in people's personal folders.
 - An override depends on the shape of the upstream skill's output. The pin contains that risk, and the upgrade PR that moves the pin is where a break shows.
 - The factory can't edit upstream wording, so the agent-neutrality lint fails only on owned skills and warns on upstream ones. The release trial in each supported agent is the real test.
 - A personal skill with the same name as any pinned skill shadows it in some agents, so the shadowing rule covers every name in the lock, and `ship` refuses to run while a skill it uses is shadowed.

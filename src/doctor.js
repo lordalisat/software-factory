@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { programOf, whyNotRunnable } from './commands.js';
+import { hashProblems, lockProblems, pinsFor, readLock } from './skills.js';
 import { COMMAND_ROLES, MANIFEST as FILE, about, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
@@ -32,8 +33,16 @@ export function doctor(dir) {
 /** The rules that read one section of the manifest, and skip while that section is invalid. */
 const RULES = [
   { rule: 'run contract', needs: 'run', problems: (contract, dir) => runContract(contract, dir) },
+  { rule: 'skills lock', needs: 'pack', problems: (pack, dir) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack))) },
+  { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
   { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir) => acceptedExceptions(exceptions, dir) },
 ];
+
+/** `check(skills)` on the project's lock, or the lock's own problem (or `orElse`) when it can't be read. */
+function withLock(dir, check, orElse) {
+  const { skills, problem } = readLock(dir);
+  return skills ? check(skills) : (orElse ?? [problem]);
+}
 
 /** The rules a project may be excused from: all but the one that guards the list. */
 const EXCUSABLE = RULES.map(({ rule }) => rule).filter((rule) => rule !== EXCEPTIONS);

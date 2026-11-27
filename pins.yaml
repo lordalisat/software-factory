@@ -1,0 +1,72 @@
+# The upstream skills this release pins: the skills lock of every project on this release
+# holds exactly these entries, for the backbone, the factory and the project's pack (ADR 0001).
+# `skill` is the upstream name, when it's installed under another `name` for an override.
+# Only what the factory's flow uses, and what those skills call; general-purpose skills stay personal.
+# An upstream bump is a release: change `commit` here and tag.
+
+- name: grilling
+  part: backbone
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: writing-for-agents
+  part: backbone
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: domain-modeling
+  part: backbone
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: codebase-design
+  part: backbone
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: tdd
+  part: backbone
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: upstream-code-review
+  part: backbone
+  skill: code-review
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: upstream-retro
+  part: backbone
+  skill: retro
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: to-tickets
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: triage
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: implement
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: research
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: prototype
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: wayfinder
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: grill-with-docs
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: to-spec
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+- name: to-questionnaire
+  part: pocock
+  source: mattpocock/skills
+  commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
