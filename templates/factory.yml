@@ -40,6 +40,17 @@ jobs:
           export GIT_CONFIG_KEY_0="url.https://x-access-token:${FACTORY_TOKEN}@github.com/lordalisat/software-factory.insteadOf"
           export GIT_CONFIG_VALUE_0="https://github.com/lordalisat/software-factory"
           npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#v$(yq '.factory' factory.yaml)" factory doctor
+      - name: skills restore, frozen to skills-lock.json
+        if: ${{ !cancelled() }}
+        env:
+          FACTORY_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+        run: |
+          # Fails when a restored skill differs from its hash in the lock. The factory's own skills
+          # come from lordalisat/software-factory, so the token reaches git here too, the same way.
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${FACTORY_TOKEN}@github.com/lordalisat/software-factory.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/lordalisat/software-factory"
+          npx --yes skills@1.9.0 install --frozen-lockfile
       - name: check, from the run contract
         if: ${{ !cancelled() }}
         run: sh -c "$(yq '.run.check' factory.yaml)"

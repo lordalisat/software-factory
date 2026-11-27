@@ -56,7 +56,7 @@ const { jobs } = parse(template);
 
 test('the required factory job needs no agent and no API key', () => {
   const job = stringify(jobs.factory);
-  assert.deepEqual(job.match(/secrets\.\w+/g), ['secrets.FACTORY_TOKEN']);
+  assert.deepEqual([...new Set(job.match(/secrets\.\w+/g))], ['secrets.FACTORY_TOKEN']);
   assert.doesNotMatch(job, /claude|codex|opencode|anthropic|openai|api.key|review/i);
 });
 
@@ -72,4 +72,12 @@ test('the review job runs factory review security on pull requests, advisory, po
 
 test("the example's workflow copy is the release template", () => {
   assert.equal(readFileSync(new URL(`../example/${WORKFLOW}`, import.meta.url), 'utf8'), template);
+});
+
+test('the workflow restores the skills frozen to the lock, after the doctor and before the check', () => {
+  const doctor = template.indexOf('factory doctor\n');
+  const restore = template.indexOf('npx --yes skills@1.9.0 install --frozen-lockfile\n');
+  const check = template.indexOf("yq '.run.check'");
+
+  assert.ok(doctor > 0 && doctor < restore && restore < check, 'doctor, then restore, then check');
 });

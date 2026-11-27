@@ -1,5 +1,6 @@
 # The upstream skills this release pins: the skills lock of every project on this release
-# holds exactly these entries, for the backbone, the factory and the project's pack (ADR 0001).
+# holds exactly these entries, for the backbone, the factory and the project's pack (ADR 0001),
+# plus the owned skills under skills/ and the pack's, from this repo at the release's tag.
 # `skill` is the upstream name, when it's installed under another `name` for an override.
 # Only what the factory's flow uses, and what those skills call; general-purpose skills stay personal.
 # An upstream bump is a release: change `commit` here and tag.
