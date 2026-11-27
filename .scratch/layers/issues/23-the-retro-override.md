@@ -11,3 +11,7 @@
 - [ ] Where the agent can't open an issue, it prints the issue ready to paste
 - [ ] "Run retro" invokes the override in each supported agent
 - [ ] It passes the skill lint
+
+## Comments
+
+- 2026-11-27: Built `skills/retro/` as an owned backbone skill: it runs `upstream-retro` (or reads its `SKILL.md` where the agent lets only a person start it, since upstream sets `disable-model-invocation`), routes each finding to the project, pack, factory or backbone, and files the last three with `finding.js`, which opens a `needs-triage` issue on `lordalisat/software-factory` with `gh` or prints it ready to paste. Upstream `retro` exists at the pinned commit (`skills/engineering/retro/`). Left for the user: "run retro" reaching the override in Codex, OpenCode and Pi isn't tested here (only the name, the model-invocable frontmatter and the lock entry are); the agent matrix (24) covers it. The `needs-triage` label must exist on this repo, and GitHub may drop a label set by someone with only read access, so triage should also look at unlabelled issues.

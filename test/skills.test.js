@@ -122,6 +122,7 @@ test('the release lists its owned skills and the pack\'s, locked from this repo 
   assert.deepEqual(
     owned.map((pin) => [pin.name, pin.part, pin.source, pin.ref, pin.path]),
     [
+      ['retro', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/retro'],
       ['security-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/security-review'],
       ['spec-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/spec-review'],
       ['batch', 'pocock', 'lordalisat/software-factory', 'v0.1.0', 'packs/pocock/skills/batch'],
