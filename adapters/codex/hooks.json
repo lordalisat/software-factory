@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\" && npx -y --allow-git=root \"github:lordalisat/software-factory#v$(sed -n 's/^factory: *//p' factory.yaml)\" doctor --session-start",
+            "statusMessage": "factory doctor"
+          }
+        ]
+      }
+    ]
+  }
+}

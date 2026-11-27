@@ -7,7 +7,9 @@ import { shadowingProblems } from '../src/shadowing.js';
 const USAGE = `usage: factory <command>
 
 commands:
-  doctor             verify this project's structure against its pinned release, one line per conformance rule
+  doctor [--session-start]
+                     verify this project's structure against its pinned release, one line per conformance rule;
+                     --session-start prints only failures and warnings, as session hook JSON, and always exits 0
   shadowed <skill>…  name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
                      run one review (spec-review, security) in a fresh headless agent session`;
@@ -18,13 +20,30 @@ const [command, ...args] = process.argv.slice(2);
 
 if (command === 'doctor') {
   const results = doctor(process.cwd());
-  for (const { rule, status, reason, problems } of results) {
-    if (status === 'skip') console.log(`${MARKS.skip} ${rule}: skipped`);
-    else if (status === 'excused') console.log(`${MARKS.excused} ${rule}: excused, ${reason}`);
-    else if (!problems.length) console.log(`${MARKS[status]} ${rule}`);
-    for (const { message, fix } of problems) console.log(`${MARKS[status]} ${rule}: ${message}\n    fix: ${fix}`);
+  const failed = results.some((r) => r.status === 'fail');
+  const lines = results.flatMap(({ rule, status, reason, problems }) => {
+    if (status === 'skip') return [`${MARKS.skip} ${rule}: skipped`];
+    if (status === 'excused') return [`${MARKS.excused} ${rule}: excused, ${reason}`];
+    if (!problems.length) return [`${MARKS[status]} ${rule}`];
+    return problems.map(({ message, fix }) => `${MARKS[status]} ${rule}: ${message}\n    fix: ${fix}`);
+  });
+  if (args.includes('--session-start')) {
+    // For the agents' session hooks (spec decision 14): only failures and warnings, as the JSON Claude Code's and
+    // Codex's SessionStart hooks read. The person sees systemMessage, the agent additionalContext.
+    // It exits 0 whatever the doctor finds, so it never blocks the session; CI is the enforcement.
+    const report = lines.filter((line) => line.startsWith(MARKS.fail) || line.startsWith(MARKS.warn)).join('\n');
+    if (report) {
+      const summary = failed ? 'this project fails a conformance rule, so CI will too' : 'warnings';
+      const output = {
+        systemMessage: `factory doctor: ${summary}\n${report}`,
+        hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: `At session start, factory doctor reported:\n${report}` },
+      };
+      console.log(JSON.stringify(output));
+    }
+  } else {
+    for (const line of lines) console.log(line);
+    process.exitCode = failed ? 1 : 0;
   }
-  process.exitCode = results.some((r) => r.status === 'fail') ? 1 : 0;
 } else if (command === 'shadowed') {
   if (!args.length) {
     console.error('usage: factory shadowed <skill>...');
