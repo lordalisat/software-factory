@@ -29,9 +29,21 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
 - **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name.
 - **installed skills**: each skill installed under `.agents/skills/` matches its hash in the lock. A skill not installed yet passes; `npx skills install` restores it.
+- **CI workflow**: `.github/workflows/factory.yml` is the release's workflow template (`templates/factory.yml`), byte for byte.
 - **accepted exceptions**: each exception names a rule a project can be excused from, and none is new compared with the default branch (`origin/HEAD`, else `origin/main` or `origin/master`). Outside a git repo with that remote there's nothing to compare with, so CI needs the default branch fetched.
 
 A rule listed as an accepted exception prints as excused, with its reason, instead of running.
+
+## CI
+
+Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its one job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor` and the run contract's `check`. It needs no agent and no API key.
+
+To set it up in a project:
+
+1. Create a fine-grained token with read-only Contents access to this repo, and store it as the repo secret `FACTORY_TOKEN`.
+2. Add a ruleset on the default branch that requires the `factory` status check and requires branches to be up to date before merging, with no bypass list. Then no PR merges around it, whoever wrote it.
+
+`example/` holds a copy, for the sandbox repo.
 
 ## Pinned skills
 

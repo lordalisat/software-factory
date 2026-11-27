@@ -35,6 +35,7 @@ const RULES = [
   { rule: 'run contract', needs: 'run', problems: (contract, dir) => runContract(contract, dir) },
   { rule: 'skills lock', needs: 'pack', problems: (pack, dir) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack))) },
   { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
+  { rule: 'CI workflow', needs: 'factory', problems: (release, dir) => workflowProblems(release, dir) },
   { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir) => acceptedExceptions(exceptions, dir) },
 ];
 
@@ -108,6 +109,32 @@ function defaultBranchExceptions(dir) {
     exceptions = undefined;
   }
   return { ref: name, rules: Array.isArray(exceptions) ? exceptions.map((e) => e?.rule) : [] };
+}
+
+export const WORKFLOW = join('.github', 'workflows', 'factory.yml');
+const TEMPLATE = 'templates/factory.yml';
+
+/**
+ * Problems with the project's copy of the CI workflow: it must be this release's template, byte for byte (ADR 0002).
+ * The doctor runs at the release the manifest pins, so the template it ships is the pinned release's.
+ */
+function workflowProblems(release, dir) {
+  const at = `the factory at v${release}`;
+  let copy;
+  try {
+    copy = readFileSync(join(dir, WORKFLOW), 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return [{ key: WORKFLOW, message: `${WORKFLOW} is missing`, fix: `add ${WORKFLOW}: copy ${TEMPLATE} from ${at}` }];
+  }
+  if (copy === readFileSync(new URL(`../${TEMPLATE}`, import.meta.url), 'utf8')) return [];
+  return [
+    {
+      key: WORKFLOW,
+      message: `${WORKFLOW} differs from the workflow template of factory ${release}`,
+      fix: `replace ${WORKFLOW} with ${TEMPLATE} from ${at}, and don't edit the copy`,
+    },
+  ];
 }
 
 /** Problems with the run contract's commands: each must exist and be executable. It runs none of them. */

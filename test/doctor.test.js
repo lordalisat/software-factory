@@ -14,6 +14,7 @@ test('a conforming project passes every rule, one result per rule', () => {
       ['run contract', 'pass'],
       ['skills lock', 'pass'],
       ['installed skills', 'pass'],
+      ['CI workflow', 'pass'],
       ['accepted exceptions', 'pass'],
     ],
   );
