@@ -37,6 +37,12 @@ A rule listed as an accepted exception prints as excused, with its reason, inste
 
 `pins.yaml` lists every upstream skill this release pins, with its part (`backbone`, `factory` or a pack), source and commit. An override's upstream copy has the override's `upstream-` name and the upstream `skill` it comes from ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). Moving a pin is a release.
 
+## Owned skills
+
+The skills this repo writes live in `skills/`, one folder each, in the Agent Skills format:
+
+- `security-review`: the before-PR checkpoint's review of a branch's diff for injection, leaked secrets, broken access and unsafe handling, each finding at a file and line.
+
 ## The manifest
 
 `factory.yaml` at a project's root holds the release, the pack, the run contract, the project's supported agents and its accepted exceptions:
