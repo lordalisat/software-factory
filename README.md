@@ -31,9 +31,24 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **installed skills**: each skill installed under `.agents/skills/` matches its hash in the lock. A skill not installed yet passes; `npx skills install` restores it.
 - **pack roles**: the pack template of the manifest's pack names a skill for each role (next batch, implement, close, and optionally spec check), and each is one the release pins or the pack owns, for that pack.
 - **pack setup**: the pack template's setup check passes on the project, such as the Pocock pack's issue tracker and triage label docs. The doctor reports the check's own problems and fixes.
+- **CI workflow**: `.github/workflows/factory.yml` is the release's workflow template (`templates/factory.yml`), byte for byte.
 - **accepted exceptions**: each exception names a rule a project can be excused from, and none is new compared with the default branch (`origin/HEAD`, else `origin/main` or `origin/master`). Outside a git repo with that remote there's nothing to compare with, so CI needs the default branch fetched.
+- **shadowing**: no personal skills folder has a skill with the name of one in the lock: `~/.claude/skills`, `~/.agents/skills` (Codex, OpenCode, Pi), `~/.config/opencode/skills` and `~/.pi/agent/skills`. Some agents prefer a personal skill over the project's, silently. It only warns (`!`), never fails, and can't be excused; in CI there are no personal folders.
 
 A rule listed as an accepted exception prints as excused, with its reason, instead of running.
+
+`factory shadowed <skill>...` asks the same about the skills given: it names each one a personal folder shadows, with the fix, and exits 1 if any is. `build` and `open-pr` use it to refuse while a skill they use is shadowed.
+
+## CI
+
+Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its one job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor` and the run contract's `check`. It needs no agent and no API key.
+
+To set it up in a project:
+
+1. Create a fine-grained token with read-only Contents access to this repo, and store it as the repo secret `FACTORY_TOKEN`.
+2. Add a ruleset on the default branch that requires the `factory` status check and requires branches to be up to date before merging, with no bypass list. Then no PR merges around it, whoever wrote it.
+
+`example/` holds a copy, for the sandbox repo.
 
 ## Pinned skills
 
@@ -44,6 +59,13 @@ A rule listed as an accepted exception prints as excused, with its reason, inste
 Each pack lives under `packs/<name>/` ([ADR 0005](docs/adr/0005-packs-fill-the-factorys-roles.md)). Its `pack.yaml` is all the backbone reads: the pack's pins, the skill that fills each role (`next-batch`, `implement`, `close`, optional `spec-check`), and its `setup` step and `setup-check` as commands relative to the pack's folder, run from the project's root. The setup check exits non-zero on failure and prints each problem on a line, with its fix on the next line after `fix:`. Skills the pack owns are the folders under its `skills/`. No backbone code imports from `packs/` or names a pack.
 
 The **Pocock pack** (`packs/pocock/`) fills next batch with its own `batch`, implement with the pinned `implement`, and close with its own `close-batch`, which marks markdown tickets `resolved` and returns their paths, or returns `Closes #N` for GitHub issues without changing files. Its setup step, `setup.js [--tracker markdown|github]`, writes `docs/agents/issue-tracker.md` (with the wayfinding operations) and `docs/agents/triage-labels.md`, keeping any the project already has; its setup check checks they're there.
+
+## Owned skills
+
+The backbone's and the factory's own skills live in `skills/<name>/`, one folder each, written for any agent. Packs keep theirs under `packs/<name>/`.
+
+- **`spec-review`**: the spec-ready checkpoint. Given a spec's path, a reviewer in a fresh context judges whether it's ready to build from: testable acceptance criteria, no open questions, nothing against the glossary or the ADRs. It answers pass or fail with findings. The reviewer's brief is `REVIEW.md`, so it starts from only the spec and its rules.
+- **`security-review`**: the before-PR checkpoint's review of a branch's diff for injection, leaked secrets, broken access and unsafe handling, each finding at a file and line.
 
 ## The manifest
 

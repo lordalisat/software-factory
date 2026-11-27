@@ -11,7 +11,8 @@
     "bin",
     "src",
     "packs",
-    "pins.yaml"
+    "pins.yaml",
+    "templates"
   ],
   "engines": {
     "node": ">=22"

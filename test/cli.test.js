@@ -2,15 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { project, validManifest } from './fixtures.js';
+import { home, project, validManifest } from './fixtures.js';
 
 const bin = fileURLToPath(new URL('../bin/factory.js', import.meta.url));
-const factory = (dir, ...args) => spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8' });
+/** Run the CLI in `dir`, with `personal` as HOME so it never reads the real home folder. */
+const factoryWith = (personal, dir, ...args) =>
+  spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: personal } });
+const factory = (dir, ...args) => factoryWith(home(), dir, ...args);
 
 test('factory doctor on a conforming project prints one passing line per rule and exits 0', () => {
   const { status, stdout } = factory(project(), 'doctor');
 
-  assert.equal(stdout, '✓ manifest\n✓ manifest schema\n✓ run contract\n✓ skills lock\n✓ installed skills\n✓ pack roles\n✓ pack setup\n✓ accepted exceptions\n');
+  assert.equal(stdout, '✓ manifest\n✓ manifest schema\n✓ run contract\n✓ skills lock\n✓ installed skills\n✓ pack roles\n✓ pack setup\n✓ CI workflow\n✓ accepted exceptions\n✓ shadowing\n');
   assert.equal(status, 0);
 });
 
@@ -27,7 +30,9 @@ test('factory doctor prints a failing rule with the key and its fix, and exits 1
       '✓ installed skills\n' +
       '✓ pack roles\n' +
       '✓ pack setup\n' +
-      '✓ accepted exceptions\n',
+      '✓ CI workflow\n' +
+      '✓ accepted exceptions\n' +
+      '✓ shadowing\n',
   );
   assert.equal(status, 1);
 });
@@ -47,7 +52,9 @@ test('factory doctor names a run contract command that is missing, and exits 1',
       '✓ installed skills\n' +
       '✓ pack roles\n' +
       '✓ pack setup\n' +
-      '✓ accepted exceptions\n',
+      '✓ CI workflow\n' +
+      '✓ accepted exceptions\n' +
+      '✓ shadowing\n',
   );
   assert.equal(status, 1);
 });
@@ -57,4 +64,42 @@ test('factory doctor prints an excused rule with its reason', () => {
   const { stdout } = factory(project(manifest, { serve: null }), 'doctor');
 
   assert.match(stdout, /^~ run contract: excused, the client owns the scripts$/m);
+});
+
+test('factory doctor prints a shadowed skill as a warning with its fix, and still exits 0', () => {
+  const { status, stdout } = factoryWith(home('.claude/skills/tdd'), project(), 'doctor');
+
+  assert.match(
+    stdout,
+    /^! shadowing: tdd in ~\/\.claude\/skills shadows the project's tdd\n {4}fix: remove ~\/\.claude\/skills\/tdd, or rename it; the project pins tdd$/m,
+  );
+  assert.equal(status, 0);
+});
+
+test('factory shadowed names each given skill a personal folder shadows, and exits 1', () => {
+  const personal = home('.claude/skills/code-review', '.pi/agent/skills/code-review', '.agents/skills/tdd');
+  const { status, stdout } = factoryWith(personal, project(), 'shadowed', 'code-review', 'open-pr');
+
+  assert.equal(
+    stdout,
+    "code-review in ~/.claude/skills shadows the project's code-review\n" +
+      '    fix: remove ~/.claude/skills/code-review, or rename it; the project pins code-review\n' +
+      "code-review in ~/.pi/agent/skills shadows the project's code-review\n" +
+      '    fix: remove ~/.pi/agent/skills/code-review, or rename it; the project pins code-review\n',
+  );
+  assert.equal(status, 1);
+});
+
+test('factory shadowed prints nothing and exits 0 when no given skill is shadowed', () => {
+  const { status, stdout } = factoryWith(home('.claude/skills/tdd'), project(), 'shadowed', 'code-review');
+
+  assert.equal(stdout, '');
+  assert.equal(status, 0);
+});
+
+test('factory shadowed without a skill is a usage error', () => {
+  const { status, stderr } = factory(project(), 'shadowed');
+
+  assert.match(stderr, /^usage: factory shadowed <skill>\.\.\./);
+  assert.equal(status, 2);
 });

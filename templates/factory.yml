@@ -1,0 +1,45 @@
+# The factory's required CI job, copied from the factory's workflow template (ADR 0002).
+# Don't edit this copy: the doctor fails when it differs from the template of the release factory.yaml pins,
+# and `factory upgrade` replaces it with the next release's.
+#
+# It needs a FACTORY_TOKEN repo secret: a fine-grained token with read-only Contents access to
+# lordalisat/software-factory. The project's ruleset requires this job on the default branch,
+# and requires branches to be up to date before merging.
+name: factory
+
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  factory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The doctor compares accepted exceptions with the default branch.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: factory doctor, at the release factory.yaml pins
+        env:
+          FACTORY_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+        run: |
+          if [ -z "$FACTORY_TOKEN" ]; then
+            echo "::error::add a FACTORY_TOKEN secret: a token with read access to lordalisat/software-factory"
+            exit 1
+          fi
+          # The token reaches git for this step only, through the environment; nothing is written to disk.
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${FACTORY_TOKEN}@github.com/lordalisat/software-factory.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/lordalisat/software-factory"
+          npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#v$(yq '.factory' factory.yaml)" factory doctor
+      - name: check, from the run contract
+        if: ${{ !cancelled() }}
+        run: sh -c "$(yq '.run.check' factory.yaml)"
