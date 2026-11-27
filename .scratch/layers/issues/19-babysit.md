@@ -11,3 +11,10 @@
 - [ ] A comment questioning the design makes it ask the person instead of acting
 - [ ] It never merges, force-pushes, resolves someone else's thread or dismisses a review
 - [ ] It stops and reports on merge, close or idle
+- [ ] A branch behind the default branch gets the default branch merged in, with conflicts resolved, never rebased
+- [ ] A failing external check (such as SonarQube) or an external reviewer's comment (such as CodeRabbit) is handled like CI and a person's comment
+- [ ] Given one PR and no loop, it makes one pass and exits, so `factory run` can start it per event
+
+## Comments
+
+- 2026-11-27: Amended after ADR 0006: `babysit` brings its branch up to date, handles external tools' checks and comments, and runs as short passes in a run.

@@ -1,6 +1,6 @@
 # The backbone, the factory and the pack
 
-Drafted 2026-11-25 and grilled the same day. Re-grilled on 2026-11-26, when the single "factory" layer was split into the backbone, the factory and the pack ([ADR 0003](../../docs/adr/0003-backbone-factory-and-pack.md)). Cut tickets from Slices. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md), and decisions with lasting trade-offs are in [`docs/adr/`](../../docs/adr/).
+Drafted 2026-11-25 and grilled the same day. Re-grilled on 2026-11-26, when the single "factory" layer was split into the backbone, the factory and the pack ([ADR 0003](../../docs/adr/0003-backbone-factory-and-pack.md)). Grilled again on 2026-11-27, adding unattended runs in containers, readiness and the retro over runs ([ADR 0006](../../docs/adr/0006-unattended-runs-in-containers.md)). Cut tickets from Slices. Terms are defined in [`GLOSSARY.md`](../../GLOSSARY.md), and decisions with lasting trade-offs are in [`docs/adr/`](../../docs/adr/).
 
 ## Why
 
@@ -24,7 +24,7 @@ This repo makes both portable, shared and separate:
 
 ## Scope
 
-- **v1**: a private repo under a personal account, with one pack (Pocock). Its users are the author's projects and 4Dotnet colleagues, who get read access to it. The parts are built so a second pack (OpenSpec) can be added without changing the backbone or the factory. v1 is built and tested on an example project in this repo (`example/`) and a sandbox GitHub repo, and existing projects then adopt it from inside themselves, following a written guide.
+- **v1**: a private repo under a personal account, with one pack (Pocock). Its users are the author's projects and 4Dotnet colleagues, who get read access to it. The parts are built so a second pack (OpenSpec) can be added without changing the backbone or the factory. v1 is built and tested on an example project in this repo (`example/`) and a sandbox GitHub repo, and existing projects then adopt it from inside themselves, following a written guide. v1 ends with unattended runs: batches built headless in containers, for Claude Code only.
 - **Later**: see the Later section.
 
 ## Decisions
@@ -82,7 +82,8 @@ This repo makes both portable, shared and separate:
    - **serve** and **serve stop**: the app on a throwaway database, with its URL, login and ports;
    - **seed**: data in every state a screen can show (optional);
    - **test one**: a single test file or name;
-   - **ui**: the widths the UI is reviewed at, or none.
+   - **ui**: the widths the UI is reviewed at, or none;
+   - **coverage** (optional): the tests with coverage, writing an lcov or Cobertura report to a path the manifest names. Line coverage feeds readiness and the impact label; it isn't the criterion coverage ADR 0004 dropped.
 
    In a repo we own, these are `./check`, `./serve` and `./seed` from a stack template. In a client's repo (later), they map onto what's there (`npm run verify`, `docker compose up`), and nothing is added to its root but the manifest.
 
@@ -98,7 +99,7 @@ This repo makes both portable, shared and separate:
 
    The manifest names only the pack; the roles come from the pinned release's pack template.
 
-8. **`build` runs a batch through the checkpoints.** It asks next batch for a batch and goes on once the person agrees, or takes a batch it's handed. It runs the spec check, if any, and spec ready, and refuses while the spec isn't ready. It calls the pack's implement, passing its questions to the person: `build` is interactive in v1. Then it runs the before-PR checkpoint, fixes what it finds, and runs it again until it's clean, recording the results against the commit they ran on. It calls close, then `open-pr`.
+8. **`build` runs a batch through the checkpoints.** It asks next batch for a batch and goes on once the person agrees, or takes a batch it's handed. It runs the spec check, if any, and spec ready, and refuses while the spec isn't ready. It calls the pack's implement, passing its questions to the person. In a run, a question blocks the batch instead (decision 26). Then it runs the before-PR checkpoint, fixes what it finds, and runs it again until it's clean, recording the results against the commit they ran on. It calls close, then `open-pr`.
 
 9. **`open-pr` is the one way finished work becomes a PR.**
    - It requires before-PR results for the current commit. If the branch has changed since, it runs the checkpoint again.
@@ -109,10 +110,10 @@ This repo makes both portable, shared and separate:
    A project's `AGENTS.md` says "finish with `open-pr`" instead of listing steps. It replaces the personal `pr` skill.
 
 10. **`babysit` watches one PR** until it's merged, closed, or idle for a set time, and then reports.
-    - **It may**: fix CI failures; make changes a review comment asks for concretely; rerun the before-PR checkpoint after each fix and update the PR's evidence; and reply to every comment it handles, saying what it changed.
+    - **It may**: fix CI failures; bring its branch up to date by merging the default branch into it, resolving conflicts, never rebasing; make changes a review comment asks for concretely; rerun the before-PR checkpoint after each fix and update the PR's evidence; and reply to every comment it handles, saying what it changed.
     - **It asks first**: about comments that question the design or the spec, comments it disagrees with, and anything that widens the PR's scope.
     - **It never**: merges, force-pushes, resolves someone else's thread, or dismisses a review.
-    - **Where it runs**: in the person's agent session, as a loop where the agent supports one. Elsewhere it makes one pass each time it's run.
+    - **Where it runs**: in the person's agent session, as a loop where the agent supports one. Elsewhere it makes one pass each time it's run. In a run, as short passes in containers (decision 27).
 
 ### Everyone gets the same tools
 
@@ -148,7 +149,7 @@ This repo makes both portable, shared and separate:
     - None of this is enforcement; CI is (decision 13). Managed settings aren't used; revisit only if a client team on Claude Enterprise needs it.
 
 15. **The `factory` CLI is the same tool for people, agents and CI.**
-    - Commands: `doctor`, `review`, `init`, `upgrade`.
+    - Commands: `doctor`, `review`, `init`, `upgrade`, `readiness`, `run`, `answer`, `retro`.
     - It's plain Node, run with `npx` from a tag of this repo, so it needs no install and is pinned like the skills. While the repo is private, that needs read access to it.
     - _Not logic inside skills_: a person without an agent, and CI, couldn't run it.
 
@@ -194,6 +195,55 @@ This repo makes both portable, shared and separate:
 
     The first stack template is .NET + React, taken from the scripts of the project the process started on.
 
+### Unattended runs
+
+23. **`factory run` builds batches unattended, each in a container** ([ADR 0006](../../docs/adr/0006-unattended-runs-in-containers.md)).
+    - It runs on the person's machine, outside any sandbox, since it starts the containers.
+    - It asks the pack's next batch role until it has the run's plan: a list of batches. The person approves the list once, and the batches then run without asking. Merging each PR stays the person's.
+    - Each batch runs `build` headless in a fresh container built from the project's devcontainer, two at a time by default (`--parallel N`).
+    - v1 runs Claude Code only. The release trial (decision 21) covers interactive use in all four agents.
+    - It refuses to start while the doctor fails, the devcontainer doesn't build, or the GitHub token or agent credential is missing, and says what to fix. Readiness findings only warn.
+
+24. **A batch's container reaches only its own work.**
+    - Its code is a `git clone --shared` of the person's checkout, with the checkout's objects mounted read-only and the remote pointed at GitHub. _Not a worktree_: it shares the checkout's `.git/hooks` and `.git/config`, so a hook written in the container would run on the host.
+    - Package caches (npm, NuGet) are shared volumes, so a fresh clone isn't a fresh restore.
+    - It gets a fine-grained GitHub token for the project's repo (contents and pull requests), the agent's subscription token and the run folder. No ssh-agent, no container socket, no other host mounts, and no merge rights.
+    - The network is open in v1.
+
+25. **Run state is the factory's own**, under `.factory/runs/<run>/` in the person's checkout, gitignored. Per batch: its place in the plan, stage, cycle, before-PR findings per commit, an append-only journal and any blocked question. The PR stays the record others see.
+    - A batch whose before-PR checkpoint isn't clean after five cycles is blocked, not tried again.
+    - A failed checkpoint's findings are the next cycle's input.
+
+26. **A batch that needs the person stops; the others go on.**
+    - **Blocked**: when the pack's implement asks a question, or `babysit` meets a comment that questions the design, the spec or the scope, the batch records the question and its container exits. `factory answer <batch>` resumes it in a fresh container from its journal and the answer.
+    - **Paused**: when the agent hits its usage limit, `factory run` starts nothing new and says when the limit resets. `factory run --resume` continues each paused batch from its journal. A pause isn't a cycle.
+
+27. **In a run, babysitting is short passes.** `factory run` polls each of the run's PRs. On a failing check, a new comment or a branch behind the default branch, it starts one `babysit` pass in a fresh container for that PR. Nothing sits idle on the agent's quota.
+
+28. **The before-PR checkpoint labels each PR's impact**: low, medium or high, with its reason, in the PR's evidence. It weighs the diff's size and paths (auth, migrations, CI, the manifest), the coverage of the changed lines where the run contract has `coverage`, and an agent's judgement. v1 never merges on it: the labels are the evidence auto-merge would need (Later).
+
+29. **`factory readiness` reports what a project lacks for agents to build good code.** It's separate from the doctor: advisory and ranked, one line per finding with a fix, and it never fails. v1 reports only what files and commands show:
+    - a devcontainer that builds;
+    - a check that runs lint, format, typecheck and tests;
+    - tests by kind (unit, integration, end-to-end), their count, and how long `check` and test one take;
+    - coverage from the `coverage` role, or that there's none;
+    - CI running the check, and a ruleset on the default branch;
+    - `CODING_STANDARDS.md` and `GLOSSARY.md`;
+    - which external quality tools are configured (decision 30), listed, not a finding.
+
+30. **External quality tools are inputs, not dependencies.** SonarQube, Codecov, CodeRabbit and the like reach a PR as GitHub checks or review comments, and `babysit` handles them like CI and a person's comments. The factory calls no tool's API, and none replaces the before-PR checkpoint, which runs before the PR exists.
+
+31. **A run can be retro'd from what its agents did.**
+    - `factory run` captures each session's event stream (`claude -p --output-format stream-json`) to `.factory/runs/<run>/<batch>/<session>.jsonl`, redacting the run's known secrets as it writes.
+    - When a run ends, it writes a **digest** without an agent: identical tool calls repeated in one session, commands that failed or weren't found, edit-run-fail loops on one file, time and tokens per stage, and skills invoked against those expected.
+    - `factory retro <run>` gives the `retro` override the digest with excerpts, the before-PR findings per cycle, the commits, the PRs' review comments (people, review agents, external tools), the blocked questions with their answers, and the impact labels. It looks for:
+      - findings that recur across batches: a lint rule or standard for the project;
+      - findings people or external tools raised that the reviews missed: a gap in a review skill, for the backbone;
+      - review findings the person dismissed: noise, for the backbone;
+      - questions the spec should have answered: for the pack and spec ready.
+
+      It routes each as in decision 16.
+
 ## Acceptance
 
 - A1. A collaborator with read access to this repo, who clones a project and opens its devcontainer, has the pinned skills and pack for their agent, without installing anything else.
@@ -212,6 +262,15 @@ This repo makes both portable, shared and separate:
 - A14. Adding an accepted exception to the manifest fails the doctor; removing one passes.
 - A15. A PR opened by `open-pr` carries the before-PR checkpoint's findings for its head commit, a `Spec:` line and the closing lines the pack's close returned.
 - A16. `babysit` fixes a failing CI run on its PR and answers a review comment asking for a concrete change, without merging, and asks before acting on a comment that questions the design.
+- A17. `factory run` on the example project builds an approved list of two batches in two containers at once, and opens a PR for each, without the person.
+- A18. A question from the pack's implement blocks only its batch. `factory answer` resumes it, and it reaches a PR.
+- A19. An agent in a batch's container can't write the person's checkout's `.git`, reach the ssh-agent or the container socket, or merge.
+- A20. A usage limit pauses the run's batches, and `factory run --resume` continues them without losing finished stages.
+- A21. When a PR of a run falls behind the default branch, a `babysit` pass merges the default branch into it, without force-pushing.
+- A22. Every PR from `build` carries an impact label with its reason.
+- A23. `factory readiness` on a project without a devcontainer, lint, tests or coverage names each, with a fix, and exits zero.
+- A24. Each session in a run has a transcript with the run's secrets redacted, and the run's digest counts identical tool calls repeated in a session.
+- A25. `factory retro <run>` turns a finding the reviews missed and a person or external tool raised into a finding for the backbone.
 
 ## Slices
 
@@ -224,6 +283,8 @@ This repo makes both portable, shared and separate:
 7. **Retro routing**: the `retro` override.
 8. **Agent matrix**: the release trial of decision 21, scripted as far as the agents allow, and run for the first release.
 9. **How to adopt**: a guide for adopting v1 from inside an existing project: setup, the run contract mapping, CI and the ruleset, checking the result, and removing the personal skills.
+10. **Unattended runs**: `factory run` with its plan and approval, containers from the devcontainer with shared clones and credentials, run state, `factory answer`, paused runs, and `babysit` passes.
+11. **Readiness and retro**: the `coverage` role, `factory readiness`, the impact label, transcripts and the digest, and `factory retro` through the `retro` override.
 
 ## Later
 
@@ -231,4 +292,8 @@ This repo makes both portable, shared and separate:
 - **Mechanical acceptance coverage** ([ADR 0004](../../docs/adr/0004-agent-judgement-over-mechanical-coverage.md)): a pack command printing a spec's criterion IDs, a run contract command printing the IDs tests name, and a checkpoint that fails on the difference. It comes back if agent reviews miss untested criteria.
 - **Babysitting from CI**: a workflow that runs a headless agent on PR comments and failures, which needs its own decision about unattended pushes with a repo secret.
 - **Client repos**: making the repo public, vendoring it, an Azure Pipelines template, and GitLab and Azure DevOps issue-tracker templates.
+- **Auto-merge on impact**: GitHub's auto-merge for low-impact PRs once CI passes, after the labels have been compared with the person's judgement over about 30 PRs. The agent never gets merge rights.
+- **A network allowlist** for batch containers, through a proxy.
+- **Judged readiness findings**, such as whether risky paths are tested, by an agent.
+- **Unattended runs in other agents**, and **runs in CI or the cloud**.
 - **Renaming** the `factory` CLI, and splitting the repo by part.

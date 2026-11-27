@@ -20,5 +20,5 @@ The factory's `build` skill runs them in order: next batch (confirmed by the per
 - The factory pins nothing upstream; it owns `build`, `open-pr` and `babysit`. Pocock's `to-tickets`, `triage` and `implement` are the Pocock pack's, and `batch` is a skill the pack owns. `implement-spec` isn't pinned.
 - Packs may own skills. The skill lint and the lock rule treat them like the backbone's.
 - `open-pr` copies close's lines into the PR and never knows the tracker. With GitHub issues, GitHub closes them when the PR merges into the default branch.
-- `build` is interactive: when a pack's implement stops to ask, `build` asks the person. Unattended building is later.
+- `build` is interactive: when a pack's implement stops to ask, `build` asks the person. Unattended building is later. (Amended by [ADR 0006](0006-unattended-runs-in-containers.md): v1 ends with unattended runs, where a question blocks the batch.)
 - The doctor checks that each role names a skill the release pins or the pack owns, for that pack.
