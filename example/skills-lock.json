@@ -8,6 +8,13 @@
       "skillPath": "packs/pocock/skills/batch/SKILL.md",
       "computedHash": "b4b6092b0f5ac0c19bfc29559dda877d036555a72442add8803b1819f4b3747b"
     },
+    "build": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/build/SKILL.md",
+      "computedHash": "abcd52b0f99f0c76f2169c3165c4d4697cfdb3562a40b5b901cd6a52747d2f60"
+    },
     "clean-up": {
       "source": "lordalisat/software-factory",
       "ref": "v0.1.0",

@@ -40,6 +40,14 @@ A rule listed as an accepted exception prints as excused, with its reason, inste
 
 `factory shadowed <skill>...` asks the same about the skills given: it names each one a personal folder shadows, with the fix, and exits 1 if any is. `build` and `open-pr` use it to refuse while a skill they use is shadowed.
 
+`factory roles` prints the skill that fills each of the factory's roles (`next-batch`, `implement`, `close`, and `spec-check` when the pack names one), one `<role>: <skill>` line each, from this release's template of the manifest's pack. `build` reads its roles there, never from a pack's own files.
+
+`factory before-pr` keeps the before-PR checkpoint's results against the commit they ran on, in `.factory/before-pr/<commit>.md` at the repo's root (the folder ignores itself with its own `.gitignore`):
+
+- `record <results-file>` records a cycle's results for HEAD, passed or failed. The file starts with `before-pr: pass | fail` and a `spec:` line, and has a `## Check`, `## Standards`, `## Spec`, `## Experience` and `## Security` section. It refuses over uncommitted changes, since the checkpoint didn't run on a commit.
+- `show` prints HEAD's results, and exits 1 when there are none for HEAD (naming the latest commit that has some) or they failed. `open-pr` opens a PR only after it exits 0.
+- `carry <path>...` carries the latest passing results to HEAD when every commit since changes only the given paths: the files the pack's close role changed. It refuses otherwise, so any other change runs the checkpoint again.
+
 `factory review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]` runs one review in a fresh headless agent session, for an agent without sub-agents and for CI. The session starts from only the axis's brief, the diff (`git diff <base>...HEAD`, base `origin/HEAD` by default) and the spec when given. The axes are the names the review skills give their fallback, and their briefs come from those skills, shipped with the release:
 
 - `spec-review <spec-path>`: the spec-ready checkpoint, from `skills/spec-review/REVIEW.md`; it reads the spec, not the diff;
@@ -96,6 +104,7 @@ The backbone's and the factory's own skills live in `skills/<name>/`, one folder
 - **`code-review`**: an override ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It takes the spec's path and runs `upstream-code-review` with it, so the Spec axis reviews against the spec it's given. Without a spec only the Standards axis runs. The brief for `factory review code-review` is the quoted section at the end of its `SKILL.md`.
 - **`experience-review`**: the before-PR checkpoint's review of a UI change in the running app. A reviewer in a fresh context serves the app with `run.serve`, seeds each state with `run.seed`, and walks the screens the diff touches at every width in `run.ui` against a UX baseline, with screenshots and a colour-contrast check. Its brief is `REVIEW.md`. A project whose `run.ui` is `[]` has nothing to review.
 - **`clean-up`**: leaves the workspace as the session found it: stops the app with `run.serve-stop` and removes the temporary files the session made, keeping the change.
+- **`build`** (the factory's): takes a batch from a ready spec to the point of opening its PR. It reads the roles with `factory roles` and refuses while a skill it uses is shadowed. It asks the pack's next-batch role for a batch and goes on once the person agrees (or takes a batch it's handed), runs the spec check if there is one and `spec-review`, and stops before any code when the spec isn't ready. It runs the pack's implement role, passing its questions to the person, then the before-PR checkpoint (the check, `code-review`, `experience-review` when the diff touches a UI, `security-review`), fixing and rerunning until it's clean and recording each cycle with `factory before-pr record`. It runs the close role, carries the results over close's commit, and finishes with `open-pr`.
 - **`retro`**: the override of the upstream `retro` ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It runs `upstream-retro`, then names each finding's part and where it goes: the project's own standards, checks or scripts, or, for the pack, the factory or the backbone, a `needs-triage` issue on this repo ([`CONTRIBUTING.md`](CONTRIBUTING.md)). Its `finding.js` opens that issue with `gh`, or prints it ready to paste where `gh` can't.
 
 ## The manifest

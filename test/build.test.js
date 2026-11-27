@@ -1,0 +1,177 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforePr } from '../src/before-pr.js';
+import { home, project, validManifest } from './fixtures.js';
+
+const bin = fileURLToPath(new URL('../bin/factory.js', import.meta.url));
+const factory = (dir, ...args) => spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: home() } });
+
+// factory roles: the skill filling each of the factory's roles, from the pinned release's pack template (ADR 0005).
+
+test("factory roles prints the skill the project's pack names for each role", () => {
+  const { status, stdout } = factory(project(), 'roles');
+
+  assert.equal(stdout, 'next-batch: batch\nimplement: implement\nclose: close-batch\n');
+  assert.equal(status, 0);
+});
+
+test('factory roles without a valid manifest says so, and exits 1', () => {
+  for (const manifest of [null, validManifest.replace('pack: pocock', 'pack: nope')]) {
+    const { status, stderr } = factory(project(manifest), 'roles');
+
+    assert.match(stderr, /factory\.yaml/);
+    assert.match(stderr, /factory doctor/);
+    assert.equal(status, 1);
+  }
+});
+
+// factory before-pr: the before-PR checkpoint's results, recorded against the commit they ran on (spec decisions 8, 9).
+
+/**
+ * A fake git for a repo at `top` whose commits, newest (HEAD) first, are `commits`: `[sha, files it changed]` each.
+ * `dirty` leaves a tracked change uncommitted.
+ */
+const repo = (commits, { dirty = false, top = mkdtempSync(join(tmpdir(), 'factory-repo-')) } = {}) => ({
+  top,
+  git: (args) => {
+    const key = args.join(' ');
+    if (key === 'rev-parse --show-toplevel') return `${top}\n`;
+    if (key === 'rev-parse HEAD') return `${commits[0][0]}\n`;
+    if (key === 'rev-list HEAD') return commits.map(([sha]) => `${sha}\n`).join('');
+    if (key === 'status --porcelain --untracked-files=no') return dirty ? ' M src/app.js\n' : '';
+    const diff = key.match(/^diff --name-only (\w+) HEAD$/);
+    if (diff) {
+      const since = commits.slice(0, commits.findIndex(([sha]) => sha === diff[1]));
+      return [...new Set(since.flatMap(([, files]) => files))].map((f) => `${f}\n`).join('');
+    }
+    throw new Error(`unexpected git ${key}`);
+  },
+});
+
+const results = (verdict = 'pass', headings = ['Check', 'Standards', 'Spec', 'Experience', 'Security']) =>
+  `before-pr: ${verdict}\nspec: specs/login.md\n\n${headings.map((h) => `## ${h}\n\n${h} found nothing.\n`).join('\n')}`;
+
+/** Run `factory before-pr <args>` against `r`; `<file>` in args is a results file holding `text`. */
+function run(r, args, text) {
+  const file = join(mkdtempSync(join(tmpdir(), 'factory-results-')), 'results.md');
+  if (text !== undefined) writeFileSync(file, text);
+  let out = '';
+  let err = '';
+  const status = beforePr(
+    args.map((a) => (a === '<file>' ? file : a)),
+    { cwd: r.top, git: r.git, out: (s) => (out += s), err: (s) => (err += s) },
+  );
+  return { status, out, err };
+}
+
+test('recorded results are shown for the commit they ran on', () => {
+  const r = repo([['c2', ['src/app.js']], ['c1', []]]);
+
+  const recorded = run(r, ['record', '<file>'], results());
+  assert.equal(recorded.status, 0, recorded.err);
+  assert.match(recorded.out, /before-pr: pass recorded for c2/);
+
+  const shown = run(r, ['show']);
+  assert.equal(shown.status, 0);
+  assert.equal(shown.out, results().replace('before-pr: pass\n', 'before-pr: pass\ncommit: c2\n'));
+});
+
+test("the results live in the repo's .factory folder, which ignores itself", () => {
+  const r = repo([['c2', ['src/app.js']]]);
+  run(r, ['record', '<file>'], results());
+
+  assert.ok(existsSync(join(r.top, '.factory', 'before-pr', 'c2.md')));
+  assert.equal(readFileSync(join(r.top, '.factory', '.gitignore'), 'utf8'), '*\n');
+});
+
+test('a commit after the checkpoint leaves HEAD without results, naming the commit that has them', () => {
+  const before = repo([['c2', ['src/app.js']]]);
+  run(before, ['record', '<file>'], results());
+  const after = repo([['c3', ['src/more.js']], ['c2', ['src/app.js']]], { top: before.top });
+
+  const { status, err } = run(after, ['show']);
+
+  assert.equal(status, 1);
+  assert.match(err, /no before-PR results for HEAD c3/);
+  assert.match(err, /c2/);
+});
+
+test('failing results are recorded, and show exits 1 on them', () => {
+  const r = repo([['c2', ['src/app.js']]]);
+
+  assert.equal(run(r, ['record', '<file>'], results('fail')).status, 0);
+  const { status, out, err } = run(r, ['show']);
+
+  assert.equal(status, 1);
+  assert.match(out, /^before-pr: fail\n/);
+  assert.match(err, /failed/);
+});
+
+test("results aren't recorded or shown over uncommitted changes, since they didn't run on a commit", () => {
+  const r = repo([['c2', ['src/app.js']]], { dirty: true });
+
+  const recorded = run(r, ['record', '<file>'], results());
+  assert.equal(recorded.status, 1);
+  assert.match(recorded.err, /uncommitted/);
+  assert.equal(run(r, ['show']).status, 1);
+});
+
+test("results missing a review, the verdict or the spec line aren't recorded, naming what's missing", () => {
+  const r = repo([['c2', ['src/app.js']]]);
+  const cases = [
+    [results('pass', ['Check', 'Standards', 'Spec', 'Security']), /## Experience/],
+    [results('maybe'), /before-pr: pass \| fail/],
+    [results().replace('spec: specs/login.md\n', ''), /spec:/],
+  ];
+  for (const [text, missing] of cases) {
+    const { status, err } = run(r, ['record', '<file>'], text);
+    assert.equal(status, 1);
+    assert.match(err, missing);
+  }
+  assert.equal(run(r, ['show']).status, 1);
+});
+
+test("close's commit carries the passing results to HEAD, naming what it changed", () => {
+  const before = repo([['c2', ['src/app.js']]]);
+  run(before, ['record', '<file>'], results());
+  const closed = repo([['c3', ['tickets/03.md', 'tickets/04.md']], ['c2', ['src/app.js']]], { top: before.top });
+
+  const carried = run(closed, ['carry', 'tickets/03.md', 'tickets/04.md']);
+  assert.equal(carried.status, 0, carried.err);
+
+  const { status, out } = run(closed, ['show']);
+  assert.equal(status, 0);
+  assert.match(out, /^before-pr: pass\ncommit: c3\ncarried from c2, close changed tickets\/03\.md, tickets\/04\.md\nspec: specs\/login\.md\n/);
+});
+
+test('results carry only over the files close changed', () => {
+  const before = repo([['c2', ['src/app.js']]]);
+  run(before, ['record', '<file>'], results());
+  const closed = repo([['c3', ['tickets/03.md', 'src/app.js']], ['c2', ['src/app.js']]], { top: before.top });
+
+  const { status, err } = run(closed, ['carry', 'tickets/03.md']);
+
+  assert.equal(status, 1);
+  assert.match(err, /src\/app\.js/);
+  assert.equal(run(closed, ['show']).status, 1);
+});
+
+test("failing results don't carry", () => {
+  const before = repo([['c2', ['src/app.js']]]);
+  run(before, ['record', '<file>'], results('fail'));
+  const closed = repo([['c3', ['tickets/03.md']], ['c2', ['src/app.js']]], { top: before.top });
+
+  assert.equal(run(closed, ['carry', 'tickets/03.md']).status, 1);
+});
+
+test('factory before-pr without a subcommand prints its usage and exits 2', () => {
+  const { status, stderr } = factory(project(), 'before-pr');
+
+  assert.match(stderr, /factory before-pr record <results-file>/);
+  assert.equal(status, 2);
+});

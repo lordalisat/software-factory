@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { lintSkills } from '../src/lint.js';
+import { AXES } from '../src/review.js';
 
 // The backbone's and the factory's owned skills, one folder each.
 const SKILLS = new URL('../skills/', import.meta.url).pathname;
@@ -61,6 +62,44 @@ test('experience-review reads the widths and commands from the run contract, and
 
 test('clean-up stops what serve started through the run contract', () => {
   assert.match(text('clean-up'), /`run\.serve-stop`/);
+});
+
+test('the factory owns build, model-invoked by its name', () => {
+  const front = text('build').match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
+  assert.match(front, /^name: build$/m);
+  assert.match(front, /^description: .+/m);
+  assert.doesNotMatch(front, /disable-model-invocation/);
+});
+
+test("build reads the roles from the pinned release and names no pack's skill or path (ADR 0005)", () => {
+  const body = text('build');
+  assert.match(body, /`factory roles`/);
+  for (const role of ['next-batch', 'implement', 'close', 'spec-check']) assert.match(body, new RegExp(`${role}`), role);
+  const pocock = body.match(/pocock|packs\/|`batch`|close-batch|to-tickets|`triage`|frontier|`implement`/gi);
+  assert.equal(pocock, null);
+});
+
+test('build refuses while a skill it uses is shadowed, naming every review it runs (A4)', () => {
+  const body = text('build');
+  const shadowed = body.split('\n').find((line) => line.includes('`factory shadowed`'));
+  for (const skill of ['build', 'spec-review', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up', 'open-pr']) {
+    assert.ok(shadowed.includes(`\`${skill}\``), skill);
+  }
+});
+
+test('build agrees the batch, then checks the spec before building, then runs the before-PR checkpoint (A6)', () => {
+  const body = text('build');
+  const order = ['Go on only on a yes', '`spec-review` skill', 'implement role with the batch', '`factory before-pr record', 'close role', 'Finish with the `open-pr` skill'];
+  const at = order.map((phrase) => body.indexOf(phrase));
+  assert.ok(at.every((i) => i >= 0), JSON.stringify(Object.fromEntries(order.map((p, i) => [p, at[i]]))));
+  assert.deepEqual([...at].sort((a, b) => a - b), at);
+  assert.match(body, /stop before writing any code/);
+});
+
+test("build's reviews fall back to factory review on axes it has (A12)", () => {
+  const axes = [...text('build').matchAll(/`factory review ([\w-]+)/g)].map((m) => m[1]);
+  assert.deepEqual(axes.sort(), ['code-review', 'experience-review', 'security']);
+  for (const axis of axes) assert.ok(AXES[axis], axis);
 });
 
 test("no backbone or factory skill names a pack's or a project's paths, scripts or ports (A7)", () => {
