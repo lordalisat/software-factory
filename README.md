@@ -43,7 +43,8 @@ A rule listed as an accepted exception prints as excused, with its reason, inste
 `factory review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]` runs one review in a fresh headless agent session, for an agent without sub-agents and for CI. The session starts from only the axis's brief, the diff (`git diff <base>...HEAD`, base `origin/HEAD` by default) and the spec when given. The axes are the names the review skills give their fallback, and their briefs come from those skills, shipped with the release:
 
 - `spec-review <spec-path>`: the spec-ready checkpoint, from `skills/spec-review/REVIEW.md`; it reads the spec, not the diff;
-- `security`: from the brief at the end of `skills/security-review/SKILL.md`.
+- `security`: from the brief at the end of `skills/security-review/SKILL.md`;
+- `experience-review [<spec-path>]`: from `skills/experience-review/REVIEW.md`. It serves the app and drives a browser, so it runs only locally (CI skips it), and Claude Code gets `Write` and any command (`--allowedTools Read,Grep,Glob,Write,Bash`) and Codex `--sandbox workspace-write` with network access.
 
 Locally it runs the person's own agent, from `--agent` or `agent:` in `~/.config/factory/config.yaml`: `claude -p` (limited to reading files and `git diff`, `log` and `show`), `codex exec --sandbox read-only`, `opencode run` or `pi -p`. It exits with the agent's exit code.
 
@@ -82,7 +83,12 @@ The backbone's and the factory's own skills live in `skills/<name>/`, one folder
 
 - **`spec-review`**: the spec-ready checkpoint. Given a spec's path, a reviewer in a fresh context judges whether it's ready to build from: testable acceptance criteria, no open questions, nothing against the glossary or the ADRs. It answers pass or fail with findings. The reviewer's brief is `REVIEW.md`, so it starts from only the spec and its rules.
 - **`security-review`**: the before-PR checkpoint's review of a branch's diff for injection, leaked secrets, broken access and unsafe handling, each finding at a file and line.
+<<<<<<< HEAD
+- **`experience-review`**: the before-PR checkpoint's review of a UI change in the running app. A reviewer in a fresh context serves the app with `run.serve`, seeds each state with `run.seed`, and walks the screens the diff touches at every width in `run.ui` against a UX baseline, with screenshots and a colour-contrast check. Its brief is `REVIEW.md`. A project whose `run.ui` is `[]` has nothing to review.
+- **`clean-up`**: leaves the workspace as the session found it: stops the app with `run.serve-stop` and removes the temporary files the session made, keeping the change.
+=======
 - **`retro`**: the override of the upstream `retro` ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It runs `upstream-retro`, then names each finding's part and where it goes: the project's own standards, checks or scripts, or, for the pack, the factory or the backbone, a `needs-triage` issue on this repo ([`CONTRIBUTING.md`](CONTRIBUTING.md)). Its `finding.js` opens that issue with `gh`, or prints it ready to paste where `gh` can't.
+>>>>>>> layers-v1
 
 ## The manifest
 
