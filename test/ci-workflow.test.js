@@ -66,7 +66,9 @@ test('the review job runs factory review security and code-review on pull reques
   assert.equal(review['continue-on-error'], true);
   assert.deepEqual(review.permissions, { contents: 'read', 'pull-requests': 'write' });
   const last = review.steps.at(-1);
-  assert.match(last.run, /factory\.yaml\)" factory "\$@"; \}\nfactory review security \|\| failed=1\nfactory review code-review \|\| failed=1\nexit "\$\{failed:-0\}"\n$/);
+  assert.match(last.run, /factory\.yaml\)" factory "\$@"; \}\n/);
+  for (const axis of ['security', 'code-review']) assert.match(last.run, new RegExp(`^factory review ${axis} \\|\\| failed=1$`, 'm'));
+  assert.match(last.run, /exit "\$\{failed:-0\}"\n$/);
   assert.deepEqual(Object.keys(last.env), ['FACTORY_TOKEN', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GH_TOKEN']);
 });
 

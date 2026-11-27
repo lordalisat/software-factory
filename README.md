@@ -83,7 +83,7 @@ The backbone's and the factory's own skills live in `skills/<name>/`, one folder
 
 - **`spec-review`**: the spec-ready checkpoint. Given a spec's path, a reviewer in a fresh context judges whether it's ready to build from: testable acceptance criteria, no open questions, nothing against the glossary or the ADRs. It answers pass or fail with findings. The reviewer's brief is `REVIEW.md`, so it starts from only the spec and its rules.
 - **`security-review`**: the before-PR checkpoint's review of a branch's diff for injection, leaked secrets, broken access and unsafe handling, each finding at a file and line.
-- **`code-review`**: an override (ADR 0001). It takes the spec's path and runs `upstream-code-review` with it, so the Spec axis reviews against the spec it's given. Without a spec only the Standards axis runs. The brief for `factory review code-review` is the quoted section at the end of its `SKILL.md`.
+- **`code-review`**: an override ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It takes the spec's path and runs `upstream-code-review` with it, so the Spec axis reviews against the spec it's given. Without a spec only the Standards axis runs. The brief for `factory review code-review` is the quoted section at the end of its `SKILL.md`.
 
 ## The manifest
 
