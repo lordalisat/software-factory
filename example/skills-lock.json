@@ -8,6 +8,13 @@
       "skillPath": "packs/pocock/skills/batch/SKILL.md",
       "computedHash": "b4b6092b0f5ac0c19bfc29559dda877d036555a72442add8803b1819f4b3747b"
     },
+    "clean-up": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/clean-up/SKILL.md",
+      "computedHash": "ac272282c9d6935226454ef02856efef6f49c0851677e4ad21d46d5a3cc79d45"
+    },
     "close-batch": {
       "source": "lordalisat/software-factory",
       "ref": "v0.1.0",
@@ -30,6 +37,13 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
       "computedHash": "7d4453f798d7785c945972abe0871493caf884fa3ee82725cc71e783de6176ea"
+    },
+    "experience-review": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/experience-review/SKILL.md",
+      "computedHash": "88bb43bade60b7f78c2620d55d713a9e588e20e84cccd0090ccd0f6027372a82"
     },
     "grill-with-docs": {
       "source": "mattpocock/skills",

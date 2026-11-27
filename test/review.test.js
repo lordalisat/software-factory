@@ -11,6 +11,7 @@ import { AXES, specLine } from '../src/review.js';
 const bin = fileURLToPath(new URL('../bin/factory.js', import.meta.url));
 const securityBrief = readFileSync(new URL('../skills/security-review/SKILL.md', import.meta.url), 'utf8');
 const specBrief = readFileSync(new URL('../skills/spec-review/REVIEW.md', import.meta.url), 'utf8');
+const experienceBrief = readFileSync(new URL('../skills/experience-review/REVIEW.md', import.meta.url), 'utf8');
 
 /**
  * A folder of stub programs, never a real agent: each records its arguments, and the API keys
@@ -166,6 +167,36 @@ test('the spec review starts from only REVIEW.md and the spec, without the diff'
   assert.doesNotMatch(prompt, /git diff/);
 });
 
+test('the experience review starts from only REVIEW.md, the diff and the spec when given', () => {
+  const stub = stubs();
+  factoryReview(project(), stub, ['experience-review', 'specs/login.md', '--agent', 'pi', '--base', 'main']);
+  const prompt = stub.calls()[0].args.find(isPrompt);
+
+  assert.ok(prompt.startsWith(experienceBrief.trim().replaceAll('<fixed-point>', 'main')));
+  assert.match(prompt, /UX baseline/);
+  assert.doesNotMatch(prompt, /<fixed-point>/);
+  assert.match(prompt, /Your input, and nothing else:\n- The diff: `git diff main\.\.\.HEAD`.*\n- The spec: `specs\/login\.md`\.\n/);
+});
+
+test('the experience review runs the app, so Claude Code and Codex may run commands for it', () => {
+  const stub = stubs();
+  factoryReview(project(), stub, ['experience-review', '--agent', 'claude-code']);
+  factoryReview(project(), stub, ['experience-review', '--agent', 'codex']);
+  const [claude, codex] = stub.calls();
+
+  assert.equal(claude.args[claude.args.indexOf('--allowedTools') + 1], 'Read,Grep,Glob,Write,Bash');
+  assert.deepEqual(codex.args.slice(0, 5), ['exec', '--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true']);
+});
+
+test('in CI, the experience review is skipped: it runs the app, which only a local review does', () => {
+  const stub = stubs();
+  const { status, stdout } = factoryReview(project(), stub, ['experience-review'], ci());
+
+  assert.equal(status, 0);
+  assert.equal(stdout, 'experience-review review skipped: it runs the app, which only a local review does\n');
+  assert.deepEqual(stub.calls(), []);
+});
+
 test('the spec review needs a spec', () => {
   const stub = stubs();
   const { status, stderr } = factoryReview(project(), stub, ['spec-review', '--agent', 'pi']);
@@ -185,8 +216,9 @@ test('Claude Code and Codex review read-only', () => {
 });
 
 test('the axes are the names the review skills give their fallback', () => {
-  assert.deepEqual(Object.keys(AXES), ['spec-review', 'security']);
+  assert.deepEqual(Object.keys(AXES), ['spec-review', 'security', 'experience-review']);
   assert.match(securityBrief, /`factory review security`/);
+  assert.match(readFileSync(new URL('../skills/experience-review/SKILL.md', import.meta.url), 'utf8'), /`factory review experience-review`/);
   assert.match(readFileSync(new URL('../skills/spec-review/SKILL.md', import.meta.url), 'utf8'), /`factory review spec-review <spec-path>`/);
 });
 

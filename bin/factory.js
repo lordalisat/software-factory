@@ -10,7 +10,7 @@ commands:
   doctor             verify this project's structure against its pinned release, one line per conformance rule
   shadowed <skill>…  name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
-                     run one review (spec-review, security) in a fresh headless agent session`;
+                     run one review (spec-review, security, experience-review) in a fresh headless agent session`;
 
 const MARKS = { pass: '✓', fail: '✗', warn: '!', skip: '-', excused: '~' };
 
