@@ -7,6 +7,10 @@
 **Status:** ready-for-agent
 
 - [ ] On a fresh repo with the Pocock pack, the doctor passes after init
-- [ ] `/to-spec`, `batch`, `implement` and `open-pr` work there (A5)
+- [ ] `/to-spec`, `build` and `open-pr` work there (A5)
 - [ ] Claude Code sees the skills when it's listed, even though the repo had no Claude Code folder before
 - [ ] The ruleset and token secret are proposed, not applied silently
+
+## Comments
+
+- 2026-11-26: Re-cut after ADR 0005. `build` replaces `batch` and `implement` as the entry point.
