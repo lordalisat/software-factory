@@ -24,6 +24,29 @@ test('spec-review takes the spec path and falls back to factory review for a fre
   assert.match(body, /`factory review spec-review <spec-path>`/);
 });
 
+test('the backbone owns experience-review and clean-up, model-invoked by their names', () => {
+  for (const name of ['experience-review', 'clean-up']) {
+    assert.ok(owned().includes(name), name);
+    const front = text(name).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
+    assert.match(front, new RegExp(`^name: ${name}$`, 'm'));
+    assert.match(front, /^description: .+/m);
+    assert.doesNotMatch(front, /disable-model-invocation/);
+  }
+});
+
+test('experience-review reads the widths and commands from the run contract, and falls back to factory review', () => {
+  const review = readFileSync(join(SKILLS, 'experience-review', 'REVIEW.md'), 'utf8');
+  const all = text('experience-review') + review;
+  assert.match(text('experience-review'), /`factory review experience-review`/);
+  assert.match(all, /`run\.ui`/);
+  for (const role of ['run.serve', 'run.serve-stop', 'run.seed']) assert.ok(review.includes(`\`${role}\``), role);
+  assert.doesNotMatch(all, /\b(390|1280)\b|\d+×\d+/);
+});
+
+test('clean-up stops what serve started through the run contract', () => {
+  assert.match(text('clean-up'), /`run\.serve-stop`/);
+});
+
 test("no backbone or factory skill names a pack's or a project's paths, scripts or ports (A7)", () => {
   const files = readdirSync(SKILLS, { recursive: true }).filter((file) => file.endsWith('.md'));
   const named = files.flatMap((file) =>

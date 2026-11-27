@@ -17,21 +17,32 @@ const briefSection = (text) => text.split(/^## The brief\n/m)[1].trim().replace(
 /**
  * Each review axis, named as the review skill's fallback names it: its brief, from the skill shipped
  * with this release, and its inputs. `diff` axes review the branch's diff; `spec` axes can't run without a spec.
+ * `runsApp` axes serve the app and drive a browser, so the agent may run commands; they run only locally.
  */
 export const AXES = {
   'spec-review': { brief: () => skill('spec-review/REVIEW.md'), diff: false, spec: true },
   security: { brief: () => briefSection(skill('security-review/SKILL.md')), diff: true, spec: false },
+  'experience-review': { brief: () => skill('experience-review/REVIEW.md'), diff: true, spec: false, runsApp: true },
 };
 
 const READ_ONLY_CLAUDE = 'Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)';
+const RUNS_APP_CLAUDE = 'Read,Grep,Glob,Write,Bash';
+const RUNS_APP_CODEX = ['workspace-write', '-c', 'sandbox_workspace_write.network_access=true'];
 
 /**
  * Each supported agent's headless command for `prompt`, and the API keys it can run on in CI.
- * Claude Code and Codex are limited to reading; OpenCode and Pi have no read-only headless mode.
+ * Claude Code and Codex are limited to reading, unless the review runs the app;
+ * OpenCode and Pi have no read-only headless mode.
  */
 export const AGENTS = {
-  'claude-code': { command: (prompt) => ['claude', ['-p', prompt, '--allowedTools', READ_ONLY_CLAUDE]], keys: ['ANTHROPIC_API_KEY'] },
-  codex: { command: (prompt) => ['codex', ['exec', '--sandbox', 'read-only', prompt]], keys: ['OPENAI_API_KEY'] },
+  'claude-code': {
+    command: (prompt, { runsApp } = {}) => ['claude', ['-p', prompt, '--allowedTools', runsApp ? RUNS_APP_CLAUDE : READ_ONLY_CLAUDE]],
+    keys: ['ANTHROPIC_API_KEY'],
+  },
+  codex: {
+    command: (prompt, { runsApp } = {}) => ['codex', ['exec', '--sandbox', ...(runsApp ? RUNS_APP_CODEX : ['read-only']), prompt]],
+    keys: ['OPENAI_API_KEY'],
+  },
   opencode: { command: (prompt) => ['opencode', ['run', prompt]], keys: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
   pi: { command: (prompt) => ['pi', ['-p', prompt]], keys: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
 };
@@ -80,13 +91,17 @@ function reviewLocally({ axis, given, chosen, givenBase }, { cwd, env, err }) {
   if (!AGENTS[agent]) return fail(err, `unknown agent: ${agent}; agents: ${Object.keys(AGENTS).join(', ')}`);
   if (AXES[axis].spec && !given) return fail(err, `the ${axis} review needs a spec: factory review ${axis} <spec-path>`);
 
-  const [program, argv] = AGENTS[agent].command(prompt(axis, { base: givenBase ?? 'origin/HEAD', spec: given }));
+  const [program, argv] = AGENTS[agent].command(prompt(axis, { base: givenBase ?? 'origin/HEAD', spec: given }), AXES[axis]);
   const run = spawnSync(program, argv, { cwd, env, stdio: 'inherit' });
   if (run.error) return fail(err, `can't run ${program} for ${agent}: ${run.error.code}; install it, or pass --agent`, 1);
   return run.status ?? 1;
 }
 
 function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
+  if (AXES[axis].runsApp) {
+    out(`${axis} review skipped: it runs the app, which only a local review does\n`);
+    return 0;
+  }
   let agent;
   try {
     agent = parse(readFileSync(join(cwd, MANIFEST), 'utf8'))?.agents?.[0];
