@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && npx -y --allow-git=root \"github:lordalisat/software-factory#v$(sed -n 's/^factory: *//p' factory.yaml)\" doctor --session-start"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -50,6 +50,15 @@ Locally it runs the person's own agent, from `--agent` or `agent:` in `~/.config
 
 In CI (`GITHUB_ACTIONS=true`) it runs the agent listed first under `agents` in `factory.yaml`, takes the spec from the PR body's `Spec:` line when none is given, diffs against the PR's base branch, and posts the report as a PR comment with `gh`. Without the agent's API key (`ANTHROPIC_API_KEY` for `claude-code`, `OPENAI_API_KEY` for `codex`, either for `opencode` and `pi`) it prints that the review is skipped and exits 0, as it does for `spec-review` on a PR without a `Spec:` line. A verdict of fail still exits 0: the review is advisory. The agent reads a diff anyone with push access wrote, so it gets only the API key it runs on, never `FACTORY_TOKEN` or the GitHub token, and any of the job's secrets in its report is redacted before it's printed or posted.
 
+## Session hooks
+
+Where an agent has session hooks, its adapter runs `factory doctor --session-start` at the start of a session, at the release `factory.yaml` pins. That prints nothing when every rule passes; otherwise it prints the failing and warning lines as JSON (`systemMessage` for the person, `hookSpecificOutput.additionalContext` for the agent) and still exits 0, so the session always starts. CI is the enforcement. The adapters live in `adapters/<agent>/`, outside the skill lint's folders, and `factory init` copies them into a project; `example/` holds the copies:
+
+- **Claude Code**: `adapters/claude-code/settings.json`, a `SessionStart` hook in the project's shared `.claude/settings.json`.
+- **Codex**: `adapters/codex/hooks.json`, a `SessionStart` hook in `.codex/hooks.json`. Codex runs it only once each person has trusted it with `/hooks`, and again after it changes.
+- **OpenCode**: `adapters/opencode/factory-doctor.ts`, a plugin in `.opencode/plugins/` that shows the lines as a toast when a session is created.
+- **Pi**: `adapters/pi/factory-doctor.ts`, an extension in `.pi/extensions/` that shows them as a notification at session start. Pi loads it only once the person trusts the project.
+
 ## CI
 
 Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its required job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor`, restores the skills with `npx skills@1.9.0 install --frozen-lockfile` (which fails when a restored skill differs from its hash in the lock), and runs the run contract's `check`. The token also lets the restore fetch the factory's owned skills from this repo. It needs no agent and no API key.
