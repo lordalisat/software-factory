@@ -3,15 +3,22 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { parse } from 'yaml';
+import { PACKS, packNames, packTemplate } from './packs.js';
 
 export const LOCK = 'skills-lock.json';
 const INSTALLED = join('.agents', 'skills');
 
-/** The upstream skills this release pins: `{ name, part, source, commit, skill? }` each. */
-export const pins = () => parse(readFileSync(new URL('../pins.yaml', import.meta.url), 'utf8'));
+/**
+ * The upstream skills this release pins: `{ name, part, source, commit, skill? }` each,
+ * from pins.yaml for the backbone and the factory, and from each pack template under `packs`.
+ */
+export const pins = (packs = PACKS) => [
+  ...parse(readFileSync(new URL('../pins.yaml', import.meta.url), 'utf8')),
+  ...packNames(packs).flatMap((name) => packTemplate(name, packs).pins),
+];
 
 /** The pins a project on pack `pack` must lock: the backbone's, the factory's and the pack's. */
-export const pinsFor = (pack) => pins().filter(({ part }) => ['backbone', 'factory', pack].includes(part));
+export const pinsFor = (pack, packs = PACKS) => pins(packs).filter(({ part }) => ['backbone', 'factory', pack].includes(part));
 
 /** The lock's skills by name, or a problem when it's missing or unreadable. */
 export function readLock(dir) {
