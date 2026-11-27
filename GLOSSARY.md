@@ -96,6 +96,28 @@ _Avoid_: ship
 **Babysitting**:
 Watching an open PR until it's merged or closed, fixing CI failures and answering review comments.
 
+## Runs
+
+**Run**:
+One `factory run`: a list of batches the person approved once, each built headless in its own container.
+_Avoid_: Job, pipeline
+
+**Blocked**:
+A batch in a run that stopped on a question for the person, until `factory answer`.
+
+**Paused**:
+A batch in a run that stopped because the agent hit its usage limit, until the run resumes.
+
+**Impact**:
+The label (low, medium, high) the before-PR checkpoint gives a PR, with its reason.
+_Avoid_: Severity, risk
+
+**Readiness**:
+How well a project is set up for agents to build good code, reported by `factory readiness` as ranked findings. Unlike the doctor, it never fails.
+
+**Digest**:
+The mechanical summary of a run's transcripts that `factory retro` starts from.
+
 ## Agents
 
 **Supported agent**:
