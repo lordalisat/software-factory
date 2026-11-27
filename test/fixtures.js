@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { doctor } from '../src/doctor.js';
 import { pinsFor } from '../src/skills.js';
@@ -32,6 +32,8 @@ export function project(manifest = validManifest, scripts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-'));
   if (manifest !== null) writeFileSync(join(dir, 'factory.yaml'), manifest);
   writeLock(dir, lockFor(pinsFor('pocock')));
+  mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
+  copyFileSync(new URL('../templates/factory.yml', import.meta.url), join(dir, '.github', 'workflows', 'factory.yml'));
   for (const [path, body] of Object.entries({ ...validScripts, ...scripts })) {
     if (body === null) continue;
     mkdirSync(dirname(join(dir, path)), { recursive: true });

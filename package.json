@@ -10,7 +10,8 @@
   "files": [
     "bin",
     "src",
-    "pins.yaml"
+    "pins.yaml",
+    "templates"
   ],
   "engines": {
     "node": ">=22"

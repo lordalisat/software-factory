@@ -44,7 +44,7 @@ test('an exception naming no rule a project can be excused from fails', () => {
   assert.deepEqual(result.problems[0], {
     key: 'exceptions[0].rule',
     message: 'exceptions[0].rule is accepted exceptions, not a rule a project can be excused from',
-    fix: 'set exceptions[0].rule in factory.yaml to one of run contract, skills lock, installed skills, or remove the exception',
+    fix: 'set exceptions[0].rule in factory.yaml to one of run contract, skills lock, installed skills, CI workflow, or remove the exception',
   });
 });
 
