@@ -71,6 +71,13 @@
       "skillPath": "skills/engineering/research/SKILL.md",
       "computedHash": "7662666af51f8b1672ed7d88360d4b82656da21bb7b11c49e956eeb3036b85d5"
     },
+    "retro": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/retro/SKILL.md",
+      "computedHash": "501bb71c55dc941c77e77d5eae005771f30e63c04e5b86e320d19be794f994f2"
+    },
     "security-review": {
       "source": "lordalisat/software-factory",
       "ref": "v0.1.0",
