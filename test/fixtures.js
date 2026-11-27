@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { doctor as runDoctor } from '../src/doctor.js';
 import { pinsFor } from '../src/skills.js';
+import { setupStep } from '../src/packs.js';
 import { dirname, join } from 'node:path';
 
 export const validManifest = `\
@@ -26,12 +27,13 @@ export const validScripts = {
 
 /**
  * A temp project dir, with factory.yaml holding `manifest` unless it is null,
- * and each of `scripts` as an executable shell script, unless its body is null.
+ * and each of `scripts` as an executable shell script, unless its body is null, set up by the Pocock pack.
  */
 export function project(manifest = validManifest, scripts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-'));
   if (manifest !== null) writeFileSync(join(dir, 'factory.yaml'), manifest);
   writeLock(dir, lockFor(pinsFor('pocock')));
+  setupStep('pocock', dir);
   mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
   copyFileSync(new URL('../templates/factory.yml', import.meta.url), join(dir, '.github', 'workflows', 'factory.yml'));
   for (const [path, body] of Object.entries({ ...validScripts, ...scripts })) {

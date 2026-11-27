@@ -1,0 +1,50 @@
+# The Pocock pack template (spec decision 6, ADR 0005). The backbone reads only this file:
+# it names the pack's pins, its roles, and its setup step and setup check as commands.
+# The pack's owned skills are the folders under skills/.
+
+# The upstream skills this pack pins, like pins.yaml's (their part is the pack's name).
+# grill-with-docs, to-spec, to-questionnaire and wayfinder (with research and prototype,
+# which it calls) reach a spec; to-tickets, triage and implement fill the roles.
+pins:
+  - name: to-tickets
+    source: mattpocock/skills
+    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+  - name: triage
+    source: mattpocock/skills
+    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+  - name: implement
+    source: mattpocock/skills
+    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+  - name: research
+    source: mattpocock/skills
+    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+  - name: prototype
+    source: mattpocock/skills
+    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+  - name: wayfinder
+    source: mattpocock/skills
+    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+  - name: grill-with-docs
+    source: mattpocock/skills
+    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+  - name: to-spec
+    source: mattpocock/skills
+    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+  - name: to-questionnaire
+    source: mattpocock/skills
+    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+
+# The skill that fills each of the factory's roles: next-batch, implement, close, and optionally spec-check.
+# Each must be pinned above or owned under skills/. Pocock names no spec check.
+roles:
+  next-batch: batch
+  implement: implement
+  close: close-batch
+
+# Commands relative to this folder, run from the project's root.
+# The setup step writes the issue tracker docs (with their wayfinding operations) and the triage label docs:
+# setup.js [--tracker markdown|github], markdown by default. It never overwrites a doc the project has.
+setup: setup.js
+# The setup check exits 0 when the project is set up; otherwise it prints each problem on a line,
+# with its fix on the next line after "fix:", and exits non-zero.
+setup-check: setup-check.js

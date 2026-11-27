@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { programOf, whyNotRunnable } from './commands.js';
+import { packTemplate, PACKS, roleProblems, setupProblems } from './packs.js';
 import { shadowingProblems } from './shadowing.js';
 import { hashProblems, lockProblems, pinsFor, readLock } from './skills.js';
 import { COMMAND_ROLES, MANIFEST as FILE, about, validate } from './manifest.js';
@@ -13,9 +14,10 @@ const EXCEPTIONS = 'accepted exceptions';
 /**
  * Verify the project in `dir` against its pinned release: one result per conformance rule,
  * each `{ rule, status: 'pass' | 'fail' | 'warn' | 'skip' | 'excused', problems }`.
- * A warning never fails the doctor. `home` is the home folder that holds the personal skills folders.
+ * A warning never fails the doctor. `home` is the home folder that holds the personal skills folders,
+ * and `packs` is where the release's pack templates live.
  */
-export function doctor(dir, { home = homedir() } = {}) {
+export function doctor(dir, { home = homedir(), packs = PACKS } = {}) {
   const { manifest, problems } = read(join(dir, FILE));
   if (problems.length) return [result('manifest', problems), skip('manifest schema'), ...RULES.map(({ rule }) => skip(rule))];
 
@@ -28,7 +30,7 @@ export function doctor(dir, { home = homedir() } = {}) {
     result('manifest schema', schemaProblems),
     ...RULES.map(({ rule, needs, warns, problems }) => {
       if (excused.has(rule) && EXCUSABLE.includes(rule)) return { rule, status: 'excused', reason: excused.get(rule), problems: [] };
-      return sectionValid(needs) ? result(rule, problems(manifest[needs], dir, home), warns) : skip(rule);
+      return sectionValid(needs) ? result(rule, problems(manifest[needs], dir, { home, packs }), warns) : skip(rule);
     }),
   ];
 }
@@ -36,15 +38,21 @@ export function doctor(dir, { home = homedir() } = {}) {
 /** The rules that read one section of the manifest, and skip while that section is invalid. A rule that `warns` never fails. */
 const RULES = [
   { rule: 'run contract', needs: 'run', problems: (contract, dir) => runContract(contract, dir) },
-  { rule: 'skills lock', needs: 'pack', problems: (pack, dir) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack))) },
+  {
+    rule: 'skills lock',
+    needs: 'pack',
+    problems: (pack, dir, { packs }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, packs))),
+  },
   { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
+  { rule: 'pack roles', needs: 'pack', problems: (pack, _, { packs }) => roleProblems(packTemplate(pack, packs)) },
+  { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { packs }) => setupProblems(pack, dir, packs) },
   { rule: 'CI workflow', needs: 'factory', problems: (release, dir) => workflowProblems(release, dir) },
   { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir) => acceptedExceptions(exceptions, dir) },
   {
     rule: 'shadowing',
     needs: 'pack',
     warns: true,
-    problems: (_, dir, home) => withLock(dir, (skills) => shadowingProblems(Object.keys(skills), home), []),
+    problems: (_, dir, { home }) => withLock(dir, (skills) => shadowingProblems(Object.keys(skills), home), []),
   },
 ];
 

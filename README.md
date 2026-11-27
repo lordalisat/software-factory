@@ -29,6 +29,8 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
 - **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name.
 - **installed skills**: each skill installed under `.agents/skills/` matches its hash in the lock. A skill not installed yet passes; `npx skills install` restores it.
+- **pack roles**: the pack template of the manifest's pack names a skill for each role (next batch, implement, close, and optionally spec check), and each is one the release pins or the pack owns, for that pack.
+- **pack setup**: the pack template's setup check passes on the project, such as the Pocock pack's issue tracker and triage label docs. The doctor reports the check's own problems and fixes.
 - **CI workflow**: `.github/workflows/factory.yml` is the release's workflow template (`templates/factory.yml`), byte for byte.
 - **accepted exceptions**: each exception names a rule a project can be excused from, and none is new compared with the default branch (`origin/HEAD`, else `origin/main` or `origin/master`). Outside a git repo with that remote there's nothing to compare with, so CI needs the default branch fetched.
 - **shadowing**: no personal skills folder has a skill with the name of one in the lock: `~/.claude/skills`, `~/.agents/skills` (Codex, OpenCode, Pi), `~/.config/opencode/skills` and `~/.pi/agent/skills`. Some agents prefer a personal skill over the project's, silently. It only warns (`!`), never fails, and can't be excused; in CI there are no personal folders.
@@ -61,7 +63,13 @@ To set it up in a project:
 
 ## Pinned skills
 
-`pins.yaml` lists every upstream skill this release pins, with its part (`backbone`, `factory` or a pack), source and commit. An override's upstream copy has the override's `upstream-` name and the upstream `skill` it comes from ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). Moving a pin is a release.
+`pins.yaml` lists the upstream skills this release pins for the backbone and the factory, and each pack template lists its own; each pin has a part (`backbone`, `factory` or the pack's name), source and commit. An override's upstream copy has the override's `upstream-` name and the upstream `skill` it comes from ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). Moving a pin is a release.
+
+## Pack templates
+
+Each pack lives under `packs/<name>/` ([ADR 0005](docs/adr/0005-packs-fill-the-factorys-roles.md)). Its `pack.yaml` is all the backbone reads: the pack's pins, the skill that fills each role (`next-batch`, `implement`, `close`, optional `spec-check`), and its `setup` step and `setup-check` as commands relative to the pack's folder, run from the project's root. The setup check exits non-zero on failure and prints each problem on a line, with its fix on the next line after `fix:`. Skills the pack owns are the folders under its `skills/`. No backbone code imports from `packs/` or names a pack.
+
+The **Pocock pack** (`packs/pocock/`) fills next batch with its own `batch`, implement with the pinned `implement`, and close with its own `close-batch`, which marks markdown tickets `resolved` and returns their paths, or returns `Closes #N` for GitHub issues without changing files. Its setup step, `setup.js [--tracker markdown|github]`, writes `docs/agents/issue-tracker.md` (with the wayfinding operations) and `docs/agents/triage-labels.md`, keeping any the project already has; its setup check checks they're there.
 
 ## Owned skills
 
@@ -100,11 +108,11 @@ The **run contract** names one command per role, so no factory skill or command 
 
 ## Working on this repo
 
-The **skill lint** (`scripts/lint-skills.js`) reads every Markdown file in `skills/`, `packs/` and `example/.agents/skills/`. It fails an owned skill that names one agent's tools (`AskUserQuestion`, "the Agent tool"), environment variables (`$CLAUDE_*`) or folders (`.claude/`), and prints the line and a neutral wording. On an upstream skill (one `pins.yaml` names) it only warns. Files under an `adapters/` folder are exempt.
+The **skill lint** (`scripts/lint-skills.js`) reads every Markdown file in `skills/`, `packs/` and `example/.agents/skills/`. It fails an owned skill that names one agent's tools (`AskUserQuestion`, "the Agent tool"), environment variables (`$CLAUDE_*`) or folders (`.claude/`), and prints the line and a neutral wording. On an upstream skill (one the release pins) it only warns. Files under an `adapters/` folder are exempt.
 
 `./check` runs the lint (oxlint), the skill lint, the tests (`node:test`), then the doctor and the check on `example/`. It's what CI runs on every PR.
 
-`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`) and one page. Later work builds and tests against it.
+`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`), the Pocock pack's tracker docs and one page. Later work builds and tests against it.
 
 ```sh
 npm ci
