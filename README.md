@@ -70,7 +70,7 @@ To set it up in a project:
 
 `pins.yaml` lists the upstream skills this release pins for the backbone and the factory, and each pack template lists its own; each pin has a part (`backbone`, `factory` or the pack's name), source and commit. An override's upstream copy has the override's `upstream-` name and the upstream `skill` it comes from ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). Moving a pin is a release.
 
-The owned skills (`skills/` and each pack's `skills/`) are pinned too: a project locks them from this repo at the release's tag (`lordalisat/software-factory@v0.1.0`), and the doctor checks each lock entry's hash against the release's own folder. Changing an owned skill changes `example/skills-lock.json`'s hash for it, so `./check` fails until the example's lock is updated.
+The owned skills (`skills/` and each pack's `skills/`) are pinned too: a project locks them from this repo at the release's tag (`lordalisat/software-factory@v0.1.0`), and the doctor checks each lock entry's hash against the release's own folder. Changing an owned skill changes `example/skills-lock.json`'s hash for it, so `./check` fails until the example's lock is updated: `node scripts/lock-owned.js` rewrites the example's owned entries from the release's folders, new owned skills included.
 
 A project doesn't commit its installed skills: `.agents/skills/` and `.claude/skills/` are gitignored, and the skills CLI (pinned at 1.9.0, since `install` is still experimental) restores them from the lock. The devcontainer's post-create step runs `npx --yes skills@1.9.0 install --frozen-lockfile --agent <the manifest's agents>`, so opening it is enough; CI runs the same restore, frozen.
 
