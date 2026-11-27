@@ -31,7 +31,11 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **installed skills**: each skill installed under `.agents/skills/` matches its hash in the lock. A skill not installed yet passes; `npx skills install` restores it.
 - **accepted exceptions**: each exception names a rule a project can be excused from, and none is new compared with the default branch (`origin/HEAD`, else `origin/main` or `origin/master`). Outside a git repo with that remote there's nothing to compare with, so CI needs the default branch fetched.
 
+- **shadowing**: no personal skills folder has a skill with the name of one in the lock: `~/.claude/skills`, `~/.agents/skills` (Codex, OpenCode, Pi), `~/.config/opencode/skills` and `~/.pi/agent/skills`. Some agents prefer a personal skill over the project's, silently. It only warns (`!`), never fails, and can't be excused; in CI there are no personal folders.
+
 A rule listed as an accepted exception prints as excused, with its reason, instead of running.
+
+`factory shadowed <skill>...` asks the same about the skills given: it names each one a personal folder shadows, with the fix, and exits 1 if any is. `build` and `open-pr` use it to refuse while a skill they use is shadowed.
 
 ## Pinned skills
 
