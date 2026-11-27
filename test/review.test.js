@@ -25,7 +25,7 @@ function stubs(output = 'security: pass\n', programs = ['claude', 'codex', 'open
       `#!${process.execPath}
 const { appendFileSync, readFileSync } = process.getBuiltinModule('node:fs');
 const stdin = ${JSON.stringify(program)} === 'gh' ? readFileSync(0, 'utf8') : undefined;
-const keys = Object.fromEntries(['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'CODEX_API_KEY'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const keys = Object.fromEntries(['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'FACTORY_TOKEN', 'GH_TOKEN'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ program: ${JSON.stringify(program)}, args: process.argv.slice(2), keys, stdin }) + '\\n');
 process.stdout.write(${JSON.stringify(program === 'gh' ? '' : output)});
 process.exit(${status});
@@ -39,7 +39,7 @@ process.exit(${status});
 /** Run `factory review ...` in `dir` with only the stubs on PATH, a temp HOME and `env` added. */
 function factoryReview(dir, stub, args, env = {}) {
   const base = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !/^(GITHUB_|CI$|XDG_CONFIG_HOME$|ANTHROPIC_API_KEY$|OPENAI_API_KEY$|CODEX_API_KEY$)/.test(k)),
+    Object.entries(process.env).filter(([k]) => !/^(GITHUB_|CI$|XDG_CONFIG_HOME$|ANTHROPIC_API_KEY$|OPENAI_API_KEY$|CODEX_API_KEY$|FACTORY_TOKEN$|GH_TOKEN$)/.test(k)),
   );
   return spawnSync(process.execPath, [bin, 'review', ...args], {
     cwd: dir,
@@ -237,6 +237,17 @@ test('in CI, a verdict of fail still exits 0: the review never blocks a merge', 
   const stub = stubs('security: fail\n- src/a.js:3: injection\n');
   assert.equal(factoryReview(project(), stub, ['security'], ci()).status, 0);
   assert.equal(stub.calls().length, 2);
+});
+
+test('in CI, the agent gets only the keys it runs on, and its report never shows a secret the job holds', () => {
+  const stub = stubs('security: fail\n- leaked ghp_secret and sk-test\n');
+  const { stdout } = factoryReview(project(), stub, ['security'], ci({ FACTORY_TOKEN: 'ghp_secret', GH_TOKEN: 'ghs_job', OPENAI_API_KEY: 'sk-openai' }));
+  const [agent, gh] = stub.calls();
+
+  assert.deepEqual(agent.keys, { ANTHROPIC_API_KEY: 'sk-test' });
+  assert.equal(gh.keys.GH_TOKEN, 'ghs_job');
+  assert.equal(stdout, 'security: fail\n- leaked [redacted] and [redacted]\n');
+  assert.match(gh.stdin, /- leaked \[redacted\] and \[redacted\]/);
 });
 
 test('in CI without an API key for the agent, the review is skipped, and exits 0', () => {

@@ -44,7 +44,7 @@ A rule listed as an accepted exception prints as excused, with its reason, inste
 
 Locally it runs the person's own agent, from `--agent` or `agent:` in `~/.config/factory/config.yaml`: `claude -p` (limited to reading files and `git diff`, `log` and `show`), `codex exec --sandbox read-only`, `opencode run` or `pi -p`. It exits with the agent's exit code.
 
-In CI (`GITHUB_ACTIONS=true`) it runs the agent listed first under `agents` in `factory.yaml`, takes the spec from the PR body's `Spec:` line when none is given, diffs against the PR's base branch, and posts the report as a PR comment with `gh`. Without the agent's API key (`ANTHROPIC_API_KEY` for `claude-code`, `OPENAI_API_KEY` for `codex`, either for `opencode` and `pi`) it prints that the review is skipped and exits 0, as it does for `spec-review` on a PR without a `Spec:` line. A verdict of fail still exits 0: the review is advisory.
+In CI (`GITHUB_ACTIONS=true`) it runs the agent listed first under `agents` in `factory.yaml`, takes the spec from the PR body's `Spec:` line when none is given, diffs against the PR's base branch, and posts the report as a PR comment with `gh`. Without the agent's API key (`ANTHROPIC_API_KEY` for `claude-code`, `OPENAI_API_KEY` for `codex`, either for `opencode` and `pi`) it prints that the review is skipped and exits 0, as it does for `spec-review` on a PR without a `Spec:` line. A verdict of fail still exits 0: the review is advisory. The agent reads a diff anyone with push access wrote, so it gets only the API key it runs on, never `FACTORY_TOKEN` or the GitHub token, and any of the job's secrets in its report is redacted before it's printed or posted.
 
 ## CI
 

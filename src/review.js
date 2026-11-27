@@ -36,6 +36,9 @@ export const AGENTS = {
   pi: { command: (prompt) => ['pi', ['-p', prompt]], keys: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
 };
 
+/** The secrets a CI review job holds. */
+const SECRETS = ['FACTORY_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'];
+
 /** The prompt a review session starts from: the axis's brief, then its inputs and nothing else. */
 export function prompt(axis, { base, spec }) {
   const { brief, diff } = AXES[axis];
@@ -109,14 +112,18 @@ function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
   }
 
   const [program, argv] = AGENTS[agent].command(prompt(axis, { base: givenBase ?? `origin/${pr.base.ref}`, spec }));
-  // Codex reads its key in headless runs as CODEX_API_KEY.
-  const agentEnv = agent === 'codex' ? { ...env, CODEX_API_KEY: env.OPENAI_API_KEY } : env;
+  // The agent reads a diff anyone with push access wrote, so it gets only the keys it runs on:
+  // no factory or GitHub token. Codex reads its key in headless runs as CODEX_API_KEY.
+  const agentEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !SECRETS.includes(name) || keys.includes(name)));
+  if (agent === 'codex') agentEnv.CODEX_API_KEY = env.OPENAI_API_KEY;
   const run = spawnSync(program, argv, { cwd, env: agentEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 16 * 1024 * 1024 });
   if (run.error) return fail(err, `can't run ${program} for ${agent}: ${run.error.code}`, 1);
-  out(run.stdout);
+  // A report that quotes a secret the job holds never reaches the log or the comment.
+  const report = SECRETS.map((name) => env[name]).filter(Boolean).reduce((text, secret) => text.replaceAll(secret, '[redacted]'), run.stdout);
+  out(report);
   if (run.status !== 0) return fail(err, `${program} exited ${run.status}; no comment posted`, run.status ?? 1);
 
-  const body = `## ${axis} review (advisory)\n\n${run.stdout.trim()}\n\n<sub>\`factory review ${axis}\` with ${agent}${spec ? `, against \`${spec}\`` : ''}. Advisory: it never blocks a merge.</sub>\n`;
+  const body = `## ${axis} review (advisory)\n\n${report.trim()}\n\n<sub>\`factory review ${axis}\` with ${agent}${spec ? `, against \`${spec}\`` : ''}. Advisory: it never blocks a merge.</sub>\n`;
   const post = spawnSync('gh', ['pr', 'comment', String(pr.number), '--body-file', '-'], { cwd, env, input: body, encoding: 'utf8', stdio: ['pipe', 'inherit', 'inherit'] });
   if (post.error || post.status !== 0) return fail(err, `couldn't post the ${axis} review on PR #${pr.number}`, 1);
   return 0;
