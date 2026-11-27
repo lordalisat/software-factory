@@ -11,6 +11,7 @@
     "bin",
     "src",
     "pins.yaml",
+    "skills",
     "templates"
   ],
   "engines": {

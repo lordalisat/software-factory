@@ -1,9 +1,9 @@
-# The factory's required CI job, copied from the factory's workflow template (ADR 0002).
+# The factory's required CI job, and its advisory reviews, copied from the factory's workflow template (ADR 0002).
 # Don't edit this copy: the doctor fails when it differs from the template of the release factory.yaml pins,
 # and `factory upgrade` replaces it with the next release's.
 #
 # It needs a FACTORY_TOKEN repo secret: a fine-grained token with read-only Contents access to
-# lordalisat/software-factory. The project's ruleset requires this job on the default branch,
+# lordalisat/software-factory. The project's ruleset requires the factory job on the default branch,
 # and requires branches to be up to date before merging.
 name: factory
 
@@ -43,3 +43,48 @@ jobs:
       - name: check, from the run contract
         if: ${{ !cancelled() }}
         run: sh -c "$(yq '.run.check' factory.yaml)"
+
+  # Advisory reviews (spec decision 20): `factory review` runs each in the headless agent listed first under
+  # agents in factory.yaml, with the spec from the PR's Spec: line, and posts its report as a PR comment.
+  # The ruleset doesn't require this job, and a review's verdict never fails it, so it never blocks a merge.
+  # It runs on the agent's API key as a repo secret: ANTHROPIC_API_KEY for claude-code, OPENAI_API_KEY for
+  # codex, either for opencode and pi. Without one the review is skipped; PRs from forks get no secrets.
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The review diffs against the PR's base branch.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: install the review agent
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY$OPENAI_API_KEY" ]; then exit 0; fi
+          case "$(yq '.agents[0]' factory.yaml)" in
+            claude-code) npm install --global @anthropic-ai/claude-code ;;
+            codex) npm install --global @openai/codex ;;
+            opencode) npm install --global opencode-ai ;;
+            pi) npm install --global @mariozechner/pi-coding-agent ;;
+          esac
+      - name: factory review security, at the release factory.yaml pins
+        env:
+          FACTORY_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="url.https://x-access-token:${FACTORY_TOKEN}@github.com/lordalisat/software-factory.insteadOf"
+          export GIT_CONFIG_VALUE_0="https://github.com/lordalisat/software-factory"
+          npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#v$(yq '.factory' factory.yaml)" factory review security

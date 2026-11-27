@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { parse, stringify } from 'yaml';
 import { project, ruleResult } from './fixtures.js';
 
 const WORKFLOW = '.github/workflows/factory.yml';
@@ -51,9 +52,22 @@ test('the workflow fetches the factory at the pinned release with a token, then 
   assert.match(template, /sh -c "\$\(yq '\.run\.check' factory\.yaml\)"/);
 });
 
-test('the workflow needs no agent and no API key', () => {
-  assert.deepEqual(template.match(/secrets\.\w+/g), ['secrets.FACTORY_TOKEN']);
-  assert.doesNotMatch(template, /claude|codex|opencode|anthropic|openai|api.key/i);
+const { jobs } = parse(template);
+
+test('the required factory job needs no agent and no API key', () => {
+  const job = stringify(jobs.factory);
+  assert.deepEqual(job.match(/secrets\.\w+/g), ['secrets.FACTORY_TOKEN']);
+  assert.doesNotMatch(job, /claude|codex|opencode|anthropic|openai|api.key|review/i);
+});
+
+test('the review job runs factory review security on pull requests, advisory, posting with the job token', () => {
+  const { review } = jobs;
+  assert.equal(review.if, "github.event_name == 'pull_request'");
+  assert.equal(review['continue-on-error'], true);
+  assert.deepEqual(review.permissions, { contents: 'read', 'pull-requests': 'write' });
+  const last = review.steps.at(-1);
+  assert.match(last.run, /factory\.yaml\)" factory review security\n$/);
+  assert.deepEqual(Object.keys(last.env), ['FACTORY_TOKEN', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GH_TOKEN']);
 });
 
 test("the example's workflow copy is the release template", () => {
