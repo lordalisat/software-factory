@@ -52,13 +52,9 @@ In CI (`GITHUB_ACTIONS=true`) it runs the agent listed first under `agents` in `
 
 ## CI
 
-<<<<<<< HEAD
-Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its one job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor`, restores the skills with `npx skills@1.9.0 install --frozen-lockfile` (which fails when a restored skill differs from its hash in the lock), and runs the run contract's `check`. The token also lets the restore fetch the factory's owned skills from this repo. It needs no agent and no API key.
-=======
-Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its required job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor` and the run contract's `check`. It needs no agent and no API key.
+Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its required job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor`, restores the skills with `npx skills@1.9.0 install --frozen-lockfile` (which fails when a restored skill differs from its hash in the lock), and runs the run contract's `check`. The token also lets the restore fetch the factory's owned skills from this repo. It needs no agent and no API key.
 
 Its second job, `review`, is advisory: on a pull request it installs the manifest's first agent and runs `factory review security`, which posts its report as a PR comment. It runs on the repo secret `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and skips the review without the one its agent needs. The ruleset doesn't require it, and a failing verdict doesn't fail it, so it never blocks a merge. The agent CLI it installs isn't pinned yet.
->>>>>>> layers-v1
 
 To set it up in a project:
 
@@ -87,8 +83,12 @@ The backbone's and the factory's own skills live in `skills/<name>/`, one folder
 
 - **`spec-review`**: the spec-ready checkpoint. Given a spec's path, a reviewer in a fresh context judges whether it's ready to build from: testable acceptance criteria, no open questions, nothing against the glossary or the ADRs. It answers pass or fail with findings. The reviewer's brief is `REVIEW.md`, so it starts from only the spec and its rules.
 - **`security-review`**: the before-PR checkpoint's review of a branch's diff for injection, leaked secrets, broken access and unsafe handling, each finding at a file and line.
+<<<<<<< HEAD
 - **`experience-review`**: the before-PR checkpoint's review of a UI change in the running app. A reviewer in a fresh context serves the app with `run.serve`, seeds each state with `run.seed`, and walks the screens the diff touches at every width in `run.ui` against a UX baseline, with screenshots and a colour-contrast check. Its brief is `REVIEW.md`. A project whose `run.ui` is `[]` has nothing to review.
 - **`clean-up`**: leaves the workspace as the session found it: stops the app with `run.serve-stop` and removes the temporary files the session made, keeping the change.
+=======
+- **`retro`**: the override of the upstream `retro` ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It runs `upstream-retro`, then names each finding's part and where it goes: the project's own standards, checks or scripts, or, for the pack, the factory or the backbone, a `needs-triage` issue on this repo ([`CONTRIBUTING.md`](CONTRIBUTING.md)). Its `finding.js` opens that issue with `gh`, or prints it ready to paste where `gh` can't.
+>>>>>>> layers-v1
 
 ## The manifest
 
