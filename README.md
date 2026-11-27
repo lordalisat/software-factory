@@ -54,6 +54,7 @@ To set it up in a project:
 The backbone's and the factory's own skills live in `skills/<name>/`, one folder each, written for any agent. Packs keep theirs under `packs/<name>/`.
 
 - **`spec-review`**: the spec-ready checkpoint. Given a spec's path, a reviewer in a fresh context judges whether it's ready to build from: testable acceptance criteria, no open questions, nothing against the glossary or the ADRs. It answers pass or fail with findings. The reviewer's brief is `REVIEW.md`, so it starts from only the spec and its rules.
+- **`security-review`**: the before-PR checkpoint's review of a branch's diff for injection, leaked secrets, broken access and unsafe handling, each finding at a file and line.
 
 ## The manifest
 
