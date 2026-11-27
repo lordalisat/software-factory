@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { doctor } from '../src/doctor.js';
 import { parseArgs } from 'node:util';
-import { review } from '../src/review.js';
+import { AXES, review } from '../src/review.js';
 import { shadowingProblems } from '../src/shadowing.js';
 
 const USAGE = `usage: factory <command>
@@ -12,7 +12,7 @@ commands:
                      --session-start prints only failures and warnings, as session hook JSON, and always exits 0
   shadowed <skill>…  name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
-                     run one review (spec-review, security, experience-review) in a fresh headless agent session`;
+                     run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session`;
 
 const MARKS = { pass: '✓', fail: '✗', warn: '!', skip: '-', excused: '~' };
 

@@ -45,6 +45,7 @@ A rule listed as an accepted exception prints as excused, with its reason, inste
 - `spec-review <spec-path>`: the spec-ready checkpoint, from `skills/spec-review/REVIEW.md`; it reads the spec, not the diff;
 - `security`: from the brief at the end of `skills/security-review/SKILL.md`;
 - `experience-review [<spec-path>]`: from `skills/experience-review/REVIEW.md`. It serves the app and drives a browser, so it runs only locally (CI skips it), and Claude Code gets `Write` and any command (`--allowedTools Read,Grep,Glob,Write,Bash`) and Codex `--sandbox workspace-write` with network access.
+- `code-review [<spec-path>]`: from the brief at the end of `skills/code-review/SKILL.md`, which follows the project's installed `upstream-code-review`; without a spec, only its Standards axis runs.
 
 Locally it runs the person's own agent, from `--agent` or `agent:` in `~/.config/factory/config.yaml`: `claude -p` (limited to reading files and `git diff`, `log` and `show`), `codex exec --sandbox read-only`, `opencode run` or `pi -p`. It exits with the agent's exit code.
 
@@ -63,7 +64,7 @@ Where an agent has session hooks, its adapter runs `factory doctor --session-sta
 
 Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its required job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor`, restores the skills with `npx skills@1.9.0 install --frozen-lockfile` (which fails when a restored skill differs from its hash in the lock), and runs the run contract's `check`. The token also lets the restore fetch the factory's owned skills from this repo. It needs no agent and no API key.
 
-Its second job, `review`, is advisory: on a pull request it installs the manifest's first agent and runs `factory review security`, which posts its report as a PR comment. It runs on the repo secret `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and skips the review without the one its agent needs. The ruleset doesn't require it, and a failing verdict doesn't fail it, so it never blocks a merge. The agent CLI it installs isn't pinned yet.
+Its second job, `review`, is advisory: on a pull request it installs the manifest's first agent, restores the skills the same way, and runs `factory review security` and `factory review code-review`, each posting its report as a PR comment. It runs on the repo secret `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and skips the reviews without the one its agent needs. The ruleset doesn't require it, and a failing verdict doesn't fail it, so it never blocks a merge. The agent CLI it installs isn't pinned yet.
 
 To set it up in a project:
 
@@ -92,6 +93,7 @@ The backbone's and the factory's own skills live in `skills/<name>/`, one folder
 
 - **`spec-review`**: the spec-ready checkpoint. Given a spec's path, a reviewer in a fresh context judges whether it's ready to build from: testable acceptance criteria, no open questions, nothing against the glossary or the ADRs. It answers pass or fail with findings. The reviewer's brief is `REVIEW.md`, so it starts from only the spec and its rules.
 - **`security-review`**: the before-PR checkpoint's review of a branch's diff for injection, leaked secrets, broken access and unsafe handling, each finding at a file and line.
+- **`code-review`**: an override ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It takes the spec's path and runs `upstream-code-review` with it, so the Spec axis reviews against the spec it's given. Without a spec only the Standards axis runs. The brief for `factory review code-review` is the quoted section at the end of its `SKILL.md`.
 - **`experience-review`**: the before-PR checkpoint's review of a UI change in the running app. A reviewer in a fresh context serves the app with `run.serve`, seeds each state with `run.seed`, and walks the screens the diff touches at every width in `run.ui` against a UX baseline, with screenshots and a colour-contrast check. Its brief is `REVIEW.md`. A project whose `run.ui` is `[]` has nothing to review.
 - **`clean-up`**: leaves the workspace as the session found it: stops the app with `run.serve-stop` and removes the temporary files the session made, keeping the change.
 - **`retro`**: the override of the upstream `retro` ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It runs `upstream-retro`, then names each finding's part and where it goes: the project's own standards, checks or scripts, or, for the pack, the factory or the backbone, a `needs-triage` issue on this repo ([`CONTRIBUTING.md`](CONTRIBUTING.md)). Its `finding.js` opens that issue with `gh`, or prints it ready to paste where `gh` can't.

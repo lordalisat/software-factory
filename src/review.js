@@ -23,6 +23,7 @@ export const AXES = {
   'spec-review': { brief: () => skill('spec-review/REVIEW.md'), diff: false, spec: true },
   security: { brief: () => briefSection(skill('security-review/SKILL.md')), diff: true, spec: false },
   'experience-review': { brief: () => skill('experience-review/REVIEW.md'), diff: true, spec: false, runsApp: true },
+  'code-review': { brief: () => briefSection(skill('code-review/SKILL.md')), diff: true, spec: false },
 };
 
 const READ_ONLY_CLAUDE = 'Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)';

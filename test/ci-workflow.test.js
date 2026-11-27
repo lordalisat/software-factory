@@ -60,13 +60,15 @@ test('the required factory job needs no agent and no API key', () => {
   assert.doesNotMatch(job, /claude|codex|opencode|anthropic|openai|api.key|review/i);
 });
 
-test('the review job runs factory review security on pull requests, advisory, posting with the job token', () => {
+test('the review job runs factory review security and code-review on pull requests, advisory, posting with the job token', () => {
   const { review } = jobs;
   assert.equal(review.if, "github.event_name == 'pull_request'");
   assert.equal(review['continue-on-error'], true);
   assert.deepEqual(review.permissions, { contents: 'read', 'pull-requests': 'write' });
   const last = review.steps.at(-1);
-  assert.match(last.run, /factory\.yaml\)" factory review security\n$/);
+  assert.match(last.run, /factory\.yaml\)" factory "\$@"; \}\n/);
+  for (const axis of ['security', 'code-review']) assert.match(last.run, new RegExp(`^factory review ${axis} \\|\\| failed=1$`, 'm'));
+  assert.match(last.run, /exit "\$\{failed:-0\}"\n$/);
   assert.deepEqual(Object.keys(last.env), ['FACTORY_TOKEN', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GH_TOKEN']);
 });
 
@@ -80,4 +82,12 @@ test('the workflow restores the skills frozen to the lock, after the doctor and 
   const check = template.indexOf("yq '.run.check'");
 
   assert.ok(doctor > 0 && doctor < restore && restore < check, 'doctor, then restore, then check');
+});
+
+test('the review job restores the skills before the reviews, so the code review finds upstream-code-review', () => {
+  const runs = jobs.review.steps.map((step) => step.run ?? '');
+  const restore = runs.findIndex((run) => run.includes('npx --yes skills@1.9.0 install --frozen-lockfile\n'));
+  const reviews = runs.findIndex((run) => run.includes('factory review'));
+
+  assert.ok(restore > 0 && restore < reviews, 'restore, then the reviews');
 });
