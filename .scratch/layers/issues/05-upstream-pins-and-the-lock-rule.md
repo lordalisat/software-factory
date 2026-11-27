@@ -16,3 +16,4 @@
 - 2026-11-26: Trimmed the pins to what the flow uses and what those skills call (17 entries). Dropped `grill-me`, `improve-codebase-architecture`, `wait-what`, `teach`, `handoff` and `diagnosing-bugs`; spec decision 3 and ADR 0001 say why. `research` and `prototype` stay because `wayfinder` calls them, and `writing-for-agents` because `retro` does.
 - 2026-11-26: `wayfinder`, with `research` and `prototype` which it calls, moved from the factory and backbone to the Pocock pack: it's a way to reach a spec, and its tracker operations come with the pack's setup. 12 pins in the backbone and factory, 6 in the pack.
 - 2026-11-26: Packs now fill the factory's roles (ADR 0005), so `to-tickets`, `triage` and `implement` moved to the Pocock pack, and `implement-spec` was dropped. The factory pins nothing upstream: 7 backbone pins, 9 in the pack.
+- 2026-11-27: Merged in PR #8.

@@ -16,3 +16,4 @@
 ## Comments
 
 - 2026-11-26: Re-cut after ADR 0005. Was `implement` with its checkpoints. The factory no longer overrides Pocock's `implement`; `build` calls it as the pack's implement role.
+- 2026-11-27: File renamed from `17-implement-with-checkpoints.md` to match its title. Headless `build` (a question ends it, rather than waiting) is ticket 31.

@@ -15,3 +15,4 @@
 ## Comments
 
 - 2026-11-26: Implemented on branch `accepted-exceptions`. Exceptions live under `exceptions:` as `{ rule, reason }`. The doctor compares with `origin/HEAD` (else `origin/main` or `origin/master`); with no such ref there's nothing to compare, so this repo's CI now checks out with `fetch-depth: 0`, and ticket 04's workflow template must fetch the default branch too. `accepted exceptions` can't excuse itself. Not verified locally: `example/serve`, because the sandbox blocks listening on a port.
+- 2026-11-27: Merged in PR #7.

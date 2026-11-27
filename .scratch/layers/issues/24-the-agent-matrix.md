@@ -9,3 +9,7 @@
 - [ ] The trial covers Claude Code, Codex, OpenCode and Pi with the Pocock pack (A10)
 - [ ] The first release's notes record a result per agent
 - [ ] A failing agent blocks the release, or leaves the supported list with a note
+
+## Comments
+
+- 2026-11-27: The trial covers interactive use in all four agents. Unattended runs are Claude Code only in v1 (ADR 0006, spec decision 23), so `factory run` isn't part of it.

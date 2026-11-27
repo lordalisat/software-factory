@@ -13,3 +13,4 @@
 ## Comments
 
 - 2026-11-26: Implemented on branch `skill-lint`, stacked on `upstream-pins`: it tells upstream skills from owned ones by `pins.yaml`. It lints `skills/`, `packs/` and `example/.agents/skills/` (none hold skills yet), and exempts `adapters/` folders. Tried on `mattpocock/skills` at the pinned commit: it warns on "call the Skill tool" in 19 places, all real.
+- 2026-11-27: Merged in PR #9.
