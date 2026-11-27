@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { programOf, whyNotRunnable } from './commands.js';
+import { shadowingProblems } from './shadowing.js';
 import { hashProblems, lockProblems, pinsFor, readLock } from './skills.js';
 import { COMMAND_ROLES, MANIFEST as FILE, about, validate } from './manifest.js';
 
@@ -10,9 +12,10 @@ const EXCEPTIONS = 'accepted exceptions';
 
 /**
  * Verify the project in `dir` against its pinned release: one result per conformance rule,
- * each `{ rule, status: 'pass' | 'fail' | 'skip' | 'excused', problems }`.
+ * each `{ rule, status: 'pass' | 'fail' | 'warn' | 'skip' | 'excused', problems }`.
+ * A warning never fails the doctor. `home` is the home folder that holds the personal skills folders.
  */
-export function doctor(dir) {
+export function doctor(dir, { home = homedir() } = {}) {
   const { manifest, problems } = read(join(dir, FILE));
   if (problems.length) return [result('manifest', problems), skip('manifest schema'), ...RULES.map(({ rule }) => skip(rule))];
 
@@ -23,20 +26,26 @@ export function doctor(dir) {
   return [
     result('manifest', []),
     result('manifest schema', schemaProblems),
-    ...RULES.map(({ rule, needs, problems }) => {
+    ...RULES.map(({ rule, needs, warns, problems }) => {
       if (excused.has(rule) && EXCUSABLE.includes(rule)) return { rule, status: 'excused', reason: excused.get(rule), problems: [] };
-      return sectionValid(needs) ? result(rule, problems(manifest[needs], dir)) : skip(rule);
+      return sectionValid(needs) ? result(rule, problems(manifest[needs], dir, home), warns) : skip(rule);
     }),
   ];
 }
 
-/** The rules that read one section of the manifest, and skip while that section is invalid. */
+/** The rules that read one section of the manifest, and skip while that section is invalid. A rule that `warns` never fails. */
 const RULES = [
   { rule: 'run contract', needs: 'run', problems: (contract, dir) => runContract(contract, dir) },
   { rule: 'skills lock', needs: 'pack', problems: (pack, dir) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack))) },
   { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
   { rule: 'CI workflow', needs: 'factory', problems: (release, dir) => workflowProblems(release, dir) },
   { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir) => acceptedExceptions(exceptions, dir) },
+  {
+    rule: 'shadowing',
+    needs: 'pack',
+    warns: true,
+    problems: (_, dir, home) => withLock(dir, (skills) => shadowingProblems(Object.keys(skills), home), []),
+  },
 ];
 
 /** `check(skills)` on the project's lock, or the lock's own problem (or `orElse`) when it can't be read. */
@@ -45,8 +54,8 @@ function withLock(dir, check, orElse) {
   return skills ? check(skills) : (orElse ?? [problem]);
 }
 
-/** The rules a project may be excused from: all but the one that guards the list. */
-const EXCUSABLE = RULES.map(({ rule }) => rule).filter((rule) => rule !== EXCEPTIONS);
+/** The rules a project may be excused from: all but the one that guards the list, and those that only warn. */
+const EXCUSABLE = RULES.filter(({ rule, warns }) => rule !== EXCEPTIONS && !warns).map(({ rule }) => rule);
 
 /**
  * Problems with the accepted exceptions: each must name a rule that can be excused,
@@ -182,4 +191,4 @@ function read(path) {
 }
 
 const skip = (rule) => ({ rule, status: 'skip', problems: [] });
-const result = (rule, problems) => ({ rule, status: problems.length ? 'fail' : 'pass', problems });
+const result = (rule, problems, warns) => ({ rule, status: problems.length ? (warns ? 'warn' : 'fail') : 'pass', problems });

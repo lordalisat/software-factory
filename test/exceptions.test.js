@@ -3,8 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { doctor } from '../src/doctor.js';
-import { project, validManifest, ruleResult } from './fixtures.js';
+import { doctor, project, validManifest, ruleResult } from './fixtures.js';
 
 const withExceptions = (...lines) => `${validManifest}exceptions:\n${lines.join('\n')}\n`;
 const excusingRunContract = withExceptions('  - rule: run contract', '    reason: the client owns the scripts');
