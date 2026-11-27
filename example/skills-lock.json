@@ -1,6 +1,13 @@
 {
   "version": 2,
   "skills": {
+    "babysit": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/babysit/SKILL.md",
+      "computedHash": "a938e90909fda6c34a38313a6c65837e4eb7e926fed46e6efe46c17d70543482"
+    },
     "batch": {
       "source": "lordalisat/software-factory",
       "ref": "v0.1.0",
@@ -88,7 +95,7 @@
       "ref": "v0.1.0",
       "sourceType": "github",
       "skillPath": "skills/open-pr/SKILL.md",
-      "computedHash": "e9618bfc335a36aa5d1dc77f9bb142c0672687771a44904b54ba3188464f8615"
+      "computedHash": "dd2d85a1d36021f6fe93e5e53dc97130442929ccedbfe136c0c2ab106eb63761"
     },
     "prototype": {
       "source": "mattpocock/skills",
