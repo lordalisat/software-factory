@@ -1,6 +1,11 @@
 #!/usr/bin/env node
 import { doctor } from '../src/doctor.js';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { parse } from 'yaml';
+import { MANIFEST } from '../src/manifest.js';
+import { packNames, packTemplate } from '../src/packs.js';
+import { beforePr } from '../src/before-pr.js';
 import { AXES, review } from '../src/review.js';
 import { shadowingProblems } from '../src/shadowing.js';
 
@@ -10,6 +15,10 @@ commands:
   doctor [--session-start]
                      verify this project's structure against its pinned release, one line per conformance rule;
                      --session-start prints only failures and warnings, as session hook JSON, and always exits 0
+  roles              print the skill filling each of the factory's roles, from this release's template of the manifest's pack
+  before-pr record <results-file> | show | carry <path>…
+                     record the before-PR checkpoint's results for HEAD; show HEAD's, exiting 1 unless they passed;
+                     carry the last passing results over a commit that changes only the given paths (close's)
   shadowed <skill>…  name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
                      run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session`;
@@ -44,6 +53,22 @@ if (command === 'doctor') {
     for (const line of lines) console.log(line);
     process.exitCode = failed ? 1 : 0;
   }
+} else if (command === 'roles') {
+  // build reads the roles here, so they come from the pinned release's pack template, never a pack's paths (ADR 0005).
+  let pack;
+  try {
+    pack = parse(readFileSync(MANIFEST, 'utf8'))?.pack;
+  } catch {
+    // Reported below.
+  }
+  if (!packNames().includes(pack)) {
+    console.error(`${MANIFEST} names no pack this release has; run factory doctor for the fix`);
+    process.exitCode = 1;
+  } else {
+    for (const [role, skill] of Object.entries(packTemplate(pack).roles)) console.log(`${role}: ${skill}`);
+  }
+} else if (command === 'before-pr') {
+  process.exitCode = beforePr(args, { cwd: process.cwd(), out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) });
 } else if (command === 'shadowed') {
   if (!args.length) {
     console.error('usage: factory shadowed <skill>...');
