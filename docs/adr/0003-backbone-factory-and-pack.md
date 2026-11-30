@@ -18,5 +18,5 @@ The factory calls the backbone only at **checkpoints**: spec ready, and before-P
 ## Consequences
 
 - A pack template supplies a setup step and a setup check, so the doctor checks a pack's setup without knowing its layout.
-- The reviews run once, at the end of building (`build`, since ADR 0005). `open-pr` requires results for the current commit and doesn't rerun them.
+- The reviews run once, at the end of building (`build`, since ADR 0005). `open-pr` requires results for the current commit and doesn't rerun them. (Amended 2026-11-30: when the branch has changed since the checkpoint last ran, `open-pr` runs it again, as spec decision 9 says, rather than refusing.)
 - The `factory` CLI is backbone tooling despite its name. Renaming it is deferred.
