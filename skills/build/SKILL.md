@@ -69,7 +69,7 @@ Done when `factory before-pr show` exits 0: HEAD's results passed.
 
 ## 6. Close
 
-Run the close role with the batch. It returns the PR's closing lines: keep them unchanged for `open-pr`. When it committed changes, run `factory before-pr carry` with each file it changed. That carries the passing results to its commit, and refuses when the commit changes anything else; then run step 5 again.
+Run the close role with the batch. It returns the PR's closing lines: keep them unchanged for `open-pr`. When it committed changes, run `factory before-pr carry` with each file it changed. That carries the passing results to its commit. Only when it refuses, because the commit changes anything else, run step 5 again.
 
 Done when `factory before-pr show` exits 0 on HEAD.
 

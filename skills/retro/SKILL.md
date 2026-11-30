@@ -24,7 +24,7 @@ A fix that would edit a skill the project's `skills-lock.json` pins, or the copi
 
 ## 3. Present the findings
 
-List them by severity, each with its part and where it goes:
+List them, the ones that matter most first, each with its part and where it goes:
 
 ```
 1. <the finding, in one or two lines>

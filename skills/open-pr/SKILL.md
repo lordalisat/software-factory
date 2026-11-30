@@ -9,7 +9,7 @@ description: "Open the PR for finished work: require passing before-PR results f
 
 You get the spec's path and the **closing lines** the pack's close role returned, usually from `build`. Copy the closing lines as they are: they say what the PR closes in the pack's own terms, and you don't need to know its tracker. When you weren't given closing lines, ask the person for them; "none" is an answer. Never write closing lines yourself.
 
-`factory` below is the CLI at the release the project's manifest, `factory.yaml`, pins: `npx -y --allow-git=root 'github:lordalisat/software-factory#v<factory>'`, with `<factory>` from the manifest. Run it from the project's root.
+`factory` below is the CLI as the `build` skill describes it, run from the project's root.
 
 ## 1. Refuse while a skill is shadowed, or the doctor fails
 
