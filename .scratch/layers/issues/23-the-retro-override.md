@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 (Pinned skills in the example project), 09 (The skill lint).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Every finding names its part and where it goes (A9)
 - [ ] A finding for the pack, the factory or the backbone opens a `needs-triage` issue on this repo with the project, the evidence, the part and a proposed change

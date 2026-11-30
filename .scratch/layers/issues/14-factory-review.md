@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (CLI skeleton and manifest validation), 04 (The CI workflow).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Locally, a review runs headless in the agent from the command line or the person's config, for each of the four supported agents
 - [ ] Each review starts from only the diff, the spec when given, and its brief (A12)

@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 (Pinned skills in the example project), 09 (The skill lint).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] "Run code-review" invokes the override, which calls `upstream-code-review`, in Claude Code, Codex, OpenCode and Pi (A13)
 - [ ] The Spec axis reviews against the spec it's given; with none, only the Standards axis runs

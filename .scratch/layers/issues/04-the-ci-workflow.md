@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Accepted exceptions, and the example project).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The workflow fetches the private repo with a token secret and runs `factory doctor` and the run contract's `check`
 - [ ] A workflow copy that differs from the pinned release's template fails the doctor

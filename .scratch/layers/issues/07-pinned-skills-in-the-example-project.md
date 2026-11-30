@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 (The CI workflow), 06 (The Pocock pack template).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The example's lock matches the manifest's release and pack, and the doctor's lock rule passes
 - [ ] Claude Code sees the same skills as Codex, OpenCode and Pi; a mirror that differs fails the doctor

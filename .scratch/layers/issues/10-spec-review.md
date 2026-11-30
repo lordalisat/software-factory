@@ -4,7 +4,7 @@
 
 **Blocked by:** 09 (The skill lint).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Given a ready spec, it passes; given one with an open question or an untestable criterion, it fails and names each
 - [ ] It takes the spec's path as input and names no pack's paths (A7)

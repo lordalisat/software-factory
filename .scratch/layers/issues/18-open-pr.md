@@ -4,7 +4,7 @@
 
 **Blocked by:** 17 (`build`).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A sandbox batch goes from `open-pr` to a PR with the checkpoint's findings for its head commit, a `Spec:` line and close's lines (A15)
 - [ ] A commit after the checkpoint makes it run again before opening

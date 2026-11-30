@@ -4,7 +4,7 @@
 
 **Blocked by:** 07 (Pinned skills in the example project).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Claude Code, Codex, OpenCode and Pi each run `factory doctor` at session start in the example project
 - [ ] A failing doctor shows its lines at the start of the session and doesn't block it

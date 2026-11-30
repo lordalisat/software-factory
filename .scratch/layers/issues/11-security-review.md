@@ -4,7 +4,7 @@
 
 **Blocked by:** 09 (The skill lint).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A branch that adds an obvious injection or leaked secret gets a finding naming the file and line
 - [ ] It runs in a fresh context, and through `factory review` in CI as an advisory comment

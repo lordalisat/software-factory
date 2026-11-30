@@ -4,7 +4,7 @@
 
 **Blocked by:** 08 (The shadowing rule), 10 (`spec-review`), 11 (`security-review`), 12 (The `code-review` override), 13 (`experience-review` and `clean-up`), 14 (`factory review`), 16 (`batch`).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A spec `spec-review` fails stops `build` before any code, saying what's missing (A6)
 - [ ] A batch ends with before-PR results recorded for its head commit

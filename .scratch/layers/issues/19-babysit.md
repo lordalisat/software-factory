@@ -4,7 +4,7 @@
 
 **Blocked by:** 18 (`open-pr`).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A failing CI run on its PR gets fixed and pushed, with the evidence updated (A16)
 - [ ] A comment asking for a concrete change gets the change and a reply saying what changed
