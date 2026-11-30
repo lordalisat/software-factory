@@ -31,9 +31,9 @@ const RUNS_APP_CLAUDE = 'Read,Grep,Glob,Write,Bash';
 const RUNS_APP_CODEX = ['workspace-write', '-c', 'sandbox_workspace_write.network_access=true'];
 
 /**
- * Each supported agent's headless command for `prompt`, and the API keys it can run on in CI.
- * Claude Code and Codex are limited to reading, unless the review runs the app;
- * OpenCode and Pi have no read-only headless mode.
+ * Each supported agent's headless command for `prompt`, the API keys it can run on in CI,
+ * and any `env` it needs those keys under. Claude Code and Codex are limited to reading, unless
+ * the review runs the app; OpenCode and Pi have no read-only headless mode.
  */
 export const AGENTS = {
   'claude-code': {
@@ -43,6 +43,8 @@ export const AGENTS = {
   codex: {
     command: (prompt, { runsApp } = {}) => ['codex', ['exec', '--sandbox', ...(runsApp ? RUNS_APP_CODEX : ['read-only']), prompt]],
     keys: ['OPENAI_API_KEY'],
+    // Codex reads its key in headless runs as CODEX_API_KEY.
+    env: (env) => ({ CODEX_API_KEY: env.OPENAI_API_KEY }),
   },
   opencode: { command: (prompt) => ['opencode', ['run', prompt]], keys: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
   pi: { command: (prompt) => ['pi', ['-p', prompt]], keys: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
@@ -111,7 +113,7 @@ function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
   }
   if (!AGENTS[agent]) return fail(err, `${MANIFEST} names no supported agent under agents; run factory doctor`, 1);
 
-  const { keys } = AGENTS[agent];
+  const { keys, env: keyEnv = () => ({}) } = AGENTS[agent];
   if (!keys.some((key) => env[key])) {
     out(`${axis} review skipped: ${agent} needs ${keys.join(' or ')}, and the project provides none\n`);
     return 0;
@@ -129,9 +131,9 @@ function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
 
   const [program, argv] = AGENTS[agent].command(prompt(axis, { base: givenBase ?? `origin/${pr.base.ref}`, spec }));
   // The agent reads a diff anyone with push access wrote, so it gets only the keys it runs on:
-  // no factory or GitHub token. Codex reads its key in headless runs as CODEX_API_KEY.
-  const agentEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !SECRETS.includes(name) || keys.includes(name)));
-  if (agent === 'codex') agentEnv.CODEX_API_KEY = env.OPENAI_API_KEY;
+  // no factory or GitHub token, and no git config from the environment, which can carry the factory token.
+  const kept = ([name]) => (!SECRETS.includes(name) || keys.includes(name)) && !name.startsWith('GIT_CONFIG_');
+  const agentEnv = { ...Object.fromEntries(Object.entries(env).filter(kept)), ...keyEnv(env) };
   const run = spawnSync(program, argv, { cwd, env: agentEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 16 * 1024 * 1024 });
   if (run.error) return fail(err, `can't run ${program} for ${agent}: ${run.error.code}`, 1);
   // A report that quotes a secret the job holds never reaches the log or the comment.
