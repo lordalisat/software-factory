@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { MANIFEST } from './manifest.js';
+import { fail } from './fail.js';
+import { MANIFEST, readManifest } from './manifest.js';
 
 const skill = (path) => readFileSync(new URL(`../skills/${path}`, import.meta.url), 'utf8');
 
@@ -82,7 +83,7 @@ function configuredAgent(env) {
  */
 export function review(args, { cwd, env, out, err }) {
   const { axis, spec: given, agent: chosen, base: givenBase } = args;
-  if (!AXES[axis]) return fail(err, `unknown review axis: ${axis ?? '(none)'}; axes: ${Object.keys(AXES).join(', ')}`);
+  if (!AXES[axis]) return fail(err, `unknown review axis: ${axis ?? '(none)'}; axes: ${Object.keys(AXES).join(', ')}`, 2);
 
   const ci = env.GITHUB_ACTIONS === 'true';
   return ci ? reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) : reviewLocally({ axis, given, chosen, givenBase }, { cwd, env, err });
@@ -90,13 +91,13 @@ export function review(args, { cwd, env, out, err }) {
 
 function reviewLocally({ axis, given, chosen, givenBase }, { cwd, env, err }) {
   const agent = chosen ?? configuredAgent(env);
-  if (!agent) return fail(err, `name your agent: pass --agent <${Object.keys(AGENTS).join('|')}>, or set agent: in ~/.config/factory/config.yaml`);
-  if (!AGENTS[agent]) return fail(err, `unknown agent: ${agent}; agents: ${Object.keys(AGENTS).join(', ')}`);
-  if (AXES[axis].spec && !given) return fail(err, `the ${axis} review needs a spec: factory review ${axis} <spec-path>`);
+  if (!agent) return fail(err, `name your agent: pass --agent <${Object.keys(AGENTS).join('|')}>, or set agent: in ~/.config/factory/config.yaml`, 2);
+  if (!AGENTS[agent]) return fail(err, `unknown agent: ${agent}; agents: ${Object.keys(AGENTS).join(', ')}`, 2);
+  if (AXES[axis].spec && !given) return fail(err, `the ${axis} review needs a spec: factory review ${axis} <spec-path>`, 2);
 
   const [program, argv] = AGENTS[agent].command(prompt(axis, { base: givenBase ?? 'origin/HEAD', spec: given }), AXES[axis]);
   const run = spawnSync(program, argv, { cwd, env, stdio: 'inherit' });
-  if (run.error) return fail(err, `can't run ${program} for ${agent}: ${run.error.code}; install it, or pass --agent`, 1);
+  if (run.error) return fail(err, `can't run ${program} for ${agent}: ${run.error.code}; install it, or pass --agent`);
   return run.status ?? 1;
 }
 
@@ -105,13 +106,8 @@ function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
     out(`${axis} review skipped: it runs the app, which only a local review does\n`);
     return 0;
   }
-  let agent;
-  try {
-    agent = parse(readFileSync(join(cwd, MANIFEST), 'utf8'))?.agents?.[0];
-  } catch {
-    // Reported below.
-  }
-  if (!AGENTS[agent]) return fail(err, `${MANIFEST} names no supported agent under agents; run factory doctor`, 1);
+  const agent = readManifest(cwd).manifest?.agents?.[0];
+  if (!AGENTS[agent]) return fail(err, `${MANIFEST} names no supported agent under agents; run factory doctor`);
 
   const { keys, env: keyEnv = () => ({}) } = AGENTS[agent];
   if (!keys.some((key) => env[key])) {
@@ -135,7 +131,7 @@ function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
   const kept = ([name]) => (!SECRETS.includes(name) || keys.includes(name)) && !name.startsWith('GIT_CONFIG_');
   const agentEnv = { ...Object.fromEntries(Object.entries(env).filter(kept)), ...keyEnv(env) };
   const run = spawnSync(program, argv, { cwd, env: agentEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 16 * 1024 * 1024 });
-  if (run.error) return fail(err, `can't run ${program} for ${agent}: ${run.error.code}`, 1);
+  if (run.error) return fail(err, `can't run ${program} for ${agent}: ${run.error.code}`);
   // A report that quotes a secret the job holds never reaches the log or the comment.
   const report = SECRETS.map((name) => env[name]).filter(Boolean).reduce((text, secret) => text.replaceAll(secret, '[redacted]'), run.stdout);
   out(report);
@@ -143,11 +139,6 @@ function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
 
   const body = `## ${axis} review (advisory)\n\n${report.trim()}\n\n<sub>\`factory review ${axis}\` with ${agent}${spec ? `, against \`${spec}\`` : ''}. Advisory: it never blocks a merge.</sub>\n`;
   const post = spawnSync('gh', ['pr', 'comment', String(pr.number), '--body-file', '-'], { cwd, env, input: body, encoding: 'utf8', stdio: ['pipe', 'inherit', 'inherit'] });
-  if (post.error || post.status !== 0) return fail(err, `couldn't post the ${axis} review on PR #${pr.number}`, 1);
+  if (post.error || post.status !== 0) return fail(err, `couldn't post the ${axis} review on PR #${pr.number}`);
   return 0;
-}
-
-function fail(err, message, code = 2) {
-  err(`${message}\n`);
-  return code;
 }

@@ -7,7 +7,7 @@ import { parse } from 'yaml';
 import { PACKS, packNames, packTemplate } from './packs.js';
 
 export const LOCK = 'skills-lock.json';
-export const INSTALLED = join('.agents', 'skills');
+const INSTALLED = join('.agents', 'skills');
 
 /** Where a project installs this release's owned skills from: this repo, at the release's tag. */
 const OWNED_SOURCE = 'lordalisat/software-factory';

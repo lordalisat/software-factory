@@ -5,9 +5,10 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fail as failWith } from './fail.js';
 
 /** The sections a results file must have: the check, then each review's heading as its skill reports it. */
-export const SECTIONS = ['Check', 'Standards', 'Spec', 'Experience', 'Security'];
+const SECTIONS = ['Check', 'Standards', 'Spec', 'Experience', 'Security'];
 
 export const USAGE = `usage: factory before-pr record <results-file>
        factory before-pr show
@@ -20,10 +21,7 @@ const realGit = (cwd) => (args) => execFileSync('git', args, { cwd, encoding: 'u
  * `git(args)` returns git's stdout in the repo; it defaults to the real git in `cwd`.
  */
 export function beforePr([command, ...args], { cwd, git = realGit(cwd), out, err }) {
-  const fail = (message, code = 1) => {
-    err(`${message}\n`);
-    return code;
-  };
+  const fail = (message, code) => failWith(err, message, code);
   if (!['record', 'show', 'carry'].includes(command) || (command === 'record' && args.length !== 1) || (command === 'carry' && !args.length)) {
     return fail(USAGE, 2);
   }
