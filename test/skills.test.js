@@ -116,21 +116,21 @@ test('the content hash matches the skills CLI for a known folder', () => {
 });
 const EXPECTED = '82816de4a087798f02090c61c0afd66415f14265a6c245fbcf584d4146407fd1';
 
-test('the release lists its owned skills and the pack\'s, locked from this repo at the release tag', () => {
+test('the release lists its owned skills, by part, and the pack\'s, locked from this repo at the release tag', () => {
   const owned = pinsFor('pocock').filter((pin) => !pin.commit);
 
   assert.deepEqual(
     owned.map((pin) => [pin.name, pin.part, pin.source, pin.ref, pin.path]),
     [
-      ['babysit', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/babysit'],
-      ['build', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/build'],
       ['clean-up', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/clean-up'],
       ['code-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/code-review'],
       ['experience-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/experience-review'],
-      ['open-pr', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/open-pr'],
       ['retro', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/retro'],
       ['security-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/security-review'],
       ['spec-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/spec-review'],
+      ['babysit', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/babysit'],
+      ['build', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/build'],
+      ['open-pr', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/open-pr'],
       ['batch', 'pocock', 'lordalisat/software-factory', 'v0.1.0', 'packs/pocock/skills/batch'],
       ['close-batch', 'pocock', 'lordalisat/software-factory', 'v0.1.0', 'packs/pocock/skills/close-batch'],
     ],

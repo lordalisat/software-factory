@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 import { doctor } from '../src/doctor.js';
-import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { parse } from 'yaml';
-import { MANIFEST } from '../src/manifest.js';
+import { MANIFEST, readManifest } from '../src/manifest.js';
 import { packNames, packTemplate } from '../src/packs.js';
 import { beforePr } from '../src/before-pr.js';
 import { AXES, review } from '../src/review.js';
@@ -55,12 +53,7 @@ if (command === 'doctor') {
   }
 } else if (command === 'roles') {
   // build reads the roles here, so they come from the pinned release's pack template, never a pack's paths (ADR 0005).
-  let pack;
-  try {
-    pack = parse(readFileSync(MANIFEST, 'utf8'))?.pack;
-  } catch {
-    // Reported below.
-  }
+  const pack = readManifest(process.cwd()).manifest?.pack;
   if (!packNames().includes(pack)) {
     console.error(`${MANIFEST} names no pack this release has; run factory doctor for the fix`);
     process.exitCode = 1;

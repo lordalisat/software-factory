@@ -27,7 +27,8 @@ function stubs(output = 'security: pass\n', programs = ['claude', 'codex', 'open
       `#!${process.execPath}
 const { appendFileSync, readFileSync } = process.getBuiltinModule('node:fs');
 const stdin = ${JSON.stringify(program)} === 'gh' ? readFileSync(0, 'utf8') : undefined;
-const keys = Object.fromEntries(['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'FACTORY_TOKEN', 'GH_TOKEN'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
+const recorded = (k) => ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'FACTORY_TOKEN', 'GH_TOKEN'].includes(k) || k.startsWith('GIT_CONFIG_');
+const keys = Object.fromEntries(Object.keys(process.env).filter((k) => recorded(k) && process.env[k]).sort().map((k) => [k, process.env[k]]));
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ program: ${JSON.stringify(program)}, args: process.argv.slice(2), keys, stdin }) + '\\n');
 process.stdout.write(${JSON.stringify(program === 'gh' ? '' : output)});
 process.exit(${status});
@@ -41,7 +42,7 @@ process.exit(${status});
 /** Run `factory review ...` in `dir` with only the stubs on PATH, a temp HOME and `env` added. */
 function factoryReview(dir, stub, args, env = {}) {
   const base = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !/^(GITHUB_|CI$|XDG_CONFIG_HOME$|ANTHROPIC_API_KEY$|OPENAI_API_KEY$|CODEX_API_KEY$|FACTORY_TOKEN$|GH_TOKEN$)/.test(k)),
+    Object.entries(process.env).filter(([k]) => !/^(GITHUB_|CI$|XDG_CONFIG_HOME$|ANTHROPIC_API_KEY$|OPENAI_API_KEY$|CODEX_API_KEY$|FACTORY_TOKEN$|GH_TOKEN$|GIT_CONFIG_)/.test(k)),
   );
   return spawnSync(process.execPath, [bin, 'review', ...args], {
     cwd: dir,
@@ -302,6 +303,19 @@ test('in CI, the agent gets only the keys it runs on, and its report never shows
   assert.equal(gh.keys.GH_TOKEN, 'ghs_job');
   assert.equal(stdout, 'security: fail\n- leaked [redacted] and [redacted]\n');
   assert.match(gh.stdin, /- leaked \[redacted\] and \[redacted\]/);
+});
+
+test("in CI, the agent never sees the factory token through git's environment config", () => {
+  const stub = stubs();
+  factoryReview(project(), stub, ['security'], ci({
+    FACTORY_TOKEN: 'ghp_secret',
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'url.https://x-access-token:ghp_secret@github.com/lordalisat/software-factory.insteadOf',
+    GIT_CONFIG_VALUE_0: 'https://github.com/lordalisat/software-factory',
+  }));
+  const [agent] = stub.calls();
+
+  assert.deepEqual(agent.keys, { ANTHROPIC_API_KEY: 'sk-test' });
 });
 
 test('in CI without an API key for the agent, the review is skipped, and exits 0', () => {

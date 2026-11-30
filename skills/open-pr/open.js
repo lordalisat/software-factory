@@ -4,7 +4,8 @@
 //   open.js --edit <PR> --results <results.md>
 // The draft is the repo's PR template with its prose filled in. open.js fills two sections and leaves
 // the rest as written: `## Evidence` gets the before-PR results, which must have passed on HEAD, and
-// `## Batch` gets a `Spec:` line (none when the results' spec is none) and close's lines, copied.
+// `## Batch` gets a `Spec:` line (none when the results' spec is none) and close's lines, copied;
+// with neither, the section is dropped.
 // A section the draft lacks is appended. It writes the body back into the draft, then runs
 // `gh pr create`. It reads HEAD from git and does nothing else with the branch.
 // With --edit it replaces only `## Evidence` in the PR's current body, with passing results for the
@@ -37,11 +38,18 @@ const spec = results.match(/^spec: (\S+)$/m)?.[1];
 // The results' own headings go one level down, so they sit inside `## Evidence`.
 const evidence = results.replace(/^(#+ )/gm, '#$1');
 
-/** Replace the content of `## <heading>` up to the next `## ` heading, or append the section. */
+/** Replace the content of `## <heading>` up to the next `## ` heading, or append the section; drop it when `content` is empty. */
 function section(text, heading, content) {
   const at = new RegExp(`^## ${heading}[ \\t]*\\n[\\s\\S]*?(?=^## |(?![\\s\\S]))`, 'm');
-  const filled = `## ${heading}\n\n${content}\n\n`;
-  return at.test(text) ? text.replace(at, () => filled) : `${text.trimEnd()}\n\n${filled}`;
+  const filled = content ? `## ${heading}\n\n${content}\n\n` : '';
+  if (at.test(text)) return text.replace(at, () => filled);
+  return filled ? `${text.trimEnd()}\n\n${filled}` : text;
+}
+
+/** Refuse results that aren't for `head` or didn't pass. `where` names the head, such as "HEAD" or "PR 7's head". */
+function requirePassingFor(head, where, fix) {
+  if (commit !== head) fail(`${resultsFile} holds before-PR results for ${commit ?? 'no commit'}, not ${where} ${head}: ${fix}`);
+  if (!results.startsWith('before-pr: pass\n')) fail(`the before-PR checkpoint failed on ${where} ${head}; only passing results open a PR or update its evidence`);
 }
 
 /** gh's stdout, or `{ why }` when it failed. */
@@ -55,12 +63,7 @@ if (pr) {
   const viewed = gh(['pr', 'view', pr, '--json', 'body,headRefOid']);
   if (viewed.why) fail(`couldn't read PR ${pr} (${viewed.why})`);
   const { body: current, headRefOid: head } = JSON.parse(viewed);
-  if (commit !== head) {
-    fail(`${resultsFile} holds before-PR results for ${commit ?? 'no commit'}, not PR ${pr}'s head ${head}: push HEAD, or run the before-PR checkpoint on it`);
-  }
-  if (!results.startsWith('before-pr: pass\n')) {
-    fail(`the before-PR checkpoint failed on ${head}; the evidence is updated only with passing results`);
-  }
+  requirePassingFor(head, `PR ${pr}'s head`, 'push HEAD, or run the before-PR checkpoint on it');
   const edited = gh(['pr', 'edit', pr, '--body-file', '-'], `${section(current, 'Evidence', evidence).trimEnd()}\n`);
   if (edited.why) fail(`couldn't update PR ${pr}'s evidence (${edited.why})`);
   console.log(`PR ${pr}'s evidence is now the before-PR results for ${head}`);
@@ -68,19 +71,12 @@ if (pr) {
 }
 
 const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-if (commit !== head) {
-  fail(`${resultsFile} holds before-PR results for ${commit ?? 'no commit'}, not HEAD ${head}: run the before-PR checkpoint on HEAD`);
-}
-if (!results.startsWith('before-pr: pass\n')) {
-  fail(`the before-PR checkpoint failed on HEAD ${head}; a PR opens only on passing results`);
-}
+requirePassingFor(head, 'HEAD', 'run the before-PR checkpoint on HEAD');
 
 const closing = closingFile ? readFileSync(closingFile, 'utf8').trim() : '';
 const batch = [spec && spec !== 'none' ? `Spec: ${spec}` : '', closing].filter(Boolean).join('\n\n');
 
-let body = section(readFileSync(draft, 'utf8'), 'Evidence', evidence);
-if (batch) body = section(body, 'Batch', batch);
-body = `${body.trimEnd()}\n`;
+const body = `${section(section(readFileSync(draft, 'utf8'), 'Evidence', evidence), 'Batch', batch).trimEnd()}\n`;
 writeFileSync(draft, body);
 
 const created = gh(['pr', 'create', '--title', title, '--body-file', '-'], body);

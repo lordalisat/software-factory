@@ -75,3 +75,9 @@ test('shadowing only warns, so a project cannot be excused from it', () => {
   assert.equal(ruleResult(dir, 'accepted exceptions').status, 'fail');
   assert.equal(shadowing(home('.claude/skills/tdd'), dir).status, 'warn');
 });
+
+test('shadowing reads only the lock, so it still warns while the manifest names an unknown pack', () => {
+  const dir = project(validManifest.replace('pack: pocock', 'pack: nonesuch'));
+
+  assert.equal(shadowing(home('.claude/skills/tdd'), dir).status, 'warn');
+});

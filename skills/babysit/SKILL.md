@@ -9,7 +9,7 @@ You get one PR: its number or URL. Babysitting it means handling what happens on
 
 **You never** merge, force-push, rebase, resolve someone else's review thread, or dismiss a review. Those are the person's.
 
-`factory` below is the CLI at the release the project's manifest, `factory.yaml`, pins: `npx -y --allow-git=root 'github:lordalisat/software-factory#v<factory>'`, with `<factory>` from the manifest. `pr.js` is in this skill's folder, and `open.js` in the `open-pr` skill's. Run them from the project's root.
+`factory` below is the CLI as the `build` skill describes it. `pr.js` is in this skill's folder, and `open.js` in the `open-pr` skill's. Run them from the project's root.
 
 ## How long you watch
 
@@ -51,7 +51,7 @@ Commit each fix on the branch.
 
 ### 5. Rerun the before-PR checkpoint, push, and update the evidence
 
-After any commit, merge or fix, run the before-PR checkpoint again, as step 5 of the `build` skill describes, with the spec's path from the PR body's `Spec:` line (none when it has none). It records each cycle with `factory before-pr record`. After five cycles without a clean one, stop: in a loop ask the person how to go on; in one pass, put it under `asks:` and exit without pushing.
+After any commit, merge or fix, run the before-PR checkpoint again, as step 5 of the `build` skill describes, with the spec's path from the PR body's `Spec:` line (none when it has none). It records each cycle with `factory before-pr record`. When it reaches `build`'s cycle limit without a clean cycle, stop: in a loop ask the person how to go on; in one pass, put it under `asks:` and exit without pushing.
 
 When `factory before-pr show` exits 0, push with `git push origin HEAD`. When the push is rejected because the PR moved, pull and run this step again; never force-push.
 
