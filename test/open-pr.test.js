@@ -148,6 +148,16 @@ test('without a spec, the PR gets no Spec: line, so CI runs the Standards axis o
   assert.match(stdin, /## Batch\n\nCloses #12\n/);
 });
 
+test("without a spec or closing lines, the PR has no Batch section, not the template's placeholder", () => {
+  const s = stubs();
+  const { status } = open(files({ results: RESULTS.replace('spec: docs/specs/search.md', 'spec: none'), closing: '' }), s.dir);
+
+  assert.equal(status, 0);
+  const { stdin } = s.calls().find((c) => c.program === 'gh');
+  assert.doesNotMatch(stdin, /## Batch|open-pr fills this in/);
+  assert.match(stdin, /## Evidence\n\nbefore-pr: pass\n[\s\S]*security: pass\n$/);
+});
+
 test('results for an earlier commit are refused, naming both commits, and no PR opens', () => {
   const s = stubs();
   const earlier = 'b'.repeat(40);
