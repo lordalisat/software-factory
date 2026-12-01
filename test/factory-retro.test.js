@@ -63,7 +63,11 @@ function runRetro(top, args = ['2026-12-01T10-00-00'], { api = {}, env = {}, run
   const calls = { gh: [], agent: [] };
   const out = [];
   const err = [];
-  const code = retro([...args, '--agent', 'claude-code'], { cwd: top, env, out: (s) => out.push(s), err: (s) => err.push(s) }, {
+  const code = retro([...args, '--agent', 'claude-code'], {
+    cwd: top,
+    env,
+    out: (s) => out.push(s),
+    err: (s) => err.push(s),
     git: (a) => (a[0] === 'rev-parse' ? `${top}\n` : ''),
     gh: (a) => {
       calls.gh.push(a);
@@ -191,7 +195,7 @@ test('without a run name it retros the latest run; an unknown run fails naming t
   assert.match(latest.calls.agent[0].prompt, /2026-12-01T11-00-00/);
 
   const err = [];
-  const code = retro(['nope', '--agent', 'claude-code'], { cwd: top, env: {}, out: () => {}, err: (s) => err.push(s) }, { git: () => `${top}\n`, headless: () => ({ status: 0 }) });
+  const code = retro(['nope', '--agent', 'claude-code'], { cwd: top, env: {}, out: () => {}, err: (s) => err.push(s), git: () => `${top}\n`, headless: () => ({ status: 0 }) });
   assert.equal(code, 1);
   assert.match(err.join(''), /no run nope/);
 });

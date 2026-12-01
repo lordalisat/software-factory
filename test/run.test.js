@@ -124,11 +124,11 @@ function harness({ top = checkout(), cwd = top, env = CREDENTIALS, doctor = pass
     git,
     asked,
     waits,
-    go: async (args = ['specs/shop.md', '.scratch/shop/issues/01-cart.md']) => ({ status: await run(args, io, deps), out, err }),
+    go: async (args = ['specs/shop.md', '.scratch/shop/issues/01-cart.md']) => ({ status: await run(args, { ...io, ...deps }), out, err }),
     answer: async (args) => {
       out = '';
       err = '';
-      return { status: await factoryAnswer(args, io, deps), out, err };
+      return { status: await factoryAnswer(args, { ...io, ...deps }), out, err };
     },
   };
 }

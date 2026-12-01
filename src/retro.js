@@ -3,17 +3,19 @@
 // per cycle, its impact label, its questions with their answers and its PR's comments. Then it hands that to the
 // `retro` override in a headless session of the person's agent, which routes each finding to its part (decision 16).
 
-import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readRun, writeDigest } from './digest.js';
 import { fail } from './fail.js';
+import { ghIn } from './gh.js';
 import { gitIn } from './git.js';
 import { AGENT_NAMES, runHeadless } from './headless.js';
 import { readManifest } from './manifest.js';
 import { thisRelease } from './release.js';
 import { configuredAgent } from './review.js';
+import { packRoles } from './roles.js';
+import { latestRun, runsIn } from './run-state.js';
 
 const USAGE = `usage: factory retro [<run>] [--agent <agent>]
   <run> is a folder under .factory/runs, as factory run named it; the latest without one`;
@@ -24,19 +26,12 @@ const REVIEWS = ['Standards', 'Spec', 'Experience', 'Security'];
 /** The failed commands' excerpts the material quotes, at most. */
 const EXCERPTS = 20;
 
-/** `gh` in `cwd`: its stdout, or it throws with why it couldn't. */
-const ghIn = (cwd, env) => (args) => {
-  const run = spawnSync('gh', args, { cwd, env, encoding: 'utf8' });
-  if (run.error || run.status !== 0) throw new Error(run.error ? 'gh is not available' : run.stderr.trim() || `gh exited ${run.status}`);
-  return run.stdout;
-};
-
 /**
  * Run `factory retro <args>` in the project at `cwd`. Resolves to the agent's exit code, or 1 or 2 when it can't start.
- * `deps` replaces what reaches outside: `git(args)`, `gh(args)` (stdout, throwing on failure) and `headless`
- * (runHeadless's shape).
+ * `io` may replace what reaches outside: `git(args)`, `gh(args)` (stdout, throwing on failure), `headless`
+ * (runHeadless's shape) and `release` (release.js).
  */
-export function retro(args, { cwd, env, out, err }, deps = {}) {
+export function retro(args, { cwd, env, out, err, git = gitIn(cwd), gh = ghIn(cwd, env), headless = runHeadless, release = thisRelease() }) {
   let parsed;
   try {
     parsed = parseArgs({ args, allowPositionals: true, options: { agent: { type: 'string' } } });
@@ -44,19 +39,18 @@ export function retro(args, { cwd, env, out, err }, deps = {}) {
     return fail(err, `${error.message}\n${USAGE}`, 2);
   }
   if (parsed.positionals.length > 1) return fail(err, USAGE, 2);
-  const { git = gitIn(cwd), gh = ghIn(cwd, env), headless = runHeadless } = deps;
 
   const agent = parsed.values.agent ?? configuredAgent(env);
   if (!agent) return fail(err, `name your agent: pass --agent <${AGENT_NAMES.join('|')}>, or set agent: in ~/.config/factory/config.yaml`, 2);
   if (!AGENT_NAMES.includes(agent)) return fail(err, `unknown agent: ${agent}; agents: ${AGENT_NAMES.join(', ')}`, 2);
 
-  const runs = join(git(['rev-parse', '--show-toplevel']).trim(), '.factory', 'runs');
-  const name = parsed.positionals[0] ?? (existsSync(runs) ? readdirSync(runs).sort() : []).at(-1);
+  const runs = runsIn(git(['rev-parse', '--show-toplevel']).trim());
+  const name = parsed.positionals[0] ?? latestRun(runs);
   const runDir = name && join(runs, name);
   if (!runDir || !existsSync(runDir)) return fail(err, `no run ${name ?? 'yet'} in ${runs}: name one as factory run reported it`);
 
   const pack = readManifest(cwd).manifest?.pack;
-  const roles = thisRelease().packs[pack]?.roles;
+  const roles = packRoles(cwd, release);
   const path = join(runDir, 'retro.md');
   writeFileSync(path, material(runDir, { name, pack, roles, gh }));
   out(`the run's material for the retro: ${path}\n`);

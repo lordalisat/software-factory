@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { programOf } from './commands.js';
+import { ghIn } from './gh.js';
 import { MANIFEST, readManifest, sectionValid, validate } from './manifest.js';
 
 /** A finding's rank: the lower, the more it limits what agents can build well. */
@@ -38,7 +39,7 @@ const LOW_COVERAGE = 60;
  * Run `factory readiness [--quick]` on the project at `cwd`. `run(command, dir)` runs a project command
  * and returns `{ status, ms }`; `gh(args)` returns gh's stdout and throws when gh fails. Tests pass fakes.
  */
-export function readinessCommand(args, { cwd, run = runCommand, gh = ghIn(cwd), out }) {
+export function readinessCommand(args, { cwd, env, run = runCommand, gh = ghIn(cwd, env), out }) {
   const quick = args.includes('--quick');
   const report = readiness(cwd, { quick, run, gh });
   const { findings } = report;
@@ -266,11 +267,3 @@ function runCommand(command, dir) {
   const { status } = spawnSync('sh', ['-c', command], { cwd: dir, stdio: 'ignore' });
   return { status: status ?? 1, ms: Date.now() - start };
 }
-
-/** gh in `cwd`: its stdout, throwing when it exits non-zero. */
-const ghIn = (cwd) => (args) => {
-  const { status, stdout, stderr, error } = spawnSync('gh', args, { cwd, encoding: 'utf8' });
-  if (error) throw error;
-  if (status) throw Object.assign(new Error(`gh exited ${status}`), { stderr });
-  return stdout;
-};
