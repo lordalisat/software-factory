@@ -1,1 +1,4 @@
 node_modules
+.factory/
+.agents/skills/
+.claude/skills/

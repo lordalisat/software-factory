@@ -1,0 +1,5 @@
+{
+  "name": "software-factory",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm ci && npx --yes skills@1.9.0 install --frozen-lockfile --agent claude-code"
+}
