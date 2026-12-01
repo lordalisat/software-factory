@@ -4,10 +4,15 @@
 
 **Blocked by:** 07 (Pinned skills in the example project), 14 (`factory review`), 17 (`build`), 18 (`open-pr`).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A batch of the example project reaches a PR with no one at the keyboard
 - [ ] From inside the container, the person's checkout's `.git`, the ssh-agent and the container socket can't be reached, and merging fails (A19)
-- [ ] A missing token, a failing doctor or a devcontainer that doesn't build stops it before any container starts, naming the fix
-- [ ] Each session has a transcript in the run folder, and neither the token nor the agent credential appears in it (A24)
+- [x] A missing token, a failing doctor or a devcontainer that doesn't build stops it before any container starts, naming the fix
+- [x] Each session has a transcript in the run folder, and neither the token nor the agent credential appears in it (A24)
 - [ ] A second batch on the same machine restores no package already in the shared cache
+
+## Comments
+
+- 2026-12-01: Built `factory run <spec-path> <item>...` (`src/run.js`, `test/run.test.js`, README). Before any container it refuses, naming each fix, on a missing `FACTORY_GITHUB_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN`, a manifest without `claude-code`, a failing doctor, no `.devcontainer/devcontainer.json`, no podman or docker, or a devcontainer that `npx @devcontainers/cli@0.72.0 build` can't build. The batch's code is a `git clone --shared` in `.factory/runs/<run>/1/code` (remote set to GitHub's https URL, a credential helper reading `GH_TOKEN`, the person's git identity). The container (`podman`, else `docker`) mounts only the checkout's objects read-only at their own path (so the clone's alternates resolve), the run folder, and the `factory-cache` volume (npm and NuGet caches via `npm_config_cache`/`NUGET_PACKAGES`); it gets `GH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` by name only, fetches from GitHub (so `origin/HEAD` is GitHub's default branch, not the checkout's), runs the devcontainer's `postCreateCommand` (output to stderr), then `claude -p` with `build` handed the batch, `--output-format stream-json`. stdout goes line by line to `<batch>/build.jsonl`, stderr to `container.log`, both with the two tokens redacted as written. Tests use fakes for git, the runtime and the devcontainer CLI; no container ran here. Readiness warnings aren't printed: `factory readiness` (27) isn't built yet, so wire its findings in as warnings there.
+- 2026-12-01: Left for a human, since the sandbox has no container runtime, GitHub or agent: (1) a real batch of the example project to a PR (it needs the example in a GitHub repo, e.g. the sandbox repo, with the two tokens); (2) A19 from inside a real container: the tests only prove the container's mounts and env hold nothing else, and "merging fails" rests on the token having no admin rights and the default branch's ruleset requiring review (decision 22); (3) the shared cache on a second batch, which the tests show only as both batches mounting the same volume. Open questions for that trial: whether `@devcontainers/cli@0.72.0` builds under podman via `--docker-path`; that `--dangerously-skip-permissions` refuses root, so a devcontainer without `remoteUser`/`containerUser` may need one; Claude Code comes from `npx @anthropic-ai/claude-code` (unpinned) when the image lacks it, and `gh` must be in the image for `open-pr`.

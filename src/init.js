@@ -1,0 +1,233 @@
+// `factory init`: prepare a project for the factory (spec decision 22). It writes the manifest, installs the
+// pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter,
+// adds the CI workflow, the PR template and the devcontainer restore, and gitignores `.factory/`. It proposes
+// the ruleset and the token secret, and applies neither. It ends with the doctor.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { doctorCommand } from './doctor.js';
+import { fail } from './fail.js';
+import { gitIn } from './git.js';
+import { AGENT_NAMES } from './headless.js';
+import { MANIFEST, readManifest } from './manifest.js';
+import { setupStep } from './packs.js';
+import { thisRelease } from './release.js';
+import { pinsFor, SKILLS_CLI } from './skills.js';
+
+export const USAGE = `usage: factory init [--pack <pack>] [--agents <agent>,…] [-- <the pack's setup step's arguments>]`;
+
+/** Each agent's adapter files: `[source in the release, target in the project]`. JSON ones are merged into the project's own. */
+export const ADAPTERS = {
+  'claude-code': [['adapters/claude-code/settings.json', '.claude/settings.json']],
+  codex: [['adapters/codex/hooks.json', '.codex/hooks.json']],
+  opencode: [['adapters/opencode/factory-doctor.ts', '.opencode/plugins/factory-doctor.ts']],
+  pi: [['adapters/pi/factory-doctor.ts', '.pi/extensions/factory-doctor.ts']],
+};
+
+const IGNORED = ['.factory/', '.agents/skills/', '.claude/skills/'];
+const OWNER_REPO = 'lordalisat/software-factory';
+
+/** The ruleset init proposes: the factory job required on the default branch, with branches up to date (spec decision 13). */
+const RULESET = {
+  name: 'factory',
+  target: 'branch',
+  enforcement: 'active',
+  conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+  rules: [
+    {
+      type: 'required_status_checks',
+      parameters: { strict_required_status_checks_policy: true, required_status_checks: [{ context: 'factory' }] },
+    },
+  ],
+};
+
+/** Run `program` with `args` in `cwd`, showing its output: the shape `init` takes as `run`. */
+const spawnRun = (program, args, { cwd }) => spawnSync(program, args, { cwd, stdio: 'inherit' });
+
+/**
+ * `factory init` in the project at `cwd`. `run(program, args, { cwd })` runs the skills CLI and returns `{ status }`;
+ * `git(args)` is git in `cwd`, for the doctor at the end; `release` is the release to set up (release.js).
+ */
+export function init(args, { cwd, env, out, err, git = gitIn(cwd), run = spawnRun, release = thisRelease() }) {
+  const split = args.indexOf('--');
+  const [own, setupArgs] = split < 0 ? [args, []] : [args.slice(0, split), args.slice(split + 1)];
+  const flags = {};
+  for (let i = 0; i < own.length; i += 2) {
+    if (!['--pack', '--agents'].includes(own[i]) || own[i + 1] === undefined) return fail(err, USAGE, 2);
+    flags[own[i].slice(2)] = own[i + 1];
+  }
+
+  const manifest = manifestFor(cwd, flags, release);
+  if (manifest.problem) return fail(err, manifest.problem, manifest.code);
+  const { pack, agents } = manifest;
+  const write = (path, text) => {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    writeFileSync(join(cwd, path), text);
+  };
+  const has = (path) => existsSync(join(cwd, path));
+  const shipped = (path) => readFileSync(join(release.root, path), 'utf8');
+
+  if (manifest.text) write(MANIFEST, manifest.text);
+  ignore(cwd, IGNORED);
+  writeAgentsFile(cwd, shipped('templates/AGENTS.md'));
+  if (agents.includes('claude-code') && !has('CLAUDE.md')) write('CLAUDE.md', '@AGENTS.md\n');
+  for (const [source, target] of agents.flatMap((agent) => ADAPTERS[agent])) {
+    write(target, target.endsWith('.json') && has(target) ? mergeHooks(readFileSync(join(cwd, target), 'utf8'), shipped(source)) : shipped(source));
+  }
+  write('.github/workflows/factory.yml', release.workflowTemplate);
+  if (!has('.github/pull_request_template.md')) write('.github/pull_request_template.md', shipped('templates/pull_request_template.md'));
+  const restore = `npx --yes ${SKILLS_CLI} install --frozen-lockfile --agent ${agents.join(' ')}`;
+  const devcontainer = withRestore(cwd, restore);
+  if (devcontainer.problem) out(`${devcontainer.problem}\n`);
+  else write('.devcontainer/devcontainer.json', devcontainer.text);
+
+  // The skills CLI links skills only into agent folders that exist (spec decision 18).
+  if (agents.includes('claude-code')) mkdirSync(join(cwd, '.claude'), { recursive: true });
+  for (const skillArgs of installs(pinsFor(pack, release))) {
+    const argv = ['--yes', SKILLS_CLI, 'add', ...skillArgs, '--agent', ...agents, '-y'];
+    const { status, error } = run('npx', argv, { cwd });
+    if (status !== 0) return fail(err, `npx ${argv.join(' ')} exited ${status ?? error?.code}; fix that and run factory init again`);
+  }
+
+  try {
+    setupStep(release.packs[pack], cwd, setupArgs);
+  } catch (error) {
+    return fail(err, `the ${pack} pack's setup step failed: ${`${error.stderr ?? ''}`.trim() || error.message}`);
+  }
+
+  out(proposal());
+  return doctorCommand([], { cwd, env, out, git });
+}
+
+/**
+ * The project's pack and agents, and the manifest's text when init writes it: `{ pack, agents, text? }`,
+ * or `{ problem, code }`. A manifest the project has is kept, but must pin this release.
+ */
+function manifestFor(cwd, flags, release) {
+  const version = release.ref.slice(1);
+  if (existsSync(join(cwd, MANIFEST))) {
+    const { manifest, problem } = readManifest(cwd);
+    if (problem) return { problem: `${problem.message}; ${problem.fix}`, code: 1 };
+    if (Object.keys(flags).length) return { problem: `${MANIFEST} exists, so init takes the pack and agents from it; edit it instead`, code: 2 };
+    if (manifest?.factory !== version) {
+      return { problem: `${MANIFEST} pins factory ${manifest?.factory}, not ${version}: run factory init from that release, or move the pin`, code: 1 };
+    }
+    if (!release.packs[manifest.pack] || !Array.isArray(manifest.agents) || manifest.agents.some((a) => !AGENT_NAMES.includes(a))) {
+      return { problem: `${MANIFEST} doesn't name a pack and supported agents; run factory doctor to see why`, code: 1 };
+    }
+    return { pack: manifest.pack, agents: manifest.agents };
+  }
+  const packs = Object.keys(release.packs);
+  const pack = flags.pack ?? (packs.length === 1 ? packs[0] : undefined);
+  if (!packs.includes(pack)) {
+    const which = pack ? `${pack} is not a pack in this release` : 'pass --pack';
+    return { problem: `${which}; the packs are ${packs.join(', ')}`, code: 2 };
+  }
+  const agents = flags.agents ? flags.agents.split(',').map((a) => a.trim()) : AGENT_NAMES;
+  const unknown = agents.find((a) => !AGENT_NAMES.includes(a));
+  if (unknown) return { problem: `${unknown} is not a supported agent; the agents are ${AGENT_NAMES.join(', ')}`, code: 2 };
+  const seed = existsSync(join(cwd, 'seed')) ? '  seed: ./seed\n' : '';
+  const text = `factory: ${version}
+pack: ${pack}
+run:
+  check: ./check
+  serve: ./serve
+  serve-stop: ./serve stop
+${seed}  test-one: ./check --one
+  ui: []
+agents: [${agents.join(', ')}]
+`;
+  return { pack, agents, text };
+}
+
+/**
+ * The skills CLI's `add` arguments that install `pins`: one call per source and version, and one per renamed skill,
+ * since `--rename` takes one skill. Owned skills sit deeper in this repo than the CLI looks by default.
+ */
+function installs(pins) {
+  const groups = new Map();
+  const renamed = [];
+  for (const pin of pins) {
+    if (pin.skill) renamed.push([`${pin.source}@${pin.commit}`, '--skill', pin.skill, '--rename', pin.name]);
+    else {
+      const at = `${pin.source}@${pin.ref ?? pin.commit}`;
+      if (!groups.has(at)) groups.set(at, [at, ...(pin.ref ? ['--full-depth'] : [])]);
+      groups.get(at).push('--skill', pin.name);
+    }
+  }
+  return [...groups.values(), ...renamed];
+}
+
+/** Add each of `lines` the project's .gitignore lacks. */
+function ignore(cwd, lines) {
+  const file = join(cwd, '.gitignore');
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const have = text.split('\n').map((l) => l.trim());
+  const missing = lines.filter((line) => !have.includes(line));
+  if (missing.length) writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`);
+}
+
+/** Write AGENTS.md from `template`, or add the template's sections to one that doesn't mention `open-pr`. */
+function writeAgentsFile(cwd, template) {
+  const file = join(cwd, 'AGENTS.md');
+  if (!existsSync(file)) return writeFileSync(file, template);
+  const text = readFileSync(file, 'utf8');
+  if (!text.includes('`open-pr`')) writeFileSync(file, `${text.trimEnd()}\n\n${template.replace(/^# .*\n+/, '')}`);
+}
+
+/** The project's hook JSON `mine` with each SessionStart hook group of the adapter's `theirs` it lacks. */
+function mergeHooks(mine, theirs) {
+  const settings = JSON.parse(mine);
+  const commands = (groups) => (groups ?? []).flatMap((g) => g.hooks.map((h) => h.command));
+  settings.hooks ??= {};
+  for (const [event, groups] of Object.entries(JSON.parse(theirs).hooks)) {
+    const have = commands(settings.hooks[event]);
+    const add = groups.filter((g) => !commands([g]).every((c) => have.includes(c)));
+    if (add.length) settings.hooks[event] = [...(settings.hooks[event] ?? []), ...add];
+  }
+  return `${JSON.stringify(settings, null, 2)}\n`;
+}
+
+/**
+ * The project's devcontainer.json with `restore` in its post-create step: `{ text }`, or `{ problem }` when it
+ * can't be added safely (JSON with comments, or a post-create step that isn't one command).
+ */
+function withRestore(cwd, restore) {
+  const file = join(cwd, '.devcontainer', 'devcontainer.json');
+  if (!existsSync(file)) {
+    const container = { name: 'factory', image: 'mcr.microsoft.com/devcontainers/javascript-node:24', postCreateCommand: restore };
+    return { text: `${JSON.stringify(container, null, 2)}\n` };
+  }
+  const manual = { problem: `! add the skills restore to .devcontainer/devcontainer.json's postCreateCommand by hand: ${restore}` };
+  let container;
+  try {
+    container = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return manual;
+  }
+  const step = container.postCreateCommand;
+  if (step !== undefined && typeof step !== 'string') return manual;
+  if (step?.includes(`${SKILLS_CLI} install`)) {
+    container.postCreateCommand = step.replace(/npx --yes \S+ install --frozen-lockfile --agent [^&;|]*?(?=\s*(?:&&|;|\||$))/, restore);
+  } else container.postCreateCommand = step ? `${step} && ${restore}` : restore;
+  return { text: `${JSON.stringify(container, null, 2)}\n` };
+}
+
+/** What init leaves to the person: the token secret and the ruleset, as commands to run. */
+function proposal() {
+  return `
+init doesn't apply these; run them once you agree (they need admin access to the repo):
+
+1. The token secret CI fetches the factory with: a fine-grained token with read-only Contents access to ${OWNER_REPO}.
+
+gh secret set FACTORY_TOKEN
+
+2. A ruleset that requires the factory job on the default branch, with branches up to date before merging:
+
+gh api --method POST repos/{owner}/{repo}/rulesets --input - <<'EOF'
+${JSON.stringify(RULESET, null, 2)}
+EOF
+
+The doctor, on what init wrote:
+`;
+}
