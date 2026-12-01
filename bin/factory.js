@@ -4,6 +4,7 @@ import { beforePr } from '../src/before-pr.js';
 import { doctorCommand } from '../src/doctor.js';
 import { init } from '../src/init.js';
 import { AXES, reviewCommand } from '../src/review.js';
+import { readinessCommand } from '../src/readiness.js';
 import { roles } from '../src/roles.js';
 import { run } from '../src/run.js';
 import { findShadowed } from '../src/shadowing.js';
@@ -29,9 +30,13 @@ commands:
                      run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session
   run <spec-path> <item>…
                      build one batch to a PR with no one at the keyboard: build, headless in Claude Code, in a fresh
-                     container from the project's devcontainer; needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN`;
+                     container from the project's devcontainer; needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN
+  readiness [--quick]
+                     report what this project lacks for agents to build good code, most limiting first, and exit 0;
+                     it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
+                     --quick runs none of them`;
 
-const COMMANDS = { doctor: doctorCommand, init, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run };
+const COMMANDS = { doctor: doctorCommand, init, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run, readiness: readinessCommand };
 
 const [command, ...args] = process.argv.slice(2);
 const io = { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) };
