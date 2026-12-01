@@ -1,5 +1,7 @@
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { readFileSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { parse } from 'yaml';
 
@@ -13,5 +15,17 @@ test("the example's devcontainer restores the pinned skills for each of its agen
 });
 
 test("the example doesn't commit installed skills, which its devcontainer and CI restore, or run state", () => {
-  assert.deepEqual(read('.gitignore').split('\n').filter(Boolean), ['.factory/', '.agents/skills/', '.claude/skills/']);
+  assert.deepEqual(read('.gitignore').split('\n').filter(Boolean), ['.factory/', '.agents/skills/', '.claude/skills/', 'reports/']);
+});
+
+test("the example's coverage command writes an lcov report to the path its manifest names", () => {
+  const { command, report } = parse(read('factory.yaml')).run.coverage;
+  const example = fileURLToPath(new URL('../example/', import.meta.url));
+  rmSync(`${example}${report}`, { force: true });
+
+  // Without the outer test runner's context, so the inner one writes its own reports.
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+  execSync(command, { cwd: example, env, stdio: 'ignore' });
+
+  assert.match(read(report), /^SF:.*server\.js$/m);
 });

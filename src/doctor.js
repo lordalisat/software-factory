@@ -7,7 +7,7 @@ import { roleProblems, setupProblems } from './packs.js';
 import { thisRelease, WORKFLOW_TEMPLATE as TEMPLATE } from './release.js';
 import { shadowingProblems } from './shadowing.js';
 import { hashProblems, lockProblems, mirrorProblems, pinsFor, readLock } from './skills.js';
-import { COMMAND_ROLES, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
+import { COMMAND_KEYS, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
 
@@ -184,9 +184,9 @@ function workflowProblems(version, dir, release) {
 
 /** Problems with the run contract's commands: each must exist and be executable. It runs none of them. */
 function runContract(contract, dir) {
-  return COMMAND_ROLES.filter((role) => contract[role] !== undefined).flatMap((role) =>
-    notRunnable(`run.${role}`, contract[role], dir),
-  );
+  return COMMAND_KEYS.map((key) => [key, key.split('.').reduce((value, name) => value?.[name], contract)])
+    .filter(([, command]) => command !== undefined)
+    .flatMap(([key, command]) => notRunnable(`run.${key}`, command, dir));
 }
 
 /** A problem, as a list of zero or one, when the command at manifest key `key` can't run. */
