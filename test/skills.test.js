@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
-import { folderHash, pinsFor } from '../src/skills.js';
+import { folderHash, lockEntry, lockProblems, pinsFor } from '../src/skills.js';
 import { thisRelease } from '../src/release.js';
 
 const pins = () => thisRelease().pins;
@@ -160,4 +160,12 @@ test('an owned skill missing, at another tag, or with other content than the rel
     ],
   );
   assert.equal(result.problems[0].fix, 'install it with npx skills add lordalisat/software-factory@v0.1.0 --skill batch --full-depth');
+});
+
+test("the lock entry the release builds for each pin is one the lock check accepts, for every pack", () => {
+  for (const pack of Object.keys(thisRelease().packs)) {
+    const wanted = pinsFor(pack);
+    const skills = Object.fromEntries(wanted.map((pin) => [pin.name, lockEntry(pin)]));
+    assert.deepEqual(lockProblems(skills, wanted), [], pack);
+  }
 });

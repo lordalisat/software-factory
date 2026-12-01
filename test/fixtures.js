@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { doctor as runDoctor } from '../src/doctor.js';
-import { pinsFor } from '../src/skills.js';
+import { lockEntry, pinsFor } from '../src/skills.js';
 import { setupStep } from '../src/packs.js';
 import { thisRelease } from '../src/release.js';
 import { beforePr } from '../src/before-pr.js';
@@ -63,22 +63,7 @@ export const doctor = (dir, personal = home()) => runDoctor(dir, { home: persona
 export const ruleResult = (dir, rule, personal) => doctor(dir, personal).find((r) => r.rule === rule);
 
 /** A skills lock's `skills`, as the skills CLI writes them for `pins`. */
-export const lockFor = (pins) =>
-  Object.fromEntries(
-    pins.map((pin) => [
-      pin.name,
-      pin.ref
-        ? { source: pin.source, ref: pin.ref, sourceType: 'github', skillPath: `${pin.path}/SKILL.md`, computedHash: pin.hash }
-        : {
-            source: pin.source,
-            ref: pin.commit,
-            commit: pin.commit,
-            sourceType: 'github',
-            ...(pin.skill && { skillName: pin.skill }),
-            computedHash: 'not-installed',
-          },
-    ]),
-  );
+export const lockFor = (pins) => Object.fromEntries(pins.map((pin) => [pin.name, lockEntry(pin)]));
 
 /** Write `skills` as the project's skills-lock.json. */
 export const writeLock = (dir, skills) =>

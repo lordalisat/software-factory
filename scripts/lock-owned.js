@@ -3,19 +3,11 @@
 // Run it after changing an owned skill (skills/ or packs/*/skills/), whose hash the lock holds.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { readManifest } from '../src/manifest.js';
-import { LOCK, pinsFor } from '../src/skills.js';
+import { LOCK, lockEntry, pinsFor } from '../src/skills.js';
 
 const file = `example/${LOCK}`;
 const { pack } = readManifest('example').manifest;
 const lock = JSON.parse(readFileSync(file, 'utf8'));
-for (const pin of pinsFor(pack).filter((p) => p.ref)) {
-  lock.skills[pin.name] = {
-    source: pin.source,
-    ref: pin.ref,
-    sourceType: 'github',
-    skillPath: `${pin.path}/SKILL.md`,
-    computedHash: pin.hash,
-  };
-}
+for (const pin of pinsFor(pack).filter((p) => p.ref)) lock.skills[pin.name] = lockEntry(pin);
 lock.skills = Object.fromEntries(Object.entries(lock.skills).sort(([a], [b]) => (a < b ? -1 : 1)));
 writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`);

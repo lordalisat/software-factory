@@ -37,6 +37,16 @@ export function pinsFor(pack, release = thisRelease()) {
   ];
 }
 
+/**
+ * The lock entry the skills CLI writes when it installs `pin`, one of `pinsFor`'s: an entry `lockProblems` accepts.
+ * An upstream pin's entry has no `computedHash`: that's the installed content's hash, which the release doesn't know.
+ */
+export function lockEntry(pin) {
+  return pin.ref
+    ? { source: pin.source, ref: pin.ref, sourceType: 'github', skillPath: `${pin.path}/SKILL.md`, computedHash: pin.hash }
+    : { source: pin.source, ref: pin.commit, commit: pin.commit, sourceType: 'github', ...(pin.skill && { skillName: pin.skill }) };
+}
+
 /** The lock's skills by name, or a problem when it's missing or unreadable. */
 export function readLock(dir) {
   const fix = (why) => `${why}; restore it with npx skills install, or write it with factory init`;
