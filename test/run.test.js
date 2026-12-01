@@ -568,3 +568,88 @@ test('factory answer names the batches it can answer when the batch is not found
   assert.equal(status, 1);
   assert.match(err, /no batch 7/);
 });
+
+// Paused runs: a usage limit pauses the batches, and `factory run --resume` continues them
+
+/** Claude Code's events when the account hits its usage limit, resetting at `resetsAt` (epoch seconds). */
+const limitHit = (resetsAt) => [
+  JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt, rateLimitType: 'five_hour' } }),
+  JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: `Claude AI usage limit reached|${resetsAt}` }),
+];
+const RESETS = 1796134200; // 2026-12-01T14:10:00Z
+
+const readState = (top, place) => JSON.parse(readFileSync(join(runDir(top), place, 'state.json'), 'utf8'));
+
+test('a usage limit pauses the batch, starts nothing new, and says when the limit resets', async () => {
+  const build = (prompt) =>
+    prompt.includes('01-cart')
+      ? { lines: [tool('Skill', { skill: 'build' }), tool('Skill', { skill: 'implement' }), ...recorded('fail', 'aaa111'), tool('Skill', { skill: 'code-review' }), ...limitHit(RESETS)], status: 1 }
+      : { lines: [result('opened https://github.com/acme/shop/pull/8')] };
+  const h = harness({ spawn: planner(TWO, build) });
+  const { status, out } = await h.go(['specs/shop.md', '--parallel', '1']);
+
+  assert.equal(status, 1);
+  const paused = readState(h.top, '1');
+  assert.equal(paused.stage, 'paused');
+  assert.equal(paused.resets, '2026-12-01T14:10:00.000Z');
+  assert.equal(paused.cycle, 1, 'a pause is not a cycle');
+  assert.equal(readState(h.top, '2').stage, 'queued', 'nothing new starts');
+  assert.equal(h.spawn.calls.filter((c) => !c.prompt.includes('next-batch')).length, 1);
+  assert.match(out, /usage limit.*2026-12-01T14:10:00\.000Z/s);
+  assert.match(out, /factory run --resume/);
+});
+
+test('the reset time also reads from the limit message alone', async () => {
+  const h = harness({ spawn: printing([result("You've hit your limit · resets 3pm (Europe/Amsterdam)")], 1) });
+  const { status, out } = await h.go();
+
+  assert.equal(status, 1);
+  assert.equal(readState(h.top, '1').resets, '3pm (Europe/Amsterdam)');
+  assert.match(out, /3pm \(Europe\/Amsterdam\)/);
+});
+
+test('factory run --resume continues each paused batch from its journal in a fresh container, without redoing finished stages (A20)', async () => {
+  const top = checkout();
+  let limited = true;
+  const build = (prompt) => {
+    if (prompt.includes('03-checkout')) return { lines: [result('opened https://github.com/acme/shop/pull/8')] };
+    if (limited) return { lines: [tool('Skill', { skill: 'build' }), tool('Skill', { skill: 'implement' }), ...recorded('fail', 'aaa111'), tool('Skill', { skill: 'code-review' }), ...limitHit(RESETS)], status: 1 };
+    return { lines: [...recorded('fail', 'aaa111'), tool('Skill', { skill: 'open-pr' }), ...recorded('pass', 'bbb222'), result('opened https://github.com/acme/shop/pull/7')] };
+  };
+  const first = harness({ top, spawn: planner(TWO, build) });
+  await first.go(['specs/shop.md', '--parallel', '1']);
+
+  limited = false;
+  const h = harness({ top, spawn: planner([], build) });
+  const { status, out } = await h.go(['--resume']);
+
+  assert.equal(status, 0);
+  assert.equal(h.asked.length, 0, 'the plan was approved already');
+  assert.ok(!h.spawn.calls.some((c) => c.prompt.includes('next-batch')), 'no new plan');
+  assert.ok(!h.git.calls.some((a) => a[0] === 'clone' && a.at(-1) === join(runDir(top), '1', 'code')), "the batch's clone is kept, with its commits");
+  const resumed = h.spawn.calls.find((c) => c.prompt.includes('01-cart'));
+  assert.match(resumed.prompt, /paused/);
+  assert.match(resumed.prompt, /build, implement/, 'the stages it finished, from its journal');
+  assert.match(resumed.prompt, /code-review/, 'the stage it stopped in');
+  assert.match(resumed.prompt, /aaa111/, 'its before-PR findings so far');
+  const state = readState(top, '1');
+  assert.equal(state.stage, 'done');
+  assert.equal(state.pr, 'https://github.com/acme/shop/pull/7');
+  assert.equal(state.cycle, 2, 'the pause added no cycle, nor did re-recording a commit already checked');
+  assert.ok(existsSync(join(runDir(top), '1', 'build.jsonl')) && existsSync(join(runDir(top), '1', 'resume-1.jsonl')), 'each session keeps its transcript');
+  assert.equal(readState(top, '2').stage, 'done', 'the batch that never started builds too');
+  assert.match(out, /batch 1: resuming/);
+  const journal = readFileSync(join(runDir(top), '1', 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).event);
+  assert.ok(journal.includes('paused') && journal.indexOf('resumed') > journal.indexOf('paused'));
+});
+
+test('factory run --resume with nothing paused says so and starts nothing', async () => {
+  const h = harness();
+  await h.go();
+  const again = harness({ top: h.top });
+  const { status, err } = await again.go(['--resume']);
+
+  assert.equal(status, 1);
+  assert.match(err, /no paused run/);
+  assert.deepEqual(again.spawn.calls, []);
+});

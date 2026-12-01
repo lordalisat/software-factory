@@ -1,4 +1,4 @@
-// `factory run <spec-path> [<item>…]`: batches built to PRs with no one at the keyboard (spec decisions 23-25, 31; ADR 0006).
+// `factory run <spec-path> [<item>…]` and `factory run --resume`: batches built to PRs with no one at the keyboard (spec decisions 23-26, 31; ADR 0006).
 // It runs on the person's machine, outside any sandbox: it checks the project can run, asks the pack's next-batch role
 // for the run's plan, has the person approve it once, then builds each batch headless in Claude Code, a few at a time,
 // each in a fresh container from the project's devcontainer. A container reaches only its own work: the checkout's
@@ -16,8 +16,10 @@ import { gitIn } from './git.js';
 import { readManifest } from './manifest.js';
 
 const USAGE = `usage: factory run <spec-path> [<item>…] [--parallel N]
+       factory run --resume [<run>] [--parallel N]
   with only a spec, the pack's next-batch role plans the run and you approve it once;
-  with items, they are the one batch to build (its tickets, issues or change)`;
+  with items, they are the one batch to build (its tickets, issues or change);
+  --resume continues a run paused at the agent's usage limit (the latest, or <run>)`;
 
 /** The devcontainer CLI that builds the project's devcontainer, pinned. */
 const DEVCONTAINER_CLI = '@devcontainers/cli@0.72.0';
@@ -45,13 +47,16 @@ const CACHE = { volume: 'factory-cache', mount: '/factory-cache', env: { npm_con
 function parseArgs(args) {
   const positional = [];
   let parallel = PARALLEL;
+  let resume = false;
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--parallel') {
+    if (args[i] === '--resume') resume = true;
+    else if (args[i] === '--parallel') {
       parallel = Number(args[++i]);
       if (!Number.isInteger(parallel) || parallel < 1) return undefined;
     } else if (args[i].startsWith('-')) return undefined;
     else positional.push(args[i]);
   }
+  if (resume) return positional.length <= 1 ? { resume, run: positional[0], parallel } : undefined;
   const [spec, ...items] = positional;
   return spec ? { spec, items, parallel } : undefined;
 }
@@ -86,14 +91,26 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
     now = () => new Date(),
   } = deps;
 
+  const top = git(['rev-parse', '--show-toplevel']).trim();
+  // A resumed run continues the batches a usage limit paused, and those it kept from starting.
+  let resumed;
+  if (parsed.resume) {
+    resumed = pausedRun(join(top, '.factory', 'runs'), parsed.run);
+    if (!resumed) return fail(err, `no paused run to resume${parsed.run ? ` named ${parsed.run}` : ''} under ${join(top, '.factory', 'runs')}`);
+  }
   const box = prepare({ cwd, env, git, doctor, exec, spawn });
   if (box.error) return fail(err, `factory run can't start${box.error}`);
 
   // The run folder, ignored like every folder under .factory/.
-  const runDir = join(box.top, '.factory', 'runs', now().toISOString().slice(0, 19).replaceAll(':', '-'));
+  const runDir = resumed?.dir ?? join(top, '.factory', 'runs', now().toISOString().slice(0, 19).replaceAll(':', '-'));
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(box.top, '.factory', '.gitignore'), '*\n');
   box.run = basename(runDir);
+
+  if (resumed) {
+    await pool(resumed.batches, parallel, (state) => buildBatch(box, state, { out, err }));
+    return finish(box, resumed.batches, out);
+  }
 
   // The plan: the batch handed on the command line, which whoever typed it agreed to, or the next-batch role's, approved once.
   let batches = [{ items, description: 'the batch handed to factory run' }];
@@ -113,9 +130,29 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
 
   const states = batches.map((batch, i) => queue(join(runDir, `${i + 1}`), { place: i + 1, of: batches.length, spec, ...batch }));
   await pool(states, parallel, (state) => buildBatch(box, state, { out, err }));
+  return finish(box, states, out);
+}
 
-  const unfinished = states.filter((s) => s.get().stage !== 'done');
-  return unfinished.length ? 1 : 0;
+/** The run's exit code, 0 when every batch is done; when a usage limit paused it, it says when the limit resets. */
+function finish(box, states, out) {
+  const left = states.filter((s) => ['paused', 'queued'].includes(s.get().stage));
+  if (box.paused) {
+    out(`the agent's usage limit was reached; it resets ${box.paused}. ${left.length} batch(es) wait: after then, run \`factory run --resume ${box.run}\`\n`);
+  }
+  return states.every((s) => s.get().stage === 'done') ? 0 : 1;
+}
+
+/** The run under `runs` (`name`, or the latest) with batches paused or kept from starting, and those batches. */
+function pausedRun(runs, name) {
+  const names = name ? [name] : existsSync(runs) ? readdirSync(runs).sort().reverse() : [];
+  for (const run of names) {
+    const dir = join(runs, run);
+    if (!existsSync(join(dir, 'plan.json'))) continue;
+    const places = readdirSync(dir).filter((d) => /^\d+$/.test(d)).sort((a, b) => a - b);
+    const batches = places.map((place) => queue(join(dir, place))).filter((s) => ['paused', 'queued'].includes(s.get().stage));
+    if (batches.some((s) => s.get().stage === 'paused')) return { dir, batches };
+  }
+  return undefined;
 }
 
 const ANSWER_USAGE = `usage: factory answer <batch> [<answer>…]
@@ -142,7 +179,7 @@ export async function answer(args, { cwd, env, out, err }, deps = {}) {
   const [runName, place] = which.includes('/') ? which.split('/') : [(existsSync(runs) ? readdirSync(runs).sort() : []).at(-1), which];
   const dir = runName && join(runs, runName, place);
   if (!dir || !existsSync(join(dir, 'state.json'))) return fail(err, `no batch ${which}: name it as <run>/<place>, as factory run reported it, from the runs in ${runs}`);
-  const batch = reopen(dir);
+  const batch = queue(dir);
   const { question, stage } = batch.get();
   if (!question) return fail(err, `batch ${which} has no question waiting; it's ${stage}`);
 
@@ -234,18 +271,19 @@ function parseProposal(text) {
   return { items, description: value('description') ?? items.join(', ') };
 }
 
-/** A batch's state, kept in `<dir>/state.json`, with every change appended to `<dir>/journal.jsonl`. */
+/**
+ * A batch's state, kept in `<dir>/state.json`, with every change appended to `<dir>/journal.jsonl`: a new one queued
+ * from `batch`, or, without it, the one already there.
+ */
 function queue(dir, batch) {
   mkdirSync(dir, { recursive: true });
-  const state = reopen(dir, { ...batch, stage: 'queued', cycle: 0, findings: {} });
-  state.update('queued', { items: batch.items });
-  return state;
-}
-
-/** The batch whose state is `state`, already in `<dir>`. */
-function reopen(dir, state = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))) {
+  const state = batch ? { ...batch, stage: 'queued', cycle: 0, findings: {} } : JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
   const save = () => writeFileSync(join(dir, 'state.json'), `${JSON.stringify(state, null, 2)}\n`);
   const journal = (event, fields = {}) => appendFileSync(join(dir, 'journal.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), event, ...fields })}\n`);
+  if (batch) {
+    save();
+    journal('queued', { items: batch.items });
+  }
   return {
     dir,
     get: () => state,
@@ -268,25 +306,46 @@ async function pool(items, size, work) {
 }
 
 /**
- * Build one batch: `build` headless in its own container. Its stage follows the skills the session invokes, and its
- * cycle the before-PR results it records; after five unclean cycles its container is stopped and it's blocked.
+ * Build one batch: `build` headless in its own container, or, for a paused batch, a fresh session going on from its
+ * journal. Its stage follows the skills the session invokes, and its cycle the before-PR results it records; after
+ * five unclean cycles its container is stopped and it's blocked. At the agent's usage limit its container is stopped
+ * and it's paused, which isn't a cycle, and no batch starts after it.
  */
-async function buildBatch(box, batch, { out, err, name = 'build', prompt = buildPrompt(batch.get().spec, batch.get().items) }) {
-  const { place } = batch.get();
+async function buildBatch(box, batch, { out, err, name: answered, prompt: given }) {
+  if (box.paused) return;
+  const { place, spec, items, stage: was, resumes = 0 } = batch.get();
   const container = `factory-${box.run}-${place}`.toLowerCase();
+  const pausedIn = was === 'paused' ? batch.get().pausedIn : undefined;
+  const name = answered ?? (was === 'paused' ? `resume-${resumes + 1}` : 'build');
   const transcript = join(batch.dir, `${name}.jsonl`);
-  if (name === 'build') batch.update('started', { stage: 'building' });
-  out(`batch ${place}: building in ${box.runtime}; its transcript: ${transcript}\n`);
+  if (answered) {
+    out(`batch ${place}: going on with the answer in ${was}, in ${box.runtime}; its transcript: ${transcript}\n`);
+  } else if (was === 'paused') {
+    batch.update('resumed', { stage: pausedIn, resumes: resumes + 1 });
+    out(`batch ${place}: resuming in ${pausedIn}, in ${box.runtime}; its transcript: ${transcript}\n`);
+  } else {
+    batch.update('started', { stage: 'building' });
+    out(`batch ${place}: building in ${box.runtime}; its transcript: ${transcript}\n`);
+  }
+  const prompt = given ?? (was === 'paused' ? resumePrompt(batch.get(), finishedStages(batch.dir)) : buildPrompt(spec, items));
   let pr;
   const status = await session(box, { dir: batch.dir, name, prompt, container, onEvent: (event) => {
     const state = batch.get();
-    if (state.stage === 'blocked') return;
+    if (state.stage === 'blocked' || state.stage === 'paused') return;
+    const limit = usageLimit(event);
+    if (limit) {
+      box.paused ??= limit.resets;
+      batch.update('paused', { stage: 'paused', pausedIn: state.stage, resets: limit.resets });
+      box.exec(box.runtime, ['stop', container], { env: box.env });
+      return;
+    }
     for (const use of toolUses(event)) {
       if (use.name === 'Skill' && use.input?.skill) batch.update('stage', { stage: use.input.skill });
     }
     for (const text of toolResults(event)) {
       const [, verdict, commit] = text.match(/before-pr: (pass|fail) recorded for ([0-9a-f]+)/) ?? [];
-      if (!verdict) continue;
+      // A commit checked before (a resumed session re-recording it) is no new cycle.
+      if (!verdict || state.findings[commit]) continue;
       const cycle = state.cycle + 1;
       batch.update('cycle', { cycle, verdict, commit, findings: { ...state.findings, [commit]: { verdict, file: `code/.factory/before-pr/${commit}.md` } } });
       const clean = Object.values(batch.get().findings).some((f) => f.verdict === 'pass');
@@ -306,12 +365,43 @@ async function buildBatch(box, batch, { out, err, name = 'build', prompt = build
     return void err(`batch ${place}: blocked on a question: ${state.question}\n  answer it: factory answer ${box.run}/${place} "<your answer>"\n`);
   }
   if (state.stage === 'blocked') return void err(`batch ${place}: blocked: ${state.reason}\n`);
+  if (state.stage === 'paused') return void out(`batch ${place}: paused at the agent's usage limit, which resets ${state.resets}\n`);
   if (status !== 0) {
     batch.update('failed', { stage: 'failed', status });
     return void err(`batch ${place} exited ${status}; read its transcript, ${transcript}, and ${join(batch.dir, `${name}.log`)}\n`);
   }
   batch.update('done', { stage: 'done', ...(pr ? { pr } : {}) });
   out(`batch ${place}: done${pr ? `, ${pr}` : ''}\n`);
+}
+
+/**
+ * `{ resets }` when a stream-json event says the agent hit its usage limit: a rejected `rate_limit_event`, or a
+ * result or assistant text saying so. `resets` is an ISO time where the event gives one, else the message's words.
+ */
+function usageLimit(event) {
+  if (event.type === 'rate_limit_event' && event.rate_limit_info?.status === 'rejected') {
+    const at = event.rate_limit_info.resetsAt;
+    return { resets: at ? new Date(at * 1000).toISOString() : 'at an unknown time' };
+  }
+  const texts = event.type === 'result' ? [`${event.result ?? ''}`] : event.type === 'assistant' ? (event.message?.content ?? []).map((c) => c.text ?? '') : [];
+  for (const text of texts) {
+    if (!/usage limit reached|hit your (usage )?limit|limit reached ∙/i.test(text)) continue;
+    const epoch = text.match(/\|(\d{10})\b/)?.[1];
+    if (epoch) return { resets: new Date(Number(epoch) * 1000).toISOString() };
+    return { resets: text.match(/resets?(?: at)?\s+(.+?)\.?\s*$/m)?.[1] ?? 'at an unknown time' };
+  }
+  return undefined;
+}
+
+/** The stages a batch's journal shows it went through and left, in order: each skill but the one it was last in. */
+function finishedStages(dir) {
+  const stages = readFileSync(join(dir, 'journal.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .filter((e) => e.event === 'stage')
+    .map((e) => e.stage);
+  return [...new Set(stages.slice(0, -1))];
 }
 
 /** The tool calls in a stream-json event. */
@@ -419,6 +509,17 @@ ${question}
 The person's answer: ${answer}
 
 Go on from there through build's steps, and finish with open-pr. Nobody can answer another question: when you need the person, stop, leave your work as it is, and end with a last line "question: " and the question.
+`;
+
+/** The prompt a paused batch's fresh session starts from: build, going on from where its journal says it stopped. */
+const resumePrompt = ({ spec, items, pausedIn, findings }, finished) => `Run the build skill, handed this batch, going on from where it paused at the agent's usage limit. The person agreed to it, and isn't at the keyboard.
+
+- Spec: ${spec}
+- Batch: ${items.join(', ')}
+- Stages finished: ${finished.length ? finished.join(', ') : 'none'}
+- It paused in: ${pausedIn}
+${Object.keys(findings).length ? `- Before-PR results so far: ${Object.entries(findings).map(([commit, f]) => `${commit} ${f.verdict} (${f.file})`).join(', ')}\n` : ''}
+The code is as the session left it: its branch, commits and working tree. Don't redo a finished stage: pick up ${pausedIn} where the working tree shows it got to, then take the batch through build's remaining steps, and finish with open-pr. Nobody can answer a question: when you need the person, stop and end with the question.
 `;
 
 /** The prompt a planning session starts from: the next-batch role, with the run's plan so far counted as built. */
