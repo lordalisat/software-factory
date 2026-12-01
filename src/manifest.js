@@ -61,14 +61,16 @@ export function about(key) {
 /**
  * The manifest of the project at `dir`, parsed but not validated: `{ manifest }`,
  * or `{ problem }` when it's missing or isn't YAML.
+ * With `at`, it reads the manifest committed at that git ref instead, through `git(args)`, which returns git's stdout.
  */
-export function readManifest(dir) {
+export function readManifest(dir, { at, git } = {}) {
   let text;
   try {
-    text = readFileSync(join(dir, MANIFEST), 'utf8');
+    text = at ? git(['show', `${at}:./${MANIFEST}`]) : readFileSync(join(dir, MANIFEST), 'utf8');
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    return { problem: { key: MANIFEST, message: `${MANIFEST} is missing`, fix: `add ${MANIFEST} at the project's root` } };
+    if (!at && error.code !== 'ENOENT') throw error;
+    const where = at ? ` at ${at}` : '';
+    return { problem: { key: MANIFEST, message: `${MANIFEST} is missing${where}`, fix: `add ${MANIFEST} at the project's root` } };
   }
   try {
     return { manifest: parse(text) };
@@ -90,6 +92,10 @@ export function validate(manifest) {
   }
   return problemsIn(manifest, schema, '');
 }
+
+/** Whether `section`, a top-level key such as `run`, has none of `problems`, as `validate` returned them. */
+export const sectionValid = (problems, section) =>
+  !problems.some(({ key }) => key === MANIFEST || key === section || key.startsWith(`${section}.`) || key.startsWith(`${section}[`));
 
 function problemsIn(value, node, key) {
   const problem = (message, fix) => [{ key, message: `${key} ${message}`, fix: `${fix}: ${node.about}` }];

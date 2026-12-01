@@ -3,10 +3,10 @@
 // This is the only module that reads or writes the results format: `show --json` hands it on parsed, so
 // open.js never parses it. They live in `.factory/before-pr/<commit>.md` at the repo's root, beside a `.gitignore` that ignores the folder.
 
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fail as failWith } from './fail.js';
+import { gitIn } from './git.js';
 
 /** The sections a results file must have: the check, then each review's heading as its skill reports it. */
 const SECTIONS = ['Check', 'Standards', 'Spec', 'Experience', 'Security'];
@@ -29,13 +29,11 @@ function parse(text) {
   };
 }
 
-const realGit = (cwd) => (args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-
 /**
  * Run `factory before-pr <args>`. Returns the exit code; writes through `out` and `err`.
  * `git(args)` returns git's stdout in the repo; it defaults to the real git in `cwd`.
  */
-export function beforePr([command, ...args], { cwd, git = realGit(cwd), out, err }) {
+export function beforePr([command, ...args], { cwd, git = gitIn(cwd), out, err }) {
   const fail = (message, code) => failWith(err, message, code);
   if (!['record', 'show', 'carry'].includes(command) || (command === 'record' && args.length !== 1) ||
     (command === 'show' && args.some((a) => a !== '--json')) || (command === 'carry' && !args.length)) {

@@ -1,13 +1,12 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { gitIn } from './git.js';
 import { programOf, whyNotRunnable } from './commands.js';
 import { packTemplate, PACKS, roleProblems, setupProblems } from './packs.js';
 import { shadowingProblems } from './shadowing.js';
 import { hashProblems, lockProblems, mirrorProblems, pinsFor, readLock } from './skills.js';
-import { COMMAND_ROLES, MANIFEST as FILE, about, readManifest, validate } from './manifest.js';
+import { COMMAND_ROLES, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
 
@@ -15,22 +14,21 @@ const EXCEPTIONS = 'accepted exceptions';
  * Verify the project in `dir` against its pinned release: one result per conformance rule,
  * each `{ rule, status: 'pass' | 'fail' | 'warn' | 'skip' | 'excused', problems }`.
  * A warning never fails the doctor. `home` is the home folder that holds the personal skills folders,
- * and `packs` is where the release's pack templates live.
+ * `packs` is where the release's pack templates live, and `git(args)` returns git's stdout in `dir`.
  */
-export function doctor(dir, { home = homedir(), packs = PACKS } = {}) {
+export function doctor(dir, { home = homedir(), packs = PACKS, git = gitIn(dir) } = {}) {
   const { manifest, problem } = readManifest(dir);
   if (problem) return [result('manifest', [problem]), skip('manifest schema'), ...RULES.map(({ rule }) => skip(rule))];
 
   const schemaProblems = validate(manifest);
-  const sectionValid = (section) =>
-    !schemaProblems.some(({ key }) => key === FILE || key === section || key.startsWith(`${section}.`));
-  const excused = new Map(sectionValid('exceptions') ? (manifest.exceptions ?? []).map((e) => [e.rule, e.reason]) : []);
+  const valid = (section) => sectionValid(schemaProblems, section);
+  const excused = new Map(valid('exceptions') ? (manifest.exceptions ?? []).map((e) => [e.rule, e.reason]) : []);
   return [
     result('manifest', []),
     result('manifest schema', schemaProblems),
     ...RULES.map(({ rule, needs, warns, problems }) => {
       if (excused.has(rule) && EXCUSABLE.includes(rule)) return { rule, status: 'excused', reason: excused.get(rule), problems: [] };
-      return !needs || sectionValid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, packs }), warns) : skip(rule);
+      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, packs, git }), warns) : skip(rule);
     }),
   ];
 }
@@ -56,7 +54,7 @@ const RULES = [
   { rule: 'pack roles', needs: 'pack', problems: (pack, _, { packs }) => roleProblems(packTemplate(pack, packs)) },
   { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { packs }) => setupProblems(pack, dir, packs) },
   { rule: 'CI workflow', needs: 'factory', problems: (release, dir) => workflowProblems(release, dir) },
-  { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir) => acceptedExceptions(exceptions, dir) },
+  { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir, { git }) => acceptedExceptions(exceptions, dir, git) },
   {
     rule: 'shadowing',
     warns: true,
@@ -77,7 +75,7 @@ const EXCUSABLE = RULES.filter(({ rule, warns }) => rule !== EXCEPTIONS && !warn
  * Problems with the accepted exceptions: each must name a rule that can be excused,
  * and none may be new compared with the default branch, so the list only shrinks.
  */
-function acceptedExceptions(exceptions, dir) {
+function acceptedExceptions(exceptions, dir, git) {
   const unknown = exceptions.flatMap(({ rule }, i) =>
     EXCUSABLE.includes(rule)
       ? []
@@ -89,7 +87,7 @@ function acceptedExceptions(exceptions, dir) {
           },
         ],
   );
-  const base = defaultBranchExceptions(dir);
+  const base = defaultBranchExceptions(dir, git);
   if (!base) return unknown;
   const added = exceptions.flatMap(({ rule }, i) =>
     base.rules.includes(rule)
@@ -108,32 +106,20 @@ function acceptedExceptions(exceptions, dir) {
 /**
  * The rules the default branch's manifest excuses, with the branch's ref,
  * or null when there's no default branch to compare with (not a git repo, or no remote).
+ * A default branch without a readable manifest excuses nothing.
  */
-function defaultBranchExceptions(dir) {
-  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+function defaultBranchExceptions(dir, git) {
   const ref = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master'].find((r) => {
     try {
-      git('rev-parse', '--verify', '--quiet', r);
+      git(['rev-parse', '--verify', '--quiet', r]);
       return true;
     } catch {
       return false;
     }
   });
   if (!ref) return null;
-  const name = ref.replace('refs/remotes/', '');
-  let text;
-  try {
-    text = git('show', `${ref}:./${FILE}`);
-  } catch {
-    return { ref: name, rules: [] };
-  }
-  let exceptions;
-  try {
-    exceptions = parse(text)?.exceptions;
-  } catch {
-    exceptions = undefined;
-  }
-  return { ref: name, rules: Array.isArray(exceptions) ? exceptions.map((e) => e?.rule) : [] };
+  const exceptions = readManifest(dir, { at: ref, git }).manifest?.exceptions;
+  return { ref: ref.replace('refs/remotes/', ''), rules: Array.isArray(exceptions) ? exceptions.map((e) => e?.rule) : [] };
 }
 
 const WORKFLOW = join('.github', 'workflows', 'factory.yml');
