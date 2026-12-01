@@ -45,7 +45,7 @@ Then, from the project's root, run `open.js` from this skill's folder:
 node <this skill's folder>/open.js --title "<the PR's title>" --body <body file> --results <results file> --closing <closing lines file>
 ```
 
-It refuses results that aren't for HEAD or didn't pass. It writes the results under `## Evidence`, and under `## Batch` a `Spec:` line (CI's reviews read the spec from it; none when the results' spec is `none`) and the closing lines. Then it opens the PR with `gh` and prints its URL. When it can't, it says why and leaves the filled body in the body file: fix what it named and run it again.
+It refuses results that aren't for HEAD or didn't pass. It writes the results, with their impact label, under `## Evidence`, and under `## Batch` a `Spec:` line (CI's reviews read the spec from it; none when the results' spec is `none`) and the closing lines. Then it opens the PR with `gh` and prints its URL. When it can't, it says why and leaves the filled body in the body file: fix what it named and run it again.
 
 Done when it prints the PR's URL.
 

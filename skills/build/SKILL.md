@@ -41,14 +41,15 @@ Done when the implement role reports the batch built and its work is committed.
 
 Each **cycle** runs on the committed branch, against the default branch (`origin/HEAD`):
 
-1. **The check**: run `run.check` from the manifest. Exit 0 passes; otherwise its failures are findings.
+1. **The check**: run `run.check` from the manifest. Exit 0 passes; otherwise its failures are findings. When the manifest has `run.coverage`, run its `command` too, so its `report` is for this commit.
 2. **The reviews**, each in a fresh context and each given the spec's path:
    - `code-review`, reporting under `## Standards` and `## Spec`;
    - `experience-review` when the diff touches a UI (`run.ui` isn't empty, and the diff changes what a user sees); otherwise its section says "nothing to review" and why;
    - `security-review`, reporting under `## Security`.
 
    Start them as parallel sub-agents where the agent has them. Without sub-agents, run each through `factory review`: `factory review code-review <spec-path>`, `factory review experience-review <spec-path>` and `factory review security`.
-3. **Record** the cycle, passed or failed. Write the results to a file outside the repository, each report unchanged under its heading:
+3. **The impact label**: judge the PR's **impact**, low, medium or high, from the diff against the default branch and the reviews: what could break, for whom, and how hard it would be to notice and undo. Write it as a first line `impact: <label>`, then your reason in a sentence or two. Nothing merges on it; it's evidence for the person.
+4. **Record** the cycle, passed or failed. Write the results to a file outside the repository, each report unchanged under its heading:
 
    ```
    before-pr: pass | fail
@@ -58,10 +59,14 @@ Each **cycle** runs on the committed branch, against the default branch (`origin
    <pass, or the check's failures>
 
    <code-review's ## Standards and ## Spec, experience-review's ## Experience, security-review's ## Security>
+
+   ## Impact
+   impact: low | medium | high
+   <your reason>
    ```
 
-   It's **pass** only when the check passed and no review has a hard finding. Then run `factory before-pr record <results file>`. It records the results against HEAD, and refuses while changes are uncommitted or a section is missing.
-4. **On fail**: fix every failure of the check and every hard finding. Fix each judgement call you agree with, and note why for the rest. Commit, then run the next cycle.
+   It's **pass** only when the check passed and no review has a hard finding. Then run `factory before-pr record <results file>`. It records the results against HEAD, and refuses while changes are uncommitted or a section is missing. It adds to your reason the diff's size, the auth, migration, CI or manifest paths it touches, and the coverage of its changed lines from `run.coverage`'s report (or that coverage wasn't known), and raises a low label to medium when any of those says the change can't be low.
+5. **On fail**: fix every failure of the check and every hard finding. Fix each judgement call you agree with, and note why for the rest. Commit, then run the next cycle.
 
 After five cycles without a clean one, stop: show the person the last results and ask how to go on.
 
