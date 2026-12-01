@@ -156,3 +156,19 @@ test('upgrade stops when the skills CLI fails, before touching the manifest', ()
   assert.equal(read(dir, 'factory.yaml'), before);
   assert.ok(!existsSync(join(dir, '.factory/upgrade-pr.md')));
 });
+
+test("a release candidate, which the agent trial runs, is older than its release: upgrade moves a project from it", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'factory-upgrade-'));
+  for (const [name, body] of Object.entries(validScripts)) writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  const candidate = nextRelease('0.2.0-rc.1');
+  assert.equal(init([], { cwd: dir, ...quiet, run: skillsCli({ release: candidate }).run, release: candidate }), 0);
+  assert.deepEqual(failing(dir, candidate), [], 'the doctor accepts a candidate pin');
+
+  const back = runUpgrade(dir, nextRelease('0.1.0'));
+  assert.equal(back.status, 1, 'a candidate is newer than the release before it');
+
+  const { status, out, err } = runUpgrade(dir, nextRelease('0.2.0'));
+  assert.equal(status, 0, out + err);
+  assert.match(read(dir, 'factory.yaml'), /^factory: 0\.2\.0$/m);
+  assert.equal(runUpgrade(dir, nextRelease('0.2.0-rc.2')).status, 1, 'a release is newer than its candidates');
+});

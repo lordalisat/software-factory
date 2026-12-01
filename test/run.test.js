@@ -4,7 +4,7 @@ import { spawn as realSpawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { run } from '../src/run.js';
+import { answer as factoryAnswer, run } from '../src/run.js';
 
 // `factory run` with one batch. No test starts a container or an agent: git, the container runtime and the
 // devcontainer CLI are recorded fakes, and the batch's container is a node process printing a canned event stream.
@@ -44,15 +44,40 @@ function fakeGit(top, { origin = 'git@github.com:acme/shop.git' } = {}) {
  * A fake spawnSync for the runtime and the devcontainer CLI: `missing` programs aren't installed,
  * and a call whose joined args match `failing` exits 1 with that stderr.
  */
-function fakeExec({ missing = [], failing } = {}) {
+function fakeExec({ missing = [], failing, gh = github([{ state: 'MERGED' }]) } = {}) {
   const calls = [];
   const exec = (program, args, options) => {
     calls.push({ program, args, options });
+    if (program === 'gh' && !missing.includes('gh')) return { status: 0, stdout: gh(args), stderr: '' };
     if (missing.includes(program) || (program === 'npx' && missing.includes('npx'))) return { error: { code: 'ENOENT' }, status: null };
     if (failing && `${program} ${args.join(' ')}`.includes(failing)) return { status: 1, stdout: '', stderr: 'the build broke\n' };
     return { status: 0, stdout: '', stderr: '' };
   };
   return { exec, calls };
+}
+
+/**
+ * A fake GitHub, through `gh`: each poll of a PR (its `gh pr view`) sees the next of `snapshots`, the last one again
+ * once they run out. A snapshot is `{ state, head, updatedAt, checks, behind, comments }`; `comments` are the refs of
+ * those not yet marked handled, such as `['comment/5']`.
+ */
+function github(snapshots) {
+  let polls = 0;
+  let now;
+  const gh = (args) => {
+    if (args[0] === 'pr' && args[1] === 'view') now = snapshots[Math.min(polls++, snapshots.length - 1)];
+    const { state = 'OPEN', head = 'aaa111', updatedAt = '2026-12-01T09:29:00Z', checks = [], behind = 0, comments = [] } = now ?? {};
+    if (args[0] === 'pr') return JSON.stringify({ state, headRefOid: head, baseRefName: 'main', updatedAt, statusCheckRollup: checks });
+    const path = args.find((a) => a.startsWith('repos/'));
+    if (path.includes('/compare/')) return `${behind}\n`;
+    const kind = { issues: 'comment', comments: 'review-comment', reviews: 'review' }[path.includes('/issues/') ? 'issues' : path.split('/').at(-1)];
+    return comments
+      .filter((ref) => ref.startsWith(`${kind}/`))
+      .map((ref) => `${ref.split('/')[1]}\n`)
+      .join('');
+  };
+  gh.polls = () => polls;
+  return gh;
 }
 
 /**
@@ -80,7 +105,7 @@ const printing = (lines = [], status = 0) => fakeSpawn(() => ({ lines, status })
 
 const passing = () => [{ rule: 'manifest', status: 'pass', problems: [] }];
 
-function harness({ top = checkout(), cwd = top, env = CREDENTIALS, doctor = passing, exec = fakeExec(), spawn = printing(), git = fakeGit(top), answer = 'y' } = {}) {
+function harness({ top = checkout(), cwd = top, env = CREDENTIALS, doctor = passing, gh, exec = fakeExec({ gh }), spawn = printing(), git = fakeGit(top), answer = 'y' } = {}) {
   let out = '';
   let err = '';
   const io = { cwd, env: { PATH: '/usr/bin', HOME: '/home/pat', ...env }, out: (s) => (out += s), err: (s) => (err += s) };
@@ -89,14 +114,22 @@ function harness({ top = checkout(), cwd = top, env = CREDENTIALS, doctor = pass
     asked.push({ question, out, spawned: spawn.calls.length });
     return answer;
   };
-  const deps = { doctor, exec: exec.exec, spawn: spawn.spawn, git: git.git, ask, now: () => new Date('2026-12-01T09:30:00Z') };
+  const waits = [];
+  const wait = async (ms) => void waits.push(ms);
+  const deps = { doctor, exec: exec.exec, spawn: spawn.spawn, git: git.git, ask, wait, now: () => new Date('2026-12-01T09:30:00Z') };
   return {
     top,
     exec,
     spawn,
     git,
     asked,
+    waits,
     go: async (args = ['specs/shop.md', '.scratch/shop/issues/01-cart.md']) => ({ status: await run(args, io, deps), out, err }),
+    answer: async (args) => {
+      out = '';
+      err = '';
+      return { status: await factoryAnswer(args, io, deps), out, err };
+    },
   };
 }
 
@@ -480,4 +513,294 @@ test("a next-batch session that fails stops the run before any batch, pointing a
   assert.equal(status, 1);
   assert.match(err, /next-batch.*next-batch-1\.jsonl/s);
   assert.equal(h.asked.length, 0);
+});
+
+// A question blocks only its batch; `factory answer` resumes it (decision 26)
+
+const QUESTION = result('The cart needs a decision.\n\nquestion: should an empty cart show the totals row?');
+
+test('a question from the pack\'s implement blocks only its batch, and the run reports the question (A18)', async () => {
+  const build = (prompt) =>
+    prompt.includes('01-cart') ? { lines: [tool('Skill', { skill: 'implement' }), QUESTION] } : { lines: [result('opened https://github.com/acme/shop/pull/8')] };
+  const h = harness({ spawn: planner(TWO, build) });
+  const { status, out, err } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 1);
+  const blocked = JSON.parse(readFileSync(join(runDir(h.top), '1', 'state.json'), 'utf8'));
+  assert.equal(blocked.stage, 'blocked');
+  assert.equal(blocked.question, 'should an empty cart show the totals row?');
+  assert.match(err, /batch 1: blocked.*should an empty cart show the totals row\?/s);
+  assert.match(err, /factory answer 2026-12-01T09-30-00\/1/);
+  assert.ok(!h.exec.calls.some((c) => c.args[0] === 'stop'), 'its container exited on its own');
+  assert.match(out, /batch 2: done/);
+  const journal = readFileSync(join(runDir(h.top), '1', 'journal.jsonl'), 'utf8');
+  assert.match(journal, /"event":"blocked".*totals row/);
+});
+
+/** Builds where batch 1 asks its question until it's answered, and every other session opens a PR. */
+const askingFirst = (prompt) =>
+  prompt.includes('01-cart') && !prompt.includes('resuming') ? { lines: [tool('Skill', { skill: 'implement' }), QUESTION] } : { lines: [result('opened https://github.com/acme/shop/pull/9')] };
+
+test('after factory answer, the batch goes on from where it stopped in a fresh container, and reaches a PR', async () => {
+  const h = harness({ spawn: planner(TWO, askingFirst) });
+  await h.go(['specs/shop.md']);
+  const clones = h.git.calls.filter((a) => a[0] === 'clone').length;
+  const { status, out } = await h.answer(['2026-12-01T09-30-00/1', 'yes,', 'show', 'it']);
+
+  assert.equal(status, 0);
+  const resumed = h.spawn.calls.at(-1);
+  const dir = join(runDir(h.top), '1');
+  assert.match(resumed.prompt, /should an empty cart show the totals row\?/);
+  assert.match(resumed.prompt, /yes, show it/);
+  assert.match(resumed.prompt, new RegExp(`${join(dir, 'journal.jsonl')}`));
+  assert.match(resumed.prompt, /implement/, 'the stage it stopped in');
+  assert.ok(resumed.args.includes(`${dir}:${dir}`), 'on the same batch folder');
+  assert.equal(h.git.calls.filter((a) => a[0] === 'clone').length, clones, 'its code as it left it, not a new clone');
+  const state = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
+  assert.equal(state.stage, 'done');
+  assert.equal(state.pr, 'https://github.com/acme/shop/pull/9');
+  assert.equal(state.question, undefined);
+  assert.ok(existsSync(join(dir, 'answer-1.jsonl')), 'its own transcript, next to the first');
+  const events = readFileSync(join(dir, 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(events.slice(-4).map((e) => e.event), ['blocked', 'answered', 'done', 'ended'], 'its PR then watched until merged');
+  assert.equal(events.at(-3).answer, 'yes, show it');
+  assert.match(out, /batch 1: done, https:\/\/github\.com\/acme\/shop\/pull\/9/);
+  assert.match(readFileSync(join(runDir(h.top), 'digest.md'), 'utf8'), /1\/answer-1/, "the answered batch's session is in the run's digest");
+});
+
+test('factory answer with only a place answers that batch of the latest run, asking the person for the answer', async () => {
+  const h = harness({ spawn: fakeSpawn(askingFirst), answer: 'no' });
+  await h.go();
+  const { status } = await h.answer(['1']);
+
+  assert.equal(status, 0);
+  const { question } = h.asked.at(-1);
+  assert.match(question, /should an empty cart show the totals row\?/);
+  assert.match(h.spawn.calls.at(-1).prompt, /answer: no/i);
+});
+
+test('factory answer refuses a batch that has no question waiting', async () => {
+  const h = harness({ spawn: planner([TWO[0]]) });
+  await h.go(['specs/shop.md']);
+  const spawned = h.spawn.calls.length;
+  const { status, err } = await h.answer(['2026-12-01T09-30-00/1', 'yes']);
+
+  assert.equal(status, 1);
+  assert.match(err, /no question/);
+  assert.equal(h.spawn.calls.length, spawned);
+});
+
+test('factory answer names the batches it can answer when the batch is not found', async () => {
+  const h = harness();
+  const { status, err } = await h.answer(['7', 'yes']);
+
+  assert.equal(status, 1);
+  assert.match(err, /no batch 7/);
+});
+
+// Paused runs: a usage limit pauses the batches, and `factory run --resume` continues them
+
+/** Claude Code's events when the account hits its usage limit, resetting at `resetsAt` (epoch seconds). */
+const limitHit = (resetsAt) => [
+  JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt, rateLimitType: 'five_hour' } }),
+  JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: `Claude AI usage limit reached|${resetsAt}` }),
+];
+const RESETS = 1796134200; // 2026-12-01T14:10:00Z
+
+const readState = (top, place) => JSON.parse(readFileSync(join(runDir(top), place, 'state.json'), 'utf8'));
+
+test('a usage limit pauses the batch, starts nothing new, and says when the limit resets', async () => {
+  const build = (prompt) =>
+    prompt.includes('01-cart')
+      ? { lines: [tool('Skill', { skill: 'build' }), tool('Skill', { skill: 'implement' }), ...recorded('fail', 'aaa111'), tool('Skill', { skill: 'code-review' }), ...limitHit(RESETS)], status: 1 }
+      : { lines: [result('opened https://github.com/acme/shop/pull/8')] };
+  const h = harness({ spawn: planner(TWO, build) });
+  const { status, out } = await h.go(['specs/shop.md', '--parallel', '1']);
+
+  assert.equal(status, 1);
+  const paused = readState(h.top, '1');
+  assert.equal(paused.stage, 'paused');
+  assert.equal(paused.resets, '2026-12-01T14:10:00.000Z');
+  assert.equal(paused.cycle, 1, 'a pause is not a cycle');
+  assert.equal(readState(h.top, '2').stage, 'queued', 'nothing new starts');
+  assert.equal(h.spawn.calls.filter((c) => !c.prompt.includes('next-batch')).length, 1);
+  assert.match(out, /usage limit.*2026-12-01T14:10:00\.000Z/s);
+  assert.match(out, /factory run --resume/);
+  assert.ok(existsSync(join(runDir(h.top), 'digest.md')), 'a paused run writes its digest');
+});
+
+test('the reset time also reads from the limit message alone', async () => {
+  const h = harness({ spawn: printing([result("You've hit your limit · resets 3pm (Europe/Amsterdam)")], 1) });
+  const { status, out } = await h.go();
+
+  assert.equal(status, 1);
+  assert.equal(readState(h.top, '1').resets, '3pm (Europe/Amsterdam)');
+  assert.match(out, /3pm \(Europe\/Amsterdam\)/);
+});
+
+test('factory run --resume continues each paused batch from its journal in a fresh container, without redoing finished stages (A20)', async () => {
+  const top = checkout();
+  let limited = true;
+  const build = (prompt) => {
+    if (prompt.includes('03-checkout')) return { lines: [result('opened https://github.com/acme/shop/pull/8')] };
+    if (limited) return { lines: [tool('Skill', { skill: 'build' }), tool('Skill', { skill: 'implement' }), ...recorded('fail', 'aaa111'), tool('Skill', { skill: 'code-review' }), ...limitHit(RESETS)], status: 1 };
+    return { lines: [...recorded('fail', 'aaa111'), tool('Skill', { skill: 'open-pr' }), ...recorded('pass', 'bbb222'), result('opened https://github.com/acme/shop/pull/7')] };
+  };
+  const first = harness({ top, spawn: planner(TWO, build) });
+  await first.go(['specs/shop.md', '--parallel', '1']);
+
+  limited = false;
+  const h = harness({ top, spawn: planner([], build) });
+  const { status, out } = await h.go(['--resume']);
+
+  assert.equal(status, 0);
+  assert.equal(h.asked.length, 0, 'the plan was approved already');
+  assert.ok(!h.spawn.calls.some((c) => c.prompt.includes('next-batch')), 'no new plan');
+  assert.ok(!h.git.calls.some((a) => a[0] === 'clone' && a.at(-1) === join(runDir(top), '1', 'code')), "the batch's clone is kept, with its commits");
+  const resumed = h.spawn.calls.find((c) => c.prompt.includes('01-cart'));
+  assert.match(resumed.prompt, /paused/);
+  assert.match(resumed.prompt, /build, implement/, 'the stages it finished, from its journal');
+  assert.match(resumed.prompt, /code-review/, 'the stage it stopped in');
+  assert.match(resumed.prompt, /aaa111/, 'its before-PR findings so far');
+  const state = readState(top, '1');
+  assert.equal(state.stage, 'done');
+  assert.equal(state.pr, 'https://github.com/acme/shop/pull/7');
+  assert.equal(state.cycle, 2, 'the pause added no cycle, nor did re-recording a commit already checked');
+  assert.ok(existsSync(join(runDir(top), '1', 'build.jsonl')) && existsSync(join(runDir(top), '1', 'resume-1.jsonl')), 'each session keeps its transcript');
+  assert.equal(readState(top, '2').stage, 'done', 'the batch that never started builds too');
+  assert.match(out, /batch 1: resuming/);
+  const journal = readFileSync(join(runDir(top), '1', 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).event);
+  assert.ok(journal.includes('paused') && journal.indexOf('resumed') > journal.indexOf('paused'));
+  assert.match(readFileSync(join(runDir(top), 'digest.md'), 'utf8'), /1\/resume-1/, "the resumed run's digest holds the resumed session");
+});
+
+test('factory run --resume with nothing paused says so and starts nothing', async () => {
+  const h = harness();
+  await h.go();
+  const again = harness({ top: h.top });
+  const { status, err } = await again.go(['--resume']);
+
+  assert.equal(status, 1);
+  assert.match(err, /no paused run/);
+  assert.deepEqual(again.spawn.calls, []);
+});
+
+test("when the run ends it writes the digest of its sessions' transcripts, without calling an agent", async () => {
+  const build = () => ({ lines: [tool('Bash', { command: 'npm test' }, 'a'), tool('Bash', { command: 'npm test' }, 'b'), tool('Bash', { command: 'npm test' }, 'c'), result('opened https://github.com/acme/shop/pull/7')] });
+  const h = harness({ spawn: planner([TWO[1]], build) });
+  const { status } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 0);
+  assert.equal(h.spawn.calls.length, 3, 'two planning sessions and the batch: no agent after them');
+  const digest = readFileSync(join(runDir(h.top), 'digest.md'), 'utf8');
+  assert.match(digest, /1\/build: Bash `npm test`, 3 times/);
+  assert.match(digest, /plan\/next-batch-1: invoked none/);
+});
+
+test('a run whose plan fails still writes its digest', async () => {
+  const h = harness({ spawn: fakeSpawn((prompt) => (prompt.includes('next-batch') ? { status: 1 } : {})) });
+  await h.go(['specs/shop.md']);
+
+  assert.ok(existsSync(join(runDir(h.top), 'digest.md')));
+});
+
+// Babysit passes: the run polls each of its PRs, and starts one pass per new event (decision 27)
+
+const PR = 'https://github.com/acme/shop/pull/7';
+const opening = () => ({ lines: [result(`opened ${PR}`)] });
+const QUIET = { updatedAt: '2026-12-01T09:29:00Z' };
+const IDLE = { updatedAt: '2026-12-01T08:00:00Z' };
+const passes = (h) => h.spawn.calls.filter((c) => c.prompt.includes('babysit'));
+
+test('no container runs while none of the run\'s PRs has a new event, until the PR goes idle', async () => {
+  const gh = github([QUIET, QUIET, IDLE]);
+  const h = harness({ gh, spawn: fakeSpawn(opening) });
+  const { status, out } = await h.go();
+
+  assert.equal(status, 0);
+  assert.equal(h.spawn.calls.length, 1, 'only the build');
+  assert.equal(gh.polls(), 3);
+  assert.equal(h.waits.length, 2, 'it waits between polls');
+  const pr = h.exec.calls.find((c) => c.program === 'gh');
+  assert.equal(pr.options.env.GH_TOKEN, GITHUB_TOKEN, "polled with the run's GitHub token");
+  const state = JSON.parse(readFileSync(join(runDir(h.top), '1', 'state.json'), 'utf8'));
+  assert.equal(state.ended, 'idle');
+  assert.match(out, /batch 1: .*pull\/7 is idle/);
+});
+
+test('a PR that falls behind the default branch gets one pass that merges the default branch in, without force-pushing (A21)', async () => {
+  const gh = github([{ behind: 3 }, { behind: 3 }, { head: 'bbb222', ...QUIET }, IDLE]);
+  const h = harness({ gh, spawn: fakeSpawn((prompt) => (prompt.includes('babysit') ? { lines: [result('babysit: #7 open\ndid: merged main in, ccc333\nasks: none\nnext: wait')] } : opening())) });
+  const { status, out } = await h.go();
+
+  assert.equal(status, 0);
+  const [pass] = passes(h);
+  assert.equal(passes(h).length, 1, 'the same event starts no second pass');
+  assert.match(pass.prompt, /one pass over https:\/\/github\.com\/acme\/shop\/pull\/7/);
+  assert.match(pass.prompt, /3 commit\(s\) behind main/);
+  assert.match(pass.prompt, /Never force-push.*merged in/s);
+  const dir = join(runDir(h.top), '1');
+  assert.ok(pass.args.includes(`${dir}:${dir}`), "in a fresh container on the batch's own folder");
+  assert.equal(pass.args[pass.args.indexOf('--name') + 1], 'factory-2026-12-01t09-30-00-1-babysit-1');
+  assert.ok(existsSync(join(dir, 'babysit-1.jsonl')), 'its own transcript');
+  assert.match(out, /batch 1: babysitting .*pull\/7 \(the branch is 3 commit\(s\) behind main\)/);
+  assert.match(readFileSync(join(dir, 'journal.jsonl'), 'utf8'), /"event":"babysat"/);
+});
+
+test('a failing check gets a pass that fixes it and updates the evidence, and fails again on a new head get another', async () => {
+  const failing = (head) => ({ head, checks: [{ __typename: 'CheckRun', workflowName: 'CI', name: 'check', status: 'COMPLETED', conclusion: 'FAILURE' }] });
+  const gh = github([failing('aaa111'), failing('aaa111'), failing('bbb222'), IDLE]);
+  const h = harness({ gh, spawn: fakeSpawn((prompt) => (prompt.includes('babysit') ? { lines: [result('babysit: #7 open\nasks: none')] } : opening())) });
+  const { status } = await h.go();
+
+  assert.equal(status, 0);
+  assert.deepEqual(passes(h).map((p) => p.prompt.match(/the check CI \/ check fails on (\w+)/)?.[1]), ['aaa111', 'bbb222']);
+  assert.match(passes(h)[0].prompt, /Run the babysit skill/, "babysit's pass fixes, reruns the before-PR checkpoint and updates the evidence");
+});
+
+test('new comments start a pass, and babysit\'s own replies and handled comments do not', async () => {
+  const gh = github([{ comments: ['comment/5', 'review-comment/6'] }, { comments: ['comment/5', 'review-comment/6'] }, IDLE]);
+  const h = harness({ gh, spawn: fakeSpawn((prompt) => (prompt.includes('babysit') ? { lines: [result('asks: none')] } : opening())) });
+  await h.go();
+
+  assert.equal(passes(h).length, 1);
+  assert.match(passes(h)[0].prompt, /comment\/5.*review-comment\/6/s);
+  const list = h.exec.calls.find((c) => c.program === 'gh' && c.args.includes('repos/acme/shop/issues/7/comments'));
+  assert.match(list.args.at(-1), /babysit handled/, 'marked replies are filtered out');
+});
+
+const ASKS = result('babysit: #7 open\ndid: nothing\nasks: comment/5 asks why the cart is not a separate service; that is the design\nnext: wait');
+
+test('a design question on the PR blocks it and is reported, with no change pushed', async () => {
+  const gh = github([{ comments: ['comment/5'] }]);
+  const h = harness({ gh, spawn: fakeSpawn((prompt) => (prompt.includes('babysit') ? { lines: [ASKS] } : opening())) });
+  const { status, err } = await h.go();
+
+  assert.equal(status, 1);
+  assert.equal(passes(h).length, 1, 'no pass after it blocks');
+  assert.match(passes(h)[0].prompt, /questions the design, the spec or the scope.*push nothing/s);
+  const state = JSON.parse(readFileSync(join(runDir(h.top), '1', 'state.json'), 'utf8'));
+  assert.equal(state.stage, 'blocked');
+  assert.match(state.question, /why the cart is not a separate service/);
+  assert.match(err, /batch 1: blocked on a question on .*pull\/7: comment\/5 asks why the cart/);
+  assert.match(err, /factory answer 2026-12-01T09-30-00\/1/);
+});
+
+test('factory answer resumes a PR blocked on a design question with a babysit pass, then goes on watching it', async () => {
+  const gh = github([{ comments: ['comment/5'] }, { comments: ['comment/5'] }, { state: 'MERGED' }]);
+  const h = harness({ gh, spawn: fakeSpawn((prompt) => (prompt.includes("person's answer") ? { lines: [result('asks: none')] } : prompt.includes('babysit') ? { lines: [ASKS] } : opening())) });
+  await h.go();
+  const { status, out } = await h.answer(['2026-12-01T09-30-00/1', 'keep', 'it', 'in', 'one']);
+
+  assert.equal(status, 0);
+  assert.equal(passes(h).length, 2, 'one pass for the comment, one with the answer');
+  const resumed = passes(h)[1];
+  assert.match(resumed.prompt, /one pass over .*pull\/7/);
+  assert.match(resumed.prompt, /why the cart is not a separate service[\s\S]*keep it in one/);
+  const dir = join(runDir(h.top), '1');
+  assert.ok(existsSync(join(dir, 'answer-1.jsonl')));
+  const state = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
+  assert.equal(state.stage, 'done');
+  assert.equal(state.ended, 'merged');
+  assert.match(out, /pull\/7 is merged/);
 });

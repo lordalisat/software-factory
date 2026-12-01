@@ -185,3 +185,12 @@ test('factory before-pr without a subcommand prints its usage and exits 2', () =
   assert.match(stderr, /factory before-pr record <results-file>/);
   assert.equal(status, 2);
 });
+
+// The implement role's questions (decision 26)
+
+test("build puts the implement role's questions to the person, and in a run ends with the question instead", () => {
+  const skill = readFileSync(fileURLToPath(new URL('../skills/build/SKILL.md', import.meta.url)), 'utf8');
+
+  assert.match(skill, /When it asks a question, put it to the person as asked, and give it their answer\./);
+  assert.match(skill, /no one at the keyboard.*`factory run`.*last line `question: `.*`factory answer`/s);
+});

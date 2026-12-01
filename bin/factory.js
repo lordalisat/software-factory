@@ -6,7 +6,7 @@ import { init } from '../src/init.js';
 import { AXES, reviewCommand } from '../src/review.js';
 import { readinessCommand } from '../src/readiness.js';
 import { roles } from '../src/roles.js';
-import { run } from '../src/run.js';
+import { answer, run } from '../src/run.js';
 import { findShadowed } from '../src/shadowing.js';
 import { upgrade } from '../src/upgrade.js';
 
@@ -36,13 +36,18 @@ commands:
                      build batches to PRs with no one at the keyboard: the pack's next-batch role plans the run, you
                      approve it once, then each batch runs build headless in Claude Code in a fresh container from the
                      project's devcontainer, N at a time (2 by default); with items, they are the one batch to build;
-                     needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN
+                     needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN; a batch that asks a question is blocked
+  run --resume [<run>] [--parallel N]
+                     continue the batches the agent's usage limit paused, each from its journal in a fresh container
+  answer <batch> [<answer>…]
+                     resume a run's batch blocked on a question (<run>/<place>, or a place in the latest run) in a fresh
+                     container, from where it stopped, with your answer; without one, it shows the question and asks
   readiness [--quick]
                      report what this project lacks for agents to build good code, most limiting first, and exit 0;
                      it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
                      --quick runs none of them`;
 
-const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run, readiness: readinessCommand };
+const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run, answer, readiness: readinessCommand };
 
 const [command, ...args] = process.argv.slice(2);
 const io = { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) };

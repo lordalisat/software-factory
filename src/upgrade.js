@@ -8,7 +8,7 @@ import { doctorCommand } from './doctor.js';
 import { fail } from './fail.js';
 import { gitIn } from './git.js';
 import { install, skillsCli, spawnRun, writeIn } from './init.js';
-import { MANIFEST, readManifest } from './manifest.js';
+import { MANIFEST, readManifest, VERSION } from './manifest.js';
 import { setupStep } from './packs.js';
 import { thisRelease } from './release.js';
 import { pinsFor, readLock } from './skills.js';
@@ -27,7 +27,7 @@ export function upgrade(args, { cwd, env, out, err, git = gitIn(cwd), run = spaw
   const { manifest, problem } = readManifest(cwd);
   if (problem) return fail(err, `${problem.message}; set the project up with factory init first`);
   const from = String(manifest?.factory ?? '');
-  if (!/^\d+\.\d+\.\d+$/.test(from) || !release.packs[manifest.pack] || !Array.isArray(manifest.agents)) {
+  if (!VERSION.test(from) || !release.packs[manifest.pack] || !Array.isArray(manifest.agents)) {
     return fail(err, `${MANIFEST} doesn't pin a release, a pack and agents; run factory doctor to see why`);
   }
   if (compare(from, to) > 0) return fail(err, `${MANIFEST} pins factory ${from}, which is newer than ${to}; run factory upgrade from a newer release`);
@@ -79,9 +79,16 @@ function prBody(from, to, notes, failures) {
     .concat('\n');
 }
 
-/** -1, 0 or 1 as version `a` is older than, the same as, or newer than `b`. */
+/**
+ * -1, 0 or 1 as version `a` is older than, the same as, or newer than `b`. A release candidate (1.2.3-rc.1) comes
+ * after the release before it and before its own release.
+ */
 function compare(a, b) {
-  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  const parts = (v) => {
+    const [core, rc] = v.split('-rc.');
+    return [...core.split('.').map(Number), rc === undefined ? Infinity : Number(rc)];
+  };
+  const [x, y] = [a, b].map(parts);
   const i = x.findIndex((n, j) => n !== y[j]);
   return i < 0 ? 0 : Math.sign(x[i] - y[i]);
 }
