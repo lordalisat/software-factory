@@ -71,9 +71,10 @@ export const writeLock = (dir, skills) =>
 
 /**
  * A fake git for a repo at `top` whose commits, newest (HEAD) first, are `commits`: `[sha, files it changed]` each.
- * `dirty` leaves a tracked change uncommitted.
+ * `dirty` leaves a tracked change uncommitted. `diff` is the branch's diff against the default branch, as
+ * `git diff --unified=0 origin/HEAD...HEAD` prints it.
  */
-export const repo = (commits, { dirty = false, top = mkdtempSync(join(tmpdir(), 'factory-repo-')) } = {}) => ({
+export const repo = (commits, { dirty = false, diff = '', top = mkdtempSync(join(tmpdir(), 'factory-repo-')) } = {}) => ({
   top,
   git: (args) => {
     const key = args.join(' ');
@@ -81,10 +82,11 @@ export const repo = (commits, { dirty = false, top = mkdtempSync(join(tmpdir(), 
     if (key === 'rev-parse HEAD') return `${commits[0][0]}\n`;
     if (key === 'rev-list HEAD') return commits.map(([sha]) => `${sha}\n`).join('');
     if (key === 'status --porcelain --untracked-files=no') return dirty ? ' M src/app.js\n' : '';
-    const diff = key.match(/^diff --name-only (\w+) HEAD$/);
-    if (diff) {
-      const since = commits.slice(0, commits.findIndex(([sha]) => sha === diff[1]));
-      return [...new Set(since.flatMap(([, files]) => files))].map((f) => `${f}\n`).join('');
+    if (key === 'diff --unified=0 --no-color --no-ext-diff origin/HEAD...HEAD') return diff;
+    const since = key.match(/^diff --name-only (\w+) HEAD$/);
+    if (since) {
+      const commitsSince = commits.slice(0, commits.findIndex(([sha]) => sha === since[1]));
+      return [...new Set(commitsSince.flatMap(([, files]) => files))].map((f) => `${f}\n`).join('');
     }
     throw new Error(`unexpected git ${key}`);
   },
@@ -98,7 +100,8 @@ export function shownResults({ head, verdict = 'pass', spec = 'docs/specs/search
   const r = repo([[head, ['src/app.js']]]);
   const file = join(mkdtempSync(join(tmpdir(), 'factory-results-')), 'results.md');
   const sections = ['Check', 'Standards', 'Spec', 'Experience', 'Security'].map((s) => `## ${s}\n${s === 'Security' ? 'security: pass' : 'No findings.'}\n`);
-  writeFileSync(file, [`before-pr: ${verdict}`, `spec: ${spec}`, '', ...sections].join('\n'));
+  const impact = '## Impact\nimpact: low\nA small change to one handler.\n';
+  writeFileSync(file, [`before-pr: ${verdict}`, `spec: ${spec}`, '', ...sections, impact].join('\n'));
   let out = '';
   const io = { cwd: r.top, git: r.git, out: (s) => (out += s), err: () => {} };
   if (beforePr(['record', file], io) !== 0) throw new Error('the fixture results were refused');

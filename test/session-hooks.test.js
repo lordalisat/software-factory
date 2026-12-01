@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { doctorCommand } from '../src/doctor.js';
+import { ADAPTERS as INIT_ADAPTERS } from '../src/init.js';
 import { home, project, validManifest } from './fixtures.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -44,13 +45,8 @@ process.exit(status);
 /** The environment a session hook runs in: the stubs first on PATH, and a temp HOME. */
 const hookEnv = (stub, extra = {}) => ({ ...process.env, PATH: `${stub.dir}:${process.env.PATH}`, HOME: home(), ...extra });
 
-/** The adapter files `factory init` copies, and where each lands in a project. */
-const ADAPTERS = {
-  'claude-code': ['adapters/claude-code/settings.json', '.claude/settings.json'],
-  codex: ['adapters/codex/hooks.json', '.codex/hooks.json'],
-  opencode: ['adapters/opencode/factory-doctor.ts', '.opencode/plugins/factory-doctor.ts'],
-  pi: ['adapters/pi/factory-doctor.ts', '.pi/extensions/factory-doctor.ts'],
-};
+/** The adapter files `factory init` copies, and where each lands in a project: one per agent. */
+const ADAPTERS = Object.fromEntries(Object.entries(INIT_ADAPTERS).map(([agent, [files]]) => [agent, files]));
 
 // The session-start output.
 
