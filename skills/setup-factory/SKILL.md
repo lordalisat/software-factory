@@ -37,7 +37,7 @@ Done when the doctor's `run contract` rule passes.
 
 ## 4. Propose the ruleset and the token secret
 
-`init` printed two commands it didn't run: setting the `FACTORY_TOKEN` secret, which CI fetches the factory with, and creating a ruleset that requires the `factory` job on the default branch, with branches up to date. Show the person both and what each does. Run each only when the person says yes, and only they can make the token. Never apply either without asking.
+`init` printed commands it didn't run: setting the `FACTORY_TOKEN` secret, which CI fetches the factory with; creating a ruleset that requires the `factory` job on the default branch, with branches up to date; and setting the `FACTORY_UPGRADE_TOKEN` secret, which lets the scheduled upgrade PR start its checks. Show the person each and what it does. Run each only when the person says yes, and only they can make the token. Never apply either without asking.
 
 Done when the person has applied each, or said they will.
 

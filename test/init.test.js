@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { init } from '../src/init.js';
 import { thisRelease } from '../src/release.js';
-import { folderHash, lockEntry, pinsFor } from '../src/skills.js';
-import { doctor, home, validScripts } from './fixtures.js';
+import { pinsFor } from '../src/skills.js';
+import { doctor, home, skillsCli, validScripts } from './fixtures.js';
 
 const release = thisRelease();
 const read = (dir, path) => readFileSync(join(dir, path), 'utf8');
@@ -23,43 +23,6 @@ function fresh(files = {}) {
     writeFileSync(join(dir, path), body);
   }
   return dir;
-}
-
-/**
- * A fake skills CLI, as `run(program, args, { cwd })` calls it: `skills add` writes each skill's lock entry,
- * installs it under .agents/skills, and links it into .claude/skills only when that folder already exists,
- * as the real one does. It records each call, with whether .claude existed then.
- */
-function skillsCli({ status = 0 } = {}) {
-  const pins = Object.fromEntries(pinsFor('pocock', release).map((pin) => [pin.name, pin]));
-  const calls = [];
-  const run = (program, args, { cwd }) => {
-    calls.push({ program, args, claudeFolder: existsSync(join(cwd, '.claude')) });
-    if (status) return { status };
-    const at = args.indexOf('add');
-    assert.ok(at >= 0 && program === 'npx', `unexpected ${program} ${args.join(' ')}`);
-    const flag = (name) => args.flatMap((a, i) => (args[i - 1] === name ? [a] : []));
-    const rename = flag('--rename')[0];
-    for (const skill of flag('--skill')) {
-      const pin = pins[rename ?? skill];
-      const folder = join(cwd, '.agents', 'skills', pin.name);
-      if (pin.ref) cpSync(join(release.root, pin.path), folder, { recursive: true });
-      else {
-        mkdirSync(folder, { recursive: true });
-        writeFileSync(join(folder, 'SKILL.md'), `---\nname: ${pin.name}\n---\n`);
-      }
-      const lockFile = join(cwd, 'skills-lock.json');
-      const lock = existsSync(lockFile) ? JSON.parse(readFileSync(lockFile, 'utf8')) : { version: 2, skills: {} };
-      lock.skills[pin.name] = { ...lockEntry(pin), computedHash: folderHash(folder) };
-      writeFileSync(lockFile, JSON.stringify(lock, null, 2));
-      if (existsSync(join(cwd, '.claude')) && !existsSync(join(cwd, '.claude', 'skills', pin.name))) {
-        mkdirSync(join(cwd, '.claude', 'skills'), { recursive: true });
-        symlinkSync(join('..', '..', '.agents', 'skills', pin.name), join(cwd, '.claude', 'skills', pin.name));
-      }
-    }
-    return { status: 0 };
-  };
-  return { run, calls };
 }
 
 /** `factory init <args>` in `dir`, with the fake skills CLI and no git repo. */
@@ -147,12 +110,12 @@ test("an agent that isn't listed gets no adapter", () => {
   assert.equal(read(dir, '.codex/hooks.json'), read(release.root, 'adapters/codex/hooks.json'));
 });
 
-test('init adds the CI workflow, the PR template, each session hook, and the devcontainer restore', () => {
+test('init adds the CI workflows, the PR template, each session hook, and the devcontainer restore', () => {
   const dir = fresh();
 
   runInit(dir);
 
-  assert.equal(read(dir, '.github/workflows/factory.yml'), release.workflowTemplate);
+  for (const [path, { text }] of Object.entries(release.workflows)) assert.equal(read(dir, path), text, path);
   assert.equal(read(dir, '.github/pull_request_template.md'), read(release.root, 'templates/pull_request_template.md'));
   assert.equal(read(dir, '.claude/settings.json'), read(release.root, 'adapters/claude-code/settings.json'));
   assert.equal(read(dir, '.codex/hooks.json'), read(release.root, 'adapters/codex/hooks.json'));
