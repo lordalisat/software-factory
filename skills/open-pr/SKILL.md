@@ -27,7 +27,7 @@ Commit any work left on the branch first. Then run `factory before-pr show`.
 - **No results for HEAD**: the branch changed since the checkpoint last ran. Run the before-PR checkpoint again, as step 5 of the `build` skill describes, with the spec's path (the latest results' `spec:` line has it when you weren't given it). Then run `factory before-pr show` again.
 - **The results failed**: stop, and show the person the failed sections: the check's failures and each review's hard findings. A PR doesn't open on a failing check.
 
-Done when `factory before-pr show` exits 0. Save what it printed to a file outside the repository: it's the PR's evidence.
+Done when `factory before-pr show` exits 0. Then save what `factory before-pr show --json` prints to a file outside the repository: it's the PR's evidence, in the form `open.js` reads.
 
 ## 3. Write the body
 

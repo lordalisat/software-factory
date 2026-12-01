@@ -14,8 +14,9 @@ commands:
                      verify this project's structure against its pinned release, one line per conformance rule;
                      --session-start prints only failures and warnings, as session hook JSON, and always exits 0
   roles              print the skill filling each of the factory's roles, from this release's template of the manifest's pack
-  before-pr record <results-file> | show | carry <path>…
-                     record the before-PR checkpoint's results for HEAD; show HEAD's, exiting 1 unless they passed;
+  before-pr record <results-file> | show [--json] | carry <path>…
+                     record the before-PR checkpoint's results for HEAD; show HEAD's, exiting 1 unless they passed
+                     (--json: parsed, as open-pr's open.js reads them);
                      carry the last passing results over a commit that changes only the given paths (close's)
   find-shadowed <skill>…
                      name each given skill a personal skills folder shadows; exits 1 if any is

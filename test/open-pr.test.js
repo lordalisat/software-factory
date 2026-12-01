@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { specLine } from '../src/review.js';
+import { shownResults } from './fixtures.js';
 
 // open-pr (spec decision 9): the one way finished work becomes a PR.
 const SKILL = new URL('../skills/open-pr/', import.meta.url).pathname;
@@ -64,25 +65,7 @@ test('open-pr ends by starting babysit, and copies close\'s lines without knowin
 // open.js, with git and gh stubbed: no test opens a real PR.
 
 const HEAD = 'a'.repeat(40);
-const RESULTS = `before-pr: pass
-commit: ${HEAD}
-spec: docs/specs/search.md
-
-## Check
-pass
-
-## Standards
-No findings.
-
-## Spec
-No findings.
-
-## Experience
-nothing to review: the diff changes no screen
-
-## Security
-security: pass
-`;
+const RESULTS = shownResults({ head: HEAD });
 
 function stubs({ gh = 0 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'open-pr-stubs-'));
@@ -109,7 +92,7 @@ function files({ results = RESULTS, closing = '.tickets/03-filters.md\n.tickets/
   const dir = mkdtempSync(join(tmpdir(), 'open-pr-'));
   const at = (name, content) => (writeFileSync(join(dir, name), content), join(dir, name));
   const body = draft ?? TEMPLATE.replace(/(## Summary\n\n)<!--[^\n]*-->/, '$1Search gets filters and paging.');
-  return { results: at('results.md', results), closing: at('closing.txt', closing), body: at('body.md', body) };
+  return { results: at('results.json', results), closing: at('closing.txt', closing), body: at('body.md', body) };
 }
 
 const open = (given, binDir, extra = []) =>
@@ -140,7 +123,7 @@ test("it opens the PR with the head commit's results as evidence, a Spec: line a
 
 test('without a spec, the PR gets no Spec: line, so CI runs the Standards axis only', () => {
   const s = stubs();
-  const { status } = open(files({ results: RESULTS.replace('spec: docs/specs/search.md', 'spec: none'), closing: 'Closes #12\n' }), s.dir);
+  const { status } = open(files({ results: shownResults({ head: HEAD, spec: 'none' }), closing: 'Closes #12\n' }), s.dir);
 
   assert.equal(status, 0);
   const { stdin } = s.calls().find((c) => c.program === 'gh');
@@ -150,7 +133,7 @@ test('without a spec, the PR gets no Spec: line, so CI runs the Standards axis o
 
 test("without a spec or closing lines, the PR has no Batch section, not the template's placeholder", () => {
   const s = stubs();
-  const { status } = open(files({ results: RESULTS.replace('spec: docs/specs/search.md', 'spec: none'), closing: '' }), s.dir);
+  const { status } = open(files({ results: shownResults({ head: HEAD, spec: 'none' }), closing: '' }), s.dir);
 
   assert.equal(status, 0);
   const { stdin } = s.calls().find((c) => c.program === 'gh');
@@ -161,7 +144,7 @@ test("without a spec or closing lines, the PR has no Batch section, not the temp
 test('results for an earlier commit are refused, naming both commits, and no PR opens', () => {
   const s = stubs();
   const earlier = 'b'.repeat(40);
-  const { status, stderr } = open(files({ results: RESULTS.replace(HEAD, earlier) }), s.dir);
+  const { status, stderr } = open(files({ results: shownResults({ head: earlier }) }), s.dir);
 
   assert.equal(status, 1);
   assert.ok(stderr.includes(earlier) && stderr.includes(HEAD), stderr);
@@ -171,7 +154,7 @@ test('results for an earlier commit are refused, naming both commits, and no PR 
 
 test('failed results are refused, and no PR opens', () => {
   const s = stubs();
-  const { status, stderr } = open(files({ results: RESULTS.replace('before-pr: pass', 'before-pr: fail') }), s.dir);
+  const { status, stderr } = open(files({ results: shownResults({ head: HEAD, verdict: 'fail' }) }), s.dir);
 
   assert.equal(status, 1);
   assert.match(stderr, /failed/);

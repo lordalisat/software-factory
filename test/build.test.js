@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforePr } from '../src/before-pr.js';
-import { home, project, validManifest } from './fixtures.js';
+import { home, project, repo, validManifest } from './fixtures.js';
 
 const bin = fileURLToPath(new URL('../bin/factory.js', import.meta.url));
 const factory = (dir, ...args) => spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: home() } });
@@ -31,27 +31,6 @@ test('factory roles without a valid manifest says so, and exits 1', () => {
 });
 
 // factory before-pr: the before-PR checkpoint's results, recorded against the commit they ran on (spec decisions 8, 9).
-
-/**
- * A fake git for a repo at `top` whose commits, newest (HEAD) first, are `commits`: `[sha, files it changed]` each.
- * `dirty` leaves a tracked change uncommitted.
- */
-const repo = (commits, { dirty = false, top = mkdtempSync(join(tmpdir(), 'factory-repo-')) } = {}) => ({
-  top,
-  git: (args) => {
-    const key = args.join(' ');
-    if (key === 'rev-parse --show-toplevel') return `${top}\n`;
-    if (key === 'rev-parse HEAD') return `${commits[0][0]}\n`;
-    if (key === 'rev-list HEAD') return commits.map(([sha]) => `${sha}\n`).join('');
-    if (key === 'status --porcelain --untracked-files=no') return dirty ? ' M src/app.js\n' : '';
-    const diff = key.match(/^diff --name-only (\w+) HEAD$/);
-    if (diff) {
-      const since = commits.slice(0, commits.findIndex(([sha]) => sha === diff[1]));
-      return [...new Set(since.flatMap(([, files]) => files))].map((f) => `${f}\n`).join('');
-    }
-    throw new Error(`unexpected git ${key}`);
-  },
-});
 
 const results = (verdict = 'pass', headings = ['Check', 'Standards', 'Spec', 'Experience', 'Security']) =>
   `before-pr: ${verdict}\nspec: specs/login.md\n\n${headings.map((h) => `## ${h}\n\n${h} found nothing.\n`).join('\n')}`;
@@ -134,6 +113,35 @@ test("results missing a review, the verdict or the spec line aren't recorded, na
     assert.match(err, missing);
   }
   assert.equal(run(r, ['show']).status, 1);
+});
+
+test('show --json hands on the parsed results: commit, verdict, spec and the text, for open.js', () => {
+  const r = repo([['c2', ['src/app.js']]]);
+  run(r, ['record', '<file>'], results());
+
+  const { status, out } = run(r, ['show', '--json']);
+  assert.equal(status, 0);
+  const shown = JSON.parse(out);
+  assert.deepEqual({ ...shown, text: undefined }, { verdict: 'pass', commit: 'c2', spec: 'specs/login.md', passed: true, text: undefined });
+  assert.equal(shown.text, run(r, ['show']).out);
+});
+
+test('show --json gives no spec for "spec: none", and still exits 1 on failing results', () => {
+  const r = repo([['c2', ['src/app.js']]]);
+  run(r, ['record', '<file>'], results('fail').replace('spec: specs/login.md', 'spec: none'));
+
+  const { status, out } = run(r, ['show', '--json']);
+  assert.equal(status, 1);
+  assert.equal(JSON.parse(out).spec, null);
+  assert.equal(JSON.parse(out).passed, false);
+});
+
+test("a spec line that isn't one path isn't recorded, since the PR's Spec: line couldn't carry it", () => {
+  const r = repo([['c2', ['src/app.js']]]);
+  const { status, err } = run(r, ['record', '<file>'], results().replace('spec: specs/login.md', 'spec: specs/my login.md'));
+
+  assert.equal(status, 1);
+  assert.match(err, /one path without spaces/);
 });
 
 test("close's commit carries the passing results to HEAD, naming what it changed", () => {

@@ -1,6 +1,7 @@
 // `factory before-pr`: the before-PR checkpoint's results, recorded against the commit they ran on (spec decisions 8, 9).
 // `build` records every cycle's results; `open-pr` shows HEAD's and opens a PR only when they passed.
-// They live in `.factory/before-pr/<commit>.md` at the repo's root, beside a `.gitignore` that ignores the folder.
+// This is the only module that reads or writes the results format: `show --json` hands it on parsed, so
+// open.js never parses it. They live in `.factory/before-pr/<commit>.md` at the repo's root, beside a `.gitignore` that ignores the folder.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,8 +12,22 @@ import { fail as failWith } from './fail.js';
 const SECTIONS = ['Check', 'Standards', 'Spec', 'Experience', 'Security'];
 
 export const USAGE = `usage: factory before-pr record <results-file>
-       factory before-pr show
+       factory before-pr show [--json]
        factory before-pr carry <path>...`;
+
+/**
+ * The parts of results `text`: its verdict, the commit it's for, and its spec, a single path or null for `spec: none`.
+ * A part the text lacks is undefined.
+ */
+function parse(text) {
+  const line = (pattern) => text.match(pattern)?.[1];
+  const spec = line(/^spec: (\S+)$/m);
+  return {
+    verdict: line(/^before-pr: (pass|fail)(?:\n|$)/),
+    commit: line(/^commit: (\S+)$/m),
+    spec: spec === 'none' ? null : spec,
+  };
+}
 
 const realGit = (cwd) => (args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -22,7 +37,8 @@ const realGit = (cwd) => (args) => execFileSync('git', args, { cwd, encoding: 'u
  */
 export function beforePr([command, ...args], { cwd, git = realGit(cwd), out, err }) {
   const fail = (message, code) => failWith(err, message, code);
-  if (!['record', 'show', 'carry'].includes(command) || (command === 'record' && args.length !== 1) || (command === 'carry' && !args.length)) {
+  if (!['record', 'show', 'carry'].includes(command) || (command === 'record' && args.length !== 1) ||
+    (command === 'show' && args.some((a) => a !== '--json')) || (command === 'carry' && !args.length)) {
     return fail(USAGE, 2);
   }
   try {
@@ -41,7 +57,7 @@ function run(command, args, { git, out, fail }) {
     writeFileSync(join(folder, '..', '.gitignore'), '*\n');
     writeFileSync(file(commit), text);
   };
-  const passed = (text) => text.startsWith('before-pr: pass\n');
+  const passed = (text) => parse(text).verdict === 'pass';
 
   if (git(['status', '--porcelain', '--untracked-files=no']).trim()) {
     return fail("there are uncommitted changes, so the checkpoint didn't run on a commit: commit them, then run the before-PR checkpoint");
@@ -52,9 +68,10 @@ function run(command, args, { git, out, fail }) {
   if (command === 'record') {
     const text = readFileSync(args[0], 'utf8');
     const [verdict, ...rest] = text.split('\n');
+    const parts = parse(text);
     const missing = [
-      ...(/^before-pr: (pass|fail)$/.test(verdict) ? [] : ['a first line "before-pr: pass | fail"']),
-      ...(/^spec: \S/m.test(text) ? [] : ['a "spec: <spec path | none>" line']),
+      ...(parts.verdict ? [] : ['a first line "before-pr: pass | fail"']),
+      ...(parts.spec !== undefined ? [] : ['a "spec: <spec path | none>" line, one path without spaces']),
       ...SECTIONS.filter((s) => !new RegExp(`^## ${s}$`, 'm').test(text)).map((s) => `a "## ${s}" section`),
     ];
     if (missing.length) return fail(`${args[0]} isn't before-PR results; it needs ${missing.join(', ')}`);
@@ -69,7 +86,7 @@ function run(command, args, { git, out, fail }) {
       const since = latest ? `; the latest are for ${latest}, ${earlier.indexOf(latest) + 1} commit(s) back` : '';
       return fail(`no before-PR results for HEAD ${head}${since}: run the before-PR checkpoint`);
     }
-    out(text);
+    out(args.includes('--json') ? `${JSON.stringify({ ...parse(text), passed: passed(text), text })}\n` : text);
     return passed(text) ? 0 : fail(`the before-PR checkpoint failed on HEAD ${head}: fix its findings and run it again`);
   }
 
