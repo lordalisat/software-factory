@@ -20,6 +20,8 @@ Ask of each: is this only about this project, or would any project using the sam
 - **factory**: the process from a ready spec to a merged PR: the order of the checkpoints, `build`, `open-pr`, `babysit`.
 - **backbone**: assurance and tools: the reviews and checkpoints (`spec-review`, `code-review`, `security-review`, `experience-review`), the doctor, the CI workflow, the `factory` CLI, the skills the release pins, and this skill.
 
+Handed a run's material, look across its batches too: a finding that recurs in several batches is a lint rule or standard for the **project**; a finding a person or external tool raised on a PR that the before-PR reviews missed is a gap in a review skill, for the **backbone**; a review finding the person dismissed is noise, for the **backbone**; a question the person answered that the spec should have is for the **pack**.
+
 A fix that would edit a skill the project's `skills-lock.json` pins, or the copied CI workflow, isn't the project's: those are restored from the release, so an edit is lost and fails the doctor. Route it to the part that ships it. A gap in an upstream skill goes to the part that pins it, proposing an override or an upstream change.
 
 ## 3. Present the findings
