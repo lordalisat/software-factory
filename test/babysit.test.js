@@ -266,7 +266,7 @@ test("open.js --edit replaces only the PR's evidence, with passing results for i
   const edit = gh.calls().find((c) => c.args[1] === 'edit');
   assert.deepEqual(edit.args, ['pr', 'edit', '7', '--body-file', '-']);
   assert.match(edit.stdin, /^## Summary\n\nSearch\.\n\n## Evidence\n\nbefore-pr: pass\ncommit: c{40}\n/);
-  assert.match(edit.stdin, /### Security\nsecurity: pass\n\n## Batch\n\nSpec: docs\/specs\/search\.md\n$/);
+  assert.match(edit.stdin, /### Security\nsecurity: pass\n\n### Impact\n\nimpact: low\n[\s\S]*\n\n## Batch\n\nSpec: docs\/specs\/search\.md\n$/);
   assert.doesNotMatch(edit.stdin, /old evidence/);
 });
 

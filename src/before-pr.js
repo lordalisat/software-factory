@@ -7,17 +7,24 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fail as failWith } from './fail.js';
 import { gitIn } from './git.js';
+import { impact, LABELS } from './impact.js';
 
-/** The sections a results file must have: the check, then each review's heading as its skill reports it. */
+/** The sections a results file must have: the check, then each review's heading as its skill reports it. A `## Impact` section follows. */
 const SECTIONS = ['Check', 'Standards', 'Spec', 'Experience', 'Security'];
+
+/** The `## Impact` section of results `text`, up to the next `## ` heading: `{ at, body }`, or undefined without one. */
+function impactSection(text) {
+  const match = text.match(/^## Impact[ \t]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  return match && { at: match, body: match[1] };
+}
 
 export const USAGE = `usage: factory before-pr record <results-file>
        factory before-pr show [--json]
        factory before-pr carry <path>...`;
 
 /**
- * The parts of results `text`: its verdict, the commit it's for, and its spec, a single path or null for `spec: none`.
- * A part the text lacks is undefined.
+ * The parts of results `text`: its verdict, the commit it's for, its spec, a single path or null for `spec: none`,
+ * and its impact label, the first line of its `## Impact` section. A part the text lacks is undefined.
  */
 function parse(text) {
   const line = (pattern) => text.match(pattern)?.[1];
@@ -26,6 +33,7 @@ function parse(text) {
     verdict: line(/^before-pr: (pass|fail)(?:\n|$)/),
     commit: line(/^commit: (\S+)$/m),
     spec: spec === 'none' ? null : spec,
+    impact: impactSection(text)?.body.trim().match(new RegExp(`^impact: (${LABELS.join('|')})$`, 'm'))?.[1],
   };
 }
 
@@ -47,7 +55,8 @@ export function beforePr([command, ...args], { cwd, git = gitIn(cwd), out, err }
 }
 
 function run(command, args, { git, out, fail }) {
-  const folder = join(git(['rev-parse', '--show-toplevel']).trim(), '.factory', 'before-pr');
+  const top = git(['rev-parse', '--show-toplevel']).trim();
+  const folder = join(top, '.factory', 'before-pr');
   const file = (commit) => join(folder, `${commit}.md`);
   const read = (commit) => (existsSync(file(commit)) ? readFileSync(file(commit), 'utf8') : undefined);
   const write = (commit, text) => {
@@ -71,10 +80,14 @@ function run(command, args, { git, out, fail }) {
       ...(parts.verdict ? [] : ['a first line "before-pr: pass | fail"']),
       ...(parts.spec !== undefined ? [] : ['a "spec: <spec path | none>" line, one path without spaces']),
       ...SECTIONS.filter((s) => !new RegExp(`^## ${s}$`, 'm').test(text)).map((s) => `a "## ${s}" section`),
+      ...(parts.impact ? [] : ['a "## Impact" section whose first line is "impact: low | medium | high", then its reason']),
     ];
     if (missing.length) return fail(`${args[0]} isn't before-PR results; it needs ${missing.join(', ')}`);
-    write(head, [verdict, `commit: ${head}`, ...rest].join('\n'));
-    out(`${verdict} recorded for ${head}\n`);
+    const { at, body } = impactSection(text);
+    const weighed = impact({ label: parts.impact, reason: body.trim().replace(/^impact: .*\n*/, '') }, { top, git });
+    const recorded = [verdict, `commit: ${head}`, ...rest].join('\n').replace(at[0], () => `## Impact\n\n${weighed.section}\n\n`);
+    write(head, `${recorded.trimEnd()}\n`);
+    out(`${verdict} recorded for ${head}, impact ${weighed.label}\n`);
     return 0;
   }
 
