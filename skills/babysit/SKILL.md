@@ -20,7 +20,7 @@ You get one PR: its number or URL. Babysitting it means handling what happens on
 
 ### 1. See what there is to handle
 
-Run `factory shadowed babysit open-pr code-review upstream-code-review experience-review security-review clean-up`. When it exits 1, stop and show its output: it names each shadowed skill and the fix.
+Run `factory find-shadowed babysit open-pr code-review upstream-code-review experience-review security-review clean-up`. When it exits 1, stop and show its output: it names each shadowed skill and the fix.
 
 Then run `node <this skill's folder>/pr.js status <PR>`. It prints the PR's state, how many commits it's behind its base branch, its failing and running checks, and every comment and review nobody has handled yet, each with a ref such as `review-comment/123`. Its `next:` line says what to do:
 

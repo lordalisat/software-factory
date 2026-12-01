@@ -38,7 +38,7 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 
 A rule listed as an accepted exception prints as excused, with its reason, instead of running.
 
-`factory shadowed <skill>...` asks the same about the skills given: it names each one a personal folder shadows, with the fix, and exits 1 if any is. `build` and `open-pr` use it to refuse while a skill they use is shadowed.
+`factory find-shadowed <skill>...` asks the same about the skills given: it names each one a personal folder shadows, with the fix, and exits 1 if any is. `build` and `open-pr` use it to refuse while a skill they use is shadowed.
 
 `factory roles` prints the skill that fills each of the factory's roles (`next-batch`, `implement`, `close`, and `spec-check` when the pack names one), one `<role>: <skill>` line each, from this release's template of the manifest's pack. `build` reads its roles there, never from a pack's own files.
 

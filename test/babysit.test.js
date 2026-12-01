@@ -63,7 +63,7 @@ test('one PR and no loop makes one pass and exits; it stops on merge, close or i
 });
 
 test('it refuses while a skill it uses is shadowed (A4)', () => {
-  const line = text().split('\n').find((l) => l.includes('`factory shadowed'));
+  const line = text().split('\n').find((l) => l.includes('`factory find-shadowed'));
   for (const skill of ['babysit', 'open-pr', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up']) {
     assert.ok(line.includes(skill), skill);
   }
