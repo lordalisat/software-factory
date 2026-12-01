@@ -32,7 +32,7 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **skills mirror**: when the manifest lists `claude-code`, each skill in the lock that's installed under `.agents/skills/` is also in `.claude/skills/` with the same content, and none is only there, so Claude Code sees the same skills as Codex, OpenCode and Pi. The skills CLI mirrors them as links with `--agent claude-code`.
 - **pack roles**: the pack template of the manifest's pack names a skill for each role (next batch, implement, close, and optionally spec check), and each is one the release pins or the pack owns, for that pack.
 - **pack setup**: the pack template's setup check passes on the project, such as the Pocock pack's issue tracker and triage label docs. The doctor reports the check's own problems and fixes.
-- **CI workflow**: `.github/workflows/factory.yml` is the release's workflow template (`templates/factory.yml`), byte for byte.
+- **CI workflow**: `.github/workflows/factory.yml` and `.github/workflows/factory-upgrade.yml` are the release's workflow templates (`templates/factory.yml` and `templates/factory-upgrade.yml`), byte for byte.
 - **accepted exceptions**: each exception names a rule a project can be excused from, and none is new compared with the default branch (`origin/HEAD`, else `origin/main` or `origin/master`). Outside a git repo with that remote there's nothing to compare with, so CI needs the default branch fetched.
 - **shadowing**: no personal skills folder has a skill with the name of one in the lock: `~/.claude/skills`, `~/.agents/skills` (Codex, OpenCode, Pi), `~/.config/opencode/skills` and `~/.pi/agent/skills`. Some agents prefer a personal skill over the project's, silently. It only warns (`!`), never fails, and can't be excused; in CI there are no personal folders.
 
@@ -88,6 +88,14 @@ To set it up in a project:
 2. Add a ruleset on the default branch that requires the `factory` status check and requires branches to be up to date before merging, with no bypass list. Then no PR merges around it, whoever wrote it.
 
 `example/` holds a copy, for the sandbox repo.
+
+## Upgrades
+
+Upgrades are PRs. `factory upgrade`, run from the newer release (`npx --package=git+https://github.com/lordalisat/software-factory.git#v<version> factory upgrade`), moves the manifest's `factory:` release, the skills lock and both workflow copies together: it removes skills the new release no longer pins, installs every pin again with the skills CLI, rewrites each listed agent's adapter and the devcontainer restore, runs the pack's setup step, and ends with the doctor. It writes the PR's body to `.factory/upgrade-pr.md`: the move, the section of `UPGRADING.md` for each release it crosses, and the doctor's failures when there are any. It refuses to move a project to an older release.
+
+Each project also copies `templates/factory-upgrade.yml`, the scheduled workflow. Each weekday it compares the newest `vX.Y.Z` tag of this repo with the one `factory.yaml` pins; when they differ and no `factory-upgrade/<tag>` branch exists, it runs `factory upgrade` from that tag and opens the change as a PR with that body. An upstream pin bump is a release, so it arrives the same way. It needs `FACTORY_TOKEN`, and a `FACTORY_UPGRADE_TOKEN` secret (Contents and Pull requests, read and write, on the project) so the PR it opens starts the required checks; without one it opens the PR with GitHub's own token and asks a person to close and reopen it.
+
+Releases follow semver. `UPGRADING.md` has a section for every major version, and for any other release a project must change something for.
 
 ## Pinned skills
 

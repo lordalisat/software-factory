@@ -14,7 +14,8 @@
     "packs",
     "pins.yaml",
     "skills",
-    "templates"
+    "templates",
+    "UPGRADING.md"
   ],
   "engines": {
     "node": ">=22"
