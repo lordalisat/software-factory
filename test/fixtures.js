@@ -1,9 +1,10 @@
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { doctor as runDoctor } from '../src/doctor.js';
-import { lockEntry, pinsFor } from '../src/skills.js';
+import { folderHash, lockEntry, pinsFor } from '../src/skills.js';
 import { setupStep } from '../src/packs.js';
-import { thisRelease } from '../src/release.js';
+import { thisRelease, WORKFLOWS } from '../src/release.js';
 import { beforePr } from '../src/before-pr.js';
 import { dirname, join } from 'node:path';
 
@@ -37,7 +38,7 @@ export function project(manifest = validManifest, scripts = {}) {
   writeLock(dir, lockFor(pinsFor('pocock')));
   setupStep(thisRelease().packs.pocock, dir);
   mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
-  copyFileSync(new URL('../templates/factory.yml', import.meta.url), join(dir, '.github', 'workflows', 'factory.yml'));
+  for (const [path, template] of Object.entries(WORKFLOWS)) copyFileSync(new URL(`../${template}`, import.meta.url), join(dir, path));
   for (const [path, body] of Object.entries({ ...validScripts, ...scripts })) {
     if (body === null) continue;
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -105,4 +106,48 @@ export function shownResults({ head, verdict = 'pass', spec = 'docs/specs/search
   out = '';
   beforePr(['show', '--json'], io);
   return out;
+}
+
+/**
+ * A fake skills CLI, as `run(program, args, { cwd })` calls it, for the Pocock pack of `release`: `skills add`
+ * writes each skill's lock entry, installs it under .agents/skills, and links it into .claude/skills only when
+ * that folder already exists, as the real one does; `skills remove` takes each named skill out of the lock and
+ * both folders. It records each call, with whether .claude existed then.
+ */
+export function skillsCli({ status = 0, release = thisRelease() } = {}) {
+  const pins = Object.fromEntries(pinsFor('pocock', release).map((pin) => [pin.name, pin]));
+  const calls = [];
+  const run = (program, args, { cwd }) => {
+    calls.push({ program, args, claudeFolder: existsSync(join(cwd, '.claude')) });
+    if (status) return { status };
+    const command = args[2];
+    assert.ok(program === 'npx' && ['add', 'remove'].includes(command), `unexpected ${program} ${args.join(' ')}`);
+    const lockFile = join(cwd, 'skills-lock.json');
+    const lock = existsSync(lockFile) ? JSON.parse(readFileSync(lockFile, 'utf8')) : { version: 2, skills: {} };
+    if (command === 'remove') {
+      for (const name of args.slice(3, args.indexOf('--agent'))) {
+        delete lock.skills[name];
+        for (const folder of ['.agents', '.claude']) rmSync(join(cwd, folder, 'skills', name), { recursive: true, force: true });
+      }
+    }
+    const flag = (name) => args.flatMap((a, i) => (args[i - 1] === name ? [a] : []));
+    const rename = flag('--rename')[0];
+    for (const skill of command === 'add' ? flag('--skill') : []) {
+      const pin = pins[rename ?? skill];
+      const folder = join(cwd, '.agents', 'skills', pin.name);
+      if (pin.ref) cpSync(join(release.root, pin.path), folder, { recursive: true });
+      else {
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, 'SKILL.md'), `---\nname: ${pin.name}\n---\n`);
+      }
+      lock.skills[pin.name] = { ...lockEntry(pin), computedHash: folderHash(folder) };
+      if (existsSync(join(cwd, '.claude')) && !existsSync(join(cwd, '.claude', 'skills', pin.name))) {
+        mkdirSync(join(cwd, '.claude', 'skills'), { recursive: true });
+        symlinkSync(join('..', '..', '.agents', 'skills', pin.name), join(cwd, '.claude', 'skills', pin.name));
+      }
+    }
+    writeFileSync(lockFile, JSON.stringify(lock, null, 2));
+    return { status: 0 };
+  };
+  return { run, calls };
 }
