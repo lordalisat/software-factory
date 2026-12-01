@@ -100,38 +100,15 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
     resumed = pausedRun(join(top, '.factory', 'runs'), parsed.run);
     if (!resumed) return fail(err, `no paused run to resume${parsed.run ? ` named ${parsed.run}` : ''} under ${join(top, '.factory', 'runs')}`);
   }
-  // The project may sit below the checkout's root, as example/ does here: it holds the manifest and the devcontainer.
-  const problems = preconditions(cwd, { env, doctor, exec });
-  if (problems.length) return fail(err, `factory run can't start:\n${problems.map((p) => `- ${p}`).join('\n')}`);
-
-  const runtime = ['podman', 'docker'].find((program) => !exec(program, ['--version'], { env }).error);
-  const image = `factory-devcontainer-${basename(cwd).toLowerCase().replace(/[^a-z0-9_.-]/g, '-')}`;
-  const built = exec('npx', ['--yes', DEVCONTAINER_CLI, 'build', '--workspace-folder', cwd, '--image-name', image, '--docker-path', runtime], { cwd, env });
-  if (built.error || built.status !== 0) {
-    return fail(err, `factory run can't start: the devcontainer doesn't build; fix .devcontainer/ until \`npx ${DEVCONTAINER_CLI} build --workspace-folder .\` passes\n${built.stderr ?? built.error?.code ?? ''}`);
-  }
-  const devcontainer = readDevcontainer(cwd);
+  const box = prepare({ cwd, env, git, doctor, exec, spawn });
+  if (box.error) return fail(err, `factory run can't start${box.error}`);
 
   // The run folder, ignored like every folder under .factory/.
   const runDir = resumed?.dir ?? join(top, '.factory', 'runs', now().toISOString().slice(0, 19).replaceAll(':', '-'));
   mkdirSync(runDir, { recursive: true });
-  writeFileSync(join(top, '.factory', '.gitignore'), '*\n');
-  // When the run ends, its digest: from the transcripts alone, with no agent.
-  const ended = (code) => {
-    writeDigest(runDir, { roles: thisRelease().packs[readManifest(cwd).manifest?.pack]?.roles });
-    return code;
-  };
-
-  // The cache volume starts root-owned; every container user may write it.
-  const caches = Object.values(CACHE.env).join(' ');
-  exec(runtime, ['run', '--rm', '--user', 'root', '-v', `${CACHE.volume}:${CACHE.mount}`, image, 'sh', '-c', `mkdir -p ${caches} && chmod 1777 ${CACHE.mount} ${caches}`], { env });
-
-  const box = {
-    git, exec, spawn, env, top, cwd, runtime, image, devcontainer,
-    run: basename(runDir),
-    objects: join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'objects'),
-    secrets: { GH_TOKEN: env.FACTORY_GITHUB_TOKEN, CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN },
-  };
+  writeFileSync(join(box.top, '.factory', '.gitignore'), '*\n');
+  box.run = basename(runDir);
+  const ended = (code) => endRun(runDir, cwd, code);
 
   if (resumed) {
     await pool(resumed.batches, parallel, (state) => buildBatch(box, state, { out, err }));
@@ -179,6 +156,84 @@ function pausedRun(runs, name) {
     if (batches.some((s) => s.get().stage === 'paused')) return { dir, batches };
   }
   return undefined;
+}
+
+const ANSWER_USAGE = `usage: factory answer <batch> [<answer>…]
+  <batch> is <run>/<place>, as the run reported it, or a place in the latest run;
+  without an answer, it shows the question and asks you for one`;
+
+/**
+ * Run `factory answer <batch> [<answer>…]` in the checkout at `cwd`: resume a batch blocked on a question in a fresh
+ * container, from its code as it was left, its journal, and the answer. Resolves to 0 when the batch is done, else 1.
+ * `deps` as for `run`.
+ */
+export async function answer(args, { cwd, env, out, err }, deps = {}) {
+  const [which, ...words] = args;
+  if (!which || which.startsWith('-')) return fail(err, ANSWER_USAGE, 2);
+  const {
+    git = gitIn(cwd),
+    doctor = (dir) => runDoctor(dir, { home: env.HOME || homedir(), git }),
+    exec = (program, argv, options) => spawnSync(program, argv, { encoding: 'utf8', ...options }),
+    spawn = spawnAsync,
+    ask = askTerminal,
+  } = deps;
+
+  const runs = join(git(['rev-parse', '--show-toplevel']).trim(), '.factory', 'runs');
+  const [runName, place] = which.includes('/') ? which.split('/') : [(existsSync(runs) ? readdirSync(runs).sort() : []).at(-1), which];
+  const dir = runName && join(runs, runName, place);
+  if (!dir || !existsSync(join(dir, 'state.json'))) return fail(err, `no batch ${which}: name it as <run>/<place>, as factory run reported it, from the runs in ${runs}`);
+  const batch = queue(dir);
+  const { question, stage } = batch.get();
+  if (!question) return fail(err, `batch ${which} has no question waiting; it's ${stage}`);
+
+  const reply = words.length ? words.join(' ') : (await ask(`batch ${which} asks: ${question}\nyour answer: `)).trim();
+  if (!reply) return fail(err, 'no answer given; the batch stays blocked');
+
+  const box = prepare({ cwd, env, git, doctor, exec, spawn });
+  if (box.error) return fail(err, `factory answer can't resume the batch${box.error}`);
+  box.run = runName;
+
+  const state = batch.get();
+  const name = `answer-${(state.answers ?? 0) + 1}`;
+  const prompt = answerPrompt(state, { dir, question, answer: reply });
+  batch.update('answered', { stage: state.stopped ?? 'building', question: undefined, answers: (state.answers ?? 0) + 1, answer: reply });
+  await buildBatch(box, batch, { out, err, name, prompt });
+  return endRun(join(runs, runName), cwd, batch.get().stage === 'done' ? 0 : 1);
+}
+
+/** When a run ends, pauses, or a resumed or answered batch ends: its digest, from the transcripts alone, with no agent. */
+function endRun(runDir, cwd, code) {
+  writeDigest(runDir, { roles: thisRelease().packs[readManifest(cwd).manifest?.pack]?.roles });
+  return code;
+}
+
+/**
+ * What every batch's container needs, once the project can run: the checkout, the runtime, the devcontainer image and
+ * the shared cache. `{ error }`, starting with `:` and saying what to fix, when it can't.
+ */
+function prepare({ cwd, env, git, doctor, exec, spawn }) {
+  const top = git(['rev-parse', '--show-toplevel']).trim();
+  // The project may sit below the checkout's root, as example/ does here: it holds the manifest and the devcontainer.
+  const problems = preconditions(cwd, { env, doctor, exec });
+  if (problems.length) return { error: `:\n${problems.map((p) => `- ${p}`).join('\n')}` };
+
+  const runtime = ['podman', 'docker'].find((program) => !exec(program, ['--version'], { env }).error);
+  const image = `factory-devcontainer-${basename(cwd).toLowerCase().replace(/[^a-z0-9_.-]/g, '-')}`;
+  const built = exec('npx', ['--yes', DEVCONTAINER_CLI, 'build', '--workspace-folder', cwd, '--image-name', image, '--docker-path', runtime], { cwd, env });
+  if (built.error || built.status !== 0) {
+    return { error: `: the devcontainer doesn't build; fix .devcontainer/ until \`npx ${DEVCONTAINER_CLI} build --workspace-folder .\` passes\n${built.stderr ?? built.error?.code ?? ''}` };
+  }
+
+  // The cache volume starts root-owned; every container user may write it.
+  const caches = Object.values(CACHE.env).join(' ');
+  exec(runtime, ['run', '--rm', '--user', 'root', '-v', `${CACHE.volume}:${CACHE.mount}`, image, 'sh', '-c', `mkdir -p ${caches} && chmod 1777 ${CACHE.mount} ${caches}`], { env });
+
+  return {
+    git, exec, spawn, env, top, cwd, runtime, image,
+    devcontainer: readDevcontainer(cwd),
+    objects: join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'objects'),
+    secrets: { GH_TOKEN: env.FACTORY_GITHUB_TOKEN, CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN },
+  };
 }
 
 /**
@@ -265,21 +320,23 @@ async function pool(items, size, work) {
  * five unclean cycles its container is stopped and it's blocked. At the agent's usage limit its container is stopped
  * and it's paused, which isn't a cycle, and no batch starts after it.
  */
-async function buildBatch(box, batch, { out, err }) {
+async function buildBatch(box, batch, { out, err, name: answered, prompt: given }) {
   if (box.paused) return;
   const { place, spec, items, stage: was, resumes = 0 } = batch.get();
   const container = `factory-${box.run}-${place}`.toLowerCase();
   const pausedIn = was === 'paused' ? batch.get().pausedIn : undefined;
-  const name = was === 'paused' ? `resume-${resumes + 1}` : 'build';
+  const name = answered ?? (was === 'paused' ? `resume-${resumes + 1}` : 'build');
   const transcript = join(batch.dir, `${name}.jsonl`);
-  if (was === 'paused') {
+  if (answered) {
+    out(`batch ${place}: going on with the answer in ${was}, in ${box.runtime}; its transcript: ${transcript}\n`);
+  } else if (was === 'paused') {
     batch.update('resumed', { stage: pausedIn, resumes: resumes + 1 });
     out(`batch ${place}: resuming in ${pausedIn}, in ${box.runtime}; its transcript: ${transcript}\n`);
   } else {
     batch.update('started', { stage: 'building' });
     out(`batch ${place}: building in ${box.runtime}; its transcript: ${transcript}\n`);
   }
-  const prompt = was === 'paused' ? resumePrompt(batch.get(), finishedStages(batch.dir)) : buildPrompt(spec, items);
+  const prompt = given ?? (was === 'paused' ? resumePrompt(batch.get(), finishedStages(batch.dir)) : buildPrompt(spec, items));
   let pr;
   const status = await session(box, { dir: batch.dir, name, prompt, container, onEvent: (event) => {
     const state = batch.get();
@@ -306,15 +363,21 @@ async function buildBatch(box, batch, { out, err }) {
         box.exec(box.runtime, ['stop', container], { env: box.env });
       }
     }
-    if (event.type === 'result') pr = `${event.result ?? ''}`.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0];
+    if (event.type !== 'result') return;
+    pr = `${event.result ?? ''}`.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0];
+    const question = `${event.result ?? ''}`.match(/^question:\s*([\s\S]+)/m)?.[1].trim();
+    if (question && !pr) batch.update('blocked', { stage: 'blocked', stopped: batch.get().stage, reason: 'it asked a question', question });
   } });
 
   const state = batch.get();
+  if (state.question) {
+    return void err(`batch ${place}: blocked on a question: ${state.question}\n  answer it: factory answer ${box.run}/${place} "<your answer>"\n`);
+  }
   if (state.stage === 'blocked') return void err(`batch ${place}: blocked: ${state.reason}\n`);
   if (state.stage === 'paused') return void out(`batch ${place}: paused at the agent's usage limit, which resets ${state.resets}\n`);
   if (status !== 0) {
     batch.update('failed', { stage: 'failed', status });
-    return void err(`batch ${place} exited ${status}; read its transcript, ${transcript}, and ${join(batch.dir, 'build.log')}\n`);
+    return void err(`batch ${place} exited ${status}; read its transcript, ${transcript}, and ${join(batch.dir, `${name}.log`)}\n`);
   }
   batch.update('done', { stage: 'done', ...(pr ? { pr } : {}) });
   out(`batch ${place}: done${pr ? `, ${pr}` : ''}\n`);
@@ -437,7 +500,24 @@ const buildPrompt = (spec, items) => `Run the build skill, handed this batch. Th
 - Spec: ${spec}
 - Batch: ${items.join(', ')}
 
-Take it through build's steps, and finish with open-pr. Nobody can answer a question: when you need the person, stop and end with the question.
+Take it through build's steps, and finish with open-pr. Nobody can answer a question: when you need the person, stop, leave your work as it is, and end with a last line "question: " and the question. The batch waits for their answer.
+`;
+
+/** The prompt a blocked batch resumes from: build, from where it stopped, with the person's answer to its question. */
+const answerPrompt = ({ spec, items, stopped, cycle }, { dir, question, answer }) => `Run the build skill, resuming this batch where it stopped. The person agreed to it, and isn't at the keyboard.
+
+- Spec: ${spec}
+- Batch: ${items.join(', ')}
+- It stopped in: ${stopped ?? 'building'}, after ${cycle} before-PR cycle(s)
+- Its journal: ${join(dir, 'journal.jsonl')}
+
+Its branch and work are as it left them. Don't redo a step that's done: the journal and the branch show what is. It stopped on this question:
+
+${question}
+
+The person's answer: ${answer}
+
+Go on from there through build's steps, and finish with open-pr. Nobody can answer another question: when you need the person, stop, leave your work as it is, and end with a last line "question: " and the question.
 `;
 
 /** The prompt a paused batch's fresh session starts from: build, going on from where its journal says it stopped. */

@@ -33,7 +33,7 @@ Done when `spec-review` passes.
 
 ## 4. Build
 
-Start a branch for the batch from the default branch, unless you're on the batch's own branch already. Run the implement role with the batch and the spec's path. When it asks a question, put it to the person as asked, and give it their answer.
+Start a branch for the batch from the default branch, unless you're on the batch's own branch already. Run the implement role with the batch and the spec's path. When it asks a question, put it to the person as asked, and give it their answer. With no one at the keyboard, as in `factory run`, stop instead, leave the work as it is, and end with a last line `question: ` and the question: the run blocks the batch until `factory answer` resumes it.
 
 Done when the implement role reports the batch built and its work is committed.
 
