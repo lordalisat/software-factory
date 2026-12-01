@@ -3,7 +3,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { gitIn } from './git.js';
 import { programOf, whyNotRunnable } from './commands.js';
-import { packTemplate, PACKS, roleProblems, setupProblems } from './packs.js';
+import { roleProblems, setupProblems } from './packs.js';
+import { thisRelease, WORKFLOW_TEMPLATE as TEMPLATE } from './release.js';
 import { shadowingProblems } from './shadowing.js';
 import { hashProblems, lockProblems, mirrorProblems, pinsFor, readLock } from './skills.js';
 import { COMMAND_ROLES, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
@@ -14,13 +15,13 @@ const EXCEPTIONS = 'accepted exceptions';
  * Verify the project in `dir` against its pinned release: one result per conformance rule,
  * each `{ rule, status: 'pass' | 'fail' | 'warn' | 'skip' | 'excused', problems }`.
  * A warning never fails the doctor. `home` is the home folder that holds the personal skills folders,
- * `packs` is where the release's pack templates live, and `git(args)` returns git's stdout in `dir`.
+ * `release` is the release to verify against (release.js), and `git(args)` returns git's stdout in `dir`.
  */
-export function doctor(dir, { home = homedir(), packs = PACKS, git = gitIn(dir) } = {}) {
+export function doctor(dir, { home = homedir(), release = thisRelease(), git = gitIn(dir) } = {}) {
   const { manifest, problem } = readManifest(dir);
   if (problem) return [result('manifest', [problem]), skip('manifest schema'), ...RULES.map(({ rule }) => skip(rule))];
 
-  const schemaProblems = validate(manifest);
+  const schemaProblems = validate(manifest, release);
   const valid = (section) => sectionValid(schemaProblems, section);
   const excused = new Map(valid('exceptions') ? (manifest.exceptions ?? []).map((e) => [e.rule, e.reason]) : []);
   return [
@@ -28,7 +29,7 @@ export function doctor(dir, { home = homedir(), packs = PACKS, git = gitIn(dir) 
     result('manifest schema', schemaProblems),
     ...RULES.map(({ rule, needs, warns, problems }) => {
       if (excused.has(rule) && EXCUSABLE.includes(rule)) return { rule, status: 'excused', reason: excused.get(rule), problems: [] };
-      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, packs, git }), warns) : skip(rule);
+      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, release, git }), warns) : skip(rule);
     }),
   ];
 }
@@ -42,7 +43,7 @@ const RULES = [
   {
     rule: 'skills lock',
     needs: 'pack',
-    problems: (pack, dir, { packs }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, packs))),
+    problems: (pack, dir, { release }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, release))),
   },
   { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
   {
@@ -51,9 +52,9 @@ const RULES = [
     problems: (agents, dir) =>
       agents.includes('claude-code') ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
   },
-  { rule: 'pack roles', needs: 'pack', problems: (pack, _, { packs }) => roleProblems(packTemplate(pack, packs)) },
-  { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { packs }) => setupProblems(pack, dir, packs) },
-  { rule: 'CI workflow', needs: 'factory', problems: (release, dir) => workflowProblems(release, dir) },
+  { rule: 'pack roles', needs: 'pack', problems: (pack, _, { release }) => roleProblems(release.packs[pack]) },
+  { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { release }) => setupProblems(release.packs[pack], dir) },
+  { rule: 'CI workflow', needs: 'factory', problems: (version, dir, { release }) => workflowProblems(version, dir, release) },
   { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir, { git }) => acceptedExceptions(exceptions, dir, git) },
   {
     rule: 'shadowing',
@@ -123,14 +124,13 @@ function defaultBranchExceptions(dir, git) {
 }
 
 const WORKFLOW = join('.github', 'workflows', 'factory.yml');
-const TEMPLATE = 'templates/factory.yml';
 
 /**
  * Problems with the project's copy of the CI workflow: it must be this release's template, byte for byte (ADR 0002).
  * The doctor runs at the release the manifest pins, so the template it ships is the pinned release's.
  */
-function workflowProblems(release, dir) {
-  const at = `the factory at v${release}`;
+function workflowProblems(version, dir, release) {
+  const at = `the factory at v${version}`;
   let copy;
   try {
     copy = readFileSync(join(dir, WORKFLOW), 'utf8');
@@ -138,11 +138,11 @@ function workflowProblems(release, dir) {
     if (error.code !== 'ENOENT') throw error;
     return [{ key: WORKFLOW, message: `${WORKFLOW} is missing`, fix: `add ${WORKFLOW}: copy ${TEMPLATE} from ${at}` }];
   }
-  if (copy === readFileSync(new URL(`../${TEMPLATE}`, import.meta.url), 'utf8')) return [];
+  if (copy === release.workflowTemplate) return [];
   return [
     {
       key: WORKFLOW,
-      message: `${WORKFLOW} differs from the workflow template of factory ${release}`,
+      message: `${WORKFLOW} differs from the workflow template of factory ${version}`,
       fix: `replace ${WORKFLOW} with ${TEMPLATE} from ${at}, and don't edit the copy`,
     },
   ];

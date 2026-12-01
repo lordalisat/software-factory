@@ -1,16 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { doctor } from '../src/doctor.js';
-import { packNames, packTemplate, roleProblems, setupStep } from '../src/packs.js';
+import { roleProblems, setupStep } from '../src/packs.js';
+import { loadRelease, thisRelease } from '../src/release.js';
+import { validate } from '../src/manifest.js';
 import { project } from './fixtures.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
+const { pocock } = thisRelease().packs;
+const packNames = () => Object.keys(thisRelease().packs);
 
 test('no backbone code imports from packs/ or names a pack (A7)', () => {
   const files = (dir) =>
@@ -26,40 +30,45 @@ test('no backbone code imports from packs/ or names a pack (A7)', () => {
 
 test("every pack's roles name a skill the release pins or the pack owns, for that pack", () => {
   assert.ok(packNames().length);
-  for (const name of packNames()) assert.deepEqual(roleProblems(packTemplate(name)), [], name);
+  for (const [name, pack] of Object.entries(thisRelease().packs)) assert.deepEqual(roleProblems(pack), [], name);
 });
 
 test('the Pocock pack fills next batch with batch, implement with implement, and close, with no spec check', () => {
-  const { roles, owned } = packTemplate('pocock');
+  const { roles, owned } = pocock;
   assert.deepEqual(roles, { 'next-batch': 'batch', implement: 'implement', close: 'close-batch' });
   assert.ok(owned.includes('batch') && owned.includes('close-batch'));
 });
 
-/** A packs root holding one pack, `pocock`, with `template` as its pack.yaml and `files` (executable) beside it. */
-function packsRoot(template, files = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'packs-'));
-  const dir = join(root, 'pocock');
+/**
+ * A release folder like this one, but whose only pack is `name`, with `template` as its pack.yaml and `files`
+ * (executable) beside it, loaded as a release.
+ */
+function releaseWith(template, files = {}, name = 'pocock') {
+  const root = mkdtempSync(join(tmpdir(), 'release-'));
+  for (const shared of ['package.json', 'pins.yaml', 'skills', 'templates']) symlinkSync(join(repo, shared), join(root, shared));
+  const dir = join(root, 'packs', name);
   mkdirSync(join(dir, 'skills', 'own'), { recursive: true });
   writeFileSync(join(dir, 'skills', 'own', 'SKILL.md'), '---\nname: own\n---\n');
   writeFileSync(join(dir, 'pack.yaml'), stringify(template));
   for (const [path, body] of Object.entries(files)) writeFileSync(join(dir, path), body, { mode: 0o755 });
-  return root;
+  return loadRelease(root);
 }
 
-const fixturePack = (roles, files) =>
-  packsRoot(
+const fixturePack = (roles, files, name) =>
+  releaseWith(
     {
-      pins: packTemplate('pocock').pins.map(({ name, source, commit }) => ({ name, source, commit })),
+      pins: pocock.pins.map(({ name, source, commit }) => ({ name, source, commit })),
       roles,
       setup: 'setup.sh',
       'setup-check': 'check.sh',
     },
     { 'setup.sh': '#!/bin/sh\ntouch set-up\n', 'check.sh': '#!/bin/sh\n[ -e set-up ]\n', ...files },
+    name,
   );
 
 test("a role naming a skill the release doesn't pin or the pack doesn't own, for that pack, fails the doctor", () => {
-  const root = fixturePack({ 'next-batch': 'own', implement: 'tdd', close: 'nowhere' });
-  const result = doctor(project(), { packs: root }).find((r) => r.rule === 'pack roles');
+  const release = fixturePack({ 'next-batch': 'own', implement: 'tdd', close: 'nowhere' });
+  const result = doctor(project(), { release }).find((r) => r.rule === 'pack roles');
 
   assert.equal(result.status, 'fail');
   assert.deepEqual(
@@ -72,8 +81,16 @@ test("a role naming a skill the release doesn't pin or the pack doesn't own, for
   assert.match(result.problems[0].fix, /pocock pack template/);
 });
 
+test("the manifest's pack is checked against the release it's validated for, not only the one this code ships", () => {
+  const release = fixturePack(pocock.roles, {}, 'other');
+  const pack = (problems) => problems.filter((p) => p.key === 'pack').map((p) => p.message);
+
+  assert.deepEqual(pack(validate({ pack: 'other' }, release)), []);
+  assert.deepEqual(pack(validate({ pack: 'pocock' }, release)), ['pack is pocock, not one of other']);
+});
+
 test('a pack template missing a required role, or naming an unknown one, fails', () => {
-  const problems = roleProblems(packTemplate('pocock', fixturePack({ implement: 'implement', 'clean-up': 'own' })));
+  const problems = roleProblems(fixturePack({ implement: 'implement', 'clean-up': 'own' }).packs.pocock);
 
   assert.deepEqual(
     problems.map((p) => p.message),
@@ -86,10 +103,10 @@ test('a pack template missing a required role, or naming an unknown one, fails',
 });
 
 test("the pack setup rule runs the pack's setup check and reports its problems and fixes", () => {
-  const root = fixturePack(packTemplate('pocock').roles, {
+  const release = fixturePack(pocock.roles, {
     'check.sh': '#!/bin/sh\necho "notes.md is missing"\necho "  fix: write notes.md"\necho "tracker is wrong"\nexit 1\n',
   });
-  const result = doctor(project(), { packs: root }).find((r) => r.rule === 'pack setup');
+  const result = doctor(project(), { release }).find((r) => r.rule === 'pack setup');
 
   assert.equal(result.status, 'fail');
   assert.deepEqual(
@@ -113,7 +130,7 @@ test('a project missing the Pocock tracker docs fails the pack setup rule; after
   );
   assert.match(before.problems[0].fix, /setup step/);
 
-  setupStep('pocock', dir);
+  setupStep(pocock, dir);
   assert.equal(doctor(dir).find((r) => r.rule === 'pack setup').status, 'pass');
   assert.match(readFileSync(join(dir, 'docs/agents/issue-tracker.md'), 'utf8'), /## Wayfinding operations/);
 });
@@ -121,11 +138,11 @@ test('a project missing the Pocock tracker docs fails the pack setup rule; after
 test('the Pocock setup step writes the GitHub tracker on request, and never overwrites a doc', () => {
   const dir = project();
   rmSync(join(dir, 'docs'), { recursive: true, force: true });
-  setupStep('pocock', dir, ['--tracker', 'github']);
+  setupStep(pocock, dir, ['--tracker', 'github']);
   assert.match(readFileSync(join(dir, 'docs/agents/issue-tracker.md'), 'utf8'), /# Issue tracker: GitHub/);
 
   writeFileSync(join(dir, 'docs/agents/triage-labels.md'), 'ours');
-  setupStep('pocock', dir);
+  setupStep(pocock, dir);
   assert.equal(readFileSync(join(dir, 'docs/agents/triage-labels.md'), 'utf8'), 'ours');
   assert.match(readFileSync(join(dir, 'docs/agents/issue-tracker.md'), 'utf8'), /# Issue tracker: GitHub/);
 });
@@ -140,7 +157,7 @@ test('a tracker doc without wayfinding operations fails the Pocock setup check',
 });
 
 const close = (dir, ...batch) =>
-  execFileSync(process.execPath, [join(packTemplate('pocock').dir, 'skills/close-batch/close.js'), ...batch], {
+  execFileSync(process.execPath, [join(pocock.dir, 'skills/close-batch/close.js'), ...batch], {
     cwd: dir,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -178,7 +195,7 @@ test('close refuses a ticket path that does not exist, changing nothing', () => 
 });
 
 const frontier = (dir, ...args) =>
-  spawnSync(process.execPath, [join(packTemplate('pocock').dir, 'skills/batch/frontier.js'), ...args], {
+  spawnSync(process.execPath, [join(pocock.dir, 'skills/batch/frontier.js'), ...args], {
     cwd: dir,
     encoding: 'utf8',
   });

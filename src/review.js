@@ -9,8 +9,9 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { fail } from './fail.js';
 import { MANIFEST, readManifest } from './manifest.js';
+import { thisRelease } from './release.js';
 
-const skill = (path) => readFileSync(new URL(`../skills/${path}`, import.meta.url), 'utf8');
+const skill = (path) => readFileSync(join(thisRelease().root, 'skills', path), 'utf8');
 
 /** The quoted text under `## The brief` at the end of a skill. */
 const briefSection = (text) => text.split(/^## The brief\n/m)[1].trim().replace(/^"|"$/g, '');

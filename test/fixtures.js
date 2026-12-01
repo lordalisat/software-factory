@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { doctor as runDoctor } from '../src/doctor.js';
 import { pinsFor } from '../src/skills.js';
 import { setupStep } from '../src/packs.js';
+import { thisRelease } from '../src/release.js';
 import { beforePr } from '../src/before-pr.js';
 import { dirname, join } from 'node:path';
 
@@ -34,7 +35,7 @@ export function project(manifest = validManifest, scripts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-'));
   if (manifest !== null) writeFileSync(join(dir, 'factory.yaml'), manifest);
   writeLock(dir, lockFor(pinsFor('pocock')));
-  setupStep('pocock', dir);
+  setupStep(thisRelease().packs.pocock, dir);
   mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
   copyFileSync(new URL('../templates/factory.yml', import.meta.url), join(dir, '.github', 'workflows', 'factory.yml'));
   for (const [path, body] of Object.entries({ ...validScripts, ...scripts })) {

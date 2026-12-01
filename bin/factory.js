@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { doctor } from '../src/doctor.js';
 import { parseArgs } from 'node:util';
-import { MANIFEST, readManifest } from '../src/manifest.js';
-import { packNames, packTemplate } from '../src/packs.js';
+import { MANIFEST, readManifest, sectionValid, validate } from '../src/manifest.js';
+import { thisRelease } from '../src/release.js';
 import { beforePr } from '../src/before-pr.js';
 import { AXES, review } from '../src/review.js';
 import { shadowingProblems } from '../src/shadowing.js';
@@ -55,12 +55,12 @@ if (command === 'doctor') {
   }
 } else if (command === 'roles') {
   // build reads the roles here, so they come from the pinned release's pack template, never a pack's paths (ADR 0005).
-  const pack = readManifest(process.cwd()).manifest?.pack;
-  if (!packNames().includes(pack)) {
+  const { manifest } = readManifest(process.cwd());
+  if (!manifest || !sectionValid(validate(manifest), 'pack')) {
     console.error(`${MANIFEST} names no pack this release has; run factory doctor for the fix`);
     process.exitCode = 1;
   } else {
-    for (const [role, skill] of Object.entries(packTemplate(pack).roles)) console.log(`${role}: ${skill}`);
+    for (const [role, skill] of Object.entries(thisRelease().packs[manifest.pack].roles)) console.log(`${role}: ${skill}`);
   }
 } else if (command === 'before-pr') {
   process.exitCode = beforePr(args, { cwd: process.cwd(), out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) });

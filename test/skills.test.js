@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
-import { folderHash, pins, pinsFor } from '../src/skills.js';
+import { folderHash, pinsFor } from '../src/skills.js';
+import { thisRelease } from '../src/release.js';
+
+const pins = () => thisRelease().pins;
 import { lockFor, project, ruleResult, writeLock } from './fixtures.js';
 
 test('the release lists each pinned skill with its source, commit, install name and part', () => {

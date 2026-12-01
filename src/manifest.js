@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { packNames } from './packs.js';
+import { thisRelease } from './release.js';
 
 export const MANIFEST = 'factory.yaml';
 
@@ -17,13 +17,13 @@ const oneOf = (about, values) => ({ type: 'string', about, values });
 const shaped = (schema, is, test) => ({ ...schema, shape: { is, test } });
 
 const AGENTS = ['claude-code', 'codex', 'opencode', 'pi'];
-const PACKS = packNames();
 
-const schema = object('the manifest', {
+/** The manifest's schema, for a release whose packs are `packs`. */
+const schemaFor = (packs) => object('the manifest', {
   factory: shaped(string('the release this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
     /^\d+\.\d+\.\d+$/.test(v),
   ),
-  pack: oneOf('the pack this project writes its specs with', PACKS),
+  pack: oneOf('the pack this project writes its specs with', packs),
   run: object('the run contract: one command per role', {
     check: string('the command that runs everything a PR must pass, as CI runs it'),
     serve: string('the command that serves the app on a throwaway database'),
@@ -47,6 +47,9 @@ const schema = object('the manifest', {
     ),
   ),
 });
+
+/** The schema's shape, for what doesn't depend on a release's packs. */
+const schema = schemaFor([]);
 
 /** The run contract's roles that hold a command, such as check and serve (not ui). */
 export const COMMAND_ROLES = Object.entries(schema.keys.run.keys)
@@ -79,8 +82,8 @@ export function readManifest(dir, { at, git } = {}) {
   }
 }
 
-/** Problems with `manifest` against the schema: `{ key, message, fix }` each. */
-export function validate(manifest) {
+/** Problems with `manifest` against the schema, for `release` (release.js): `{ key, message, fix }` each. */
+export function validate(manifest, release = thisRelease()) {
   if (typeOf(manifest) !== 'object') {
     return [
       {
@@ -90,7 +93,7 @@ export function validate(manifest) {
       },
     ];
   }
-  return problemsIn(manifest, schema, '');
+  return problemsIn(manifest, schemaFor(Object.keys(release.packs)), '');
 }
 
 /** Whether `section`, a top-level key such as `run`, has none of `problems`, as `validate` returned them. */
