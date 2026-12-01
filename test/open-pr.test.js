@@ -102,7 +102,7 @@ const open = (given, binDir, extra = []) =>
     { encoding: 'utf8', env: { ...process.env, PATH: `${binDir}:/usr/bin:/bin` } },
   );
 
-test("it opens the PR with the head commit's results as evidence, a Spec: line and close's lines, copied (A15)", () => {
+test("it opens the PR with the head commit's results and impact label as evidence, a Spec: line and close's lines, copied (A15, A22)", () => {
   const s = stubs();
   const { status, stdout, stderr } = open(files(), s.dir);
 
@@ -118,6 +118,7 @@ test("it opens the PR with the head commit's results as evidence, a Spec: line a
   assert.ok(evidence.includes(`commit: ${HEAD}`));
   for (const section of ['Check', 'Standards', 'Spec', 'Experience', 'Security']) assert.ok(evidence.includes(`### ${section}\n`), section);
   assert.match(evidence, /security: pass/);
+  assert.match(evidence, /### Impact\n\nimpact: low\n\nA small change to one handler\.\n/);
   assert.doesNotMatch(body, /open-pr fills this in/);
 });
 
@@ -138,7 +139,7 @@ test("without a spec or closing lines, the PR has no Batch section, not the temp
   assert.equal(status, 0);
   const { stdin } = s.calls().find((c) => c.program === 'gh');
   assert.doesNotMatch(stdin, /## Batch|open-pr fills this in/);
-  assert.match(stdin, /## Evidence\n\nbefore-pr: pass\n[\s\S]*security: pass\n$/);
+  assert.match(stdin, /## Evidence\n\nbefore-pr: pass\n[\s\S]*security: pass\n[\s\S]*### Impact\n\nimpact: low\n[\s\S]*Coverage: [^\n]*\.\n$/);
 });
 
 test('results for an earlier commit are refused, naming both commits, and no PR opens', () => {
