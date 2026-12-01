@@ -475,7 +475,7 @@ test('a batch unclean after five cycles ends blocked and its container is stoppe
   const blocked = JSON.parse(readFileSync(join(runDir(h.top), '1', 'state.json'), 'utf8'));
   assert.equal(blocked.stage, 'blocked');
   assert.equal(blocked.cycle, 5, 'not tried again');
-  assert.match(blocked.reason, /five cycles/);
+  assert.match(blocked.reason, /5 cycles/);
   const stop = h.exec.calls.find((c) => c.args[0] === 'stop');
   assert.ok(stop && stop.args[1].endsWith('-1'), 'its container is stopped');
   const other = JSON.parse(readFileSync(join(runDir(h.top), '2', 'state.json'), 'utf8'));
@@ -803,4 +803,113 @@ test('factory answer resumes a PR blocked on a design question with a babysit pa
   assert.equal(state.stage, 'done');
   assert.equal(state.ended, 'merged');
   assert.match(out, /pull\/7 is merged/);
+});
+
+// Usage limits outside a build session pause the run too (decision 26)
+
+const limitedPass = () => ({ lines: limitHit(RESETS), status: 1 });
+
+test('a usage limit in a babysit pass pauses the run, starts nothing new, and keeps the events for --resume', async () => {
+  const top = checkout();
+  let limited = true;
+  const respond = (prompt) => (prompt.includes('babysit') ? (limited ? limitedPass() : { lines: [result('asks: none')] }) : opening());
+  const first = harness({ top, gh: github([{ comments: ['comment/5'] }]), spawn: fakeSpawn(respond) });
+  const { status, out } = await first.go();
+
+  assert.equal(status, 1);
+  assert.equal(passes(first).length, 1, 'no pass after the limit');
+  const paused = readState(top, '1');
+  assert.equal(paused.stage, 'paused');
+  assert.equal(paused.pausedIn, 'babysit');
+  assert.deepEqual(paused.seen ?? [], [], 'the event is not dropped');
+  assert.match(out, /usage limit.*2026-12-01T14:10:00\.000Z.*factory run --resume 2026-12-01T09-30-00/s);
+  assert.ok(first.exec.calls.some((c) => c.args[0] === 'stop' && c.args[1].endsWith('babysit-1')), 'its container is stopped');
+
+  limited = false;
+  const h = harness({ top, gh: github([{ comments: ['comment/5'] }, { state: 'MERGED' }]), spawn: fakeSpawn(respond) });
+  const resumed = await h.go(['--resume']);
+
+  assert.equal(resumed.status, 0);
+  assert.equal(passes(h).length, 1, 'the kept event gets its pass');
+  assert.match(passes(h)[0].prompt, /comment\/5/);
+  assert.equal(readState(top, '1').ended, 'merged');
+});
+
+test('after a batch pauses, no babysit pass starts, the run says so at once, and --resume watches the PRs again', async () => {
+  const top = checkout();
+  let limited = true;
+  const build = (prompt) => {
+    if (prompt.includes('babysit')) return { lines: [result('asks: none')] };
+    if (prompt.includes('01-cart') && limited) return { lines: limitHit(RESETS), status: 1, delay: 100 };
+    return { lines: [result(`opened ${PR}`)] };
+  };
+  const gh = github([{ comments: ['comment/5'] }]);
+  const first = harness({ top, gh, spawn: planner(TWO, build) });
+  const { status, out } = await first.go(['specs/shop.md']);
+
+  assert.equal(status, 1);
+  assert.equal(passes(first).length, 0, 'nothing new starts after the pause');
+  assert.equal(first.waits.length, 0, 'the run does not keep polling');
+  assert.match(out, /factory run --resume/);
+  assert.equal(readState(top, '2').stage, 'done');
+
+  limited = false;
+  const h = harness({ top, gh: github([{ comments: ['comment/5'] }, { state: 'MERGED' }]), spawn: planner([], build) });
+  const resumed = await h.go(['--resume']);
+
+  assert.equal(resumed.status, 0);
+  assert.equal(readState(top, '2').ended, 'merged', "the PR done before the pause is watched again");
+  assert.ok(passes(h).length >= 1);
+});
+
+test('a usage limit while planning pauses the run, and --resume goes on planning, then asks for approval', async () => {
+  const top = checkout();
+  let limited = true;
+  let asked = 0;
+  const respond = (prompt) => {
+    if (!prompt.includes('next-batch')) return { lines: [result(`opened ${PR}`)] };
+    if (asked === 1 && limited) return { lines: limitHit(RESETS), status: 1 };
+    const next = TWO[asked++];
+    return { lines: [next ? proposal(next.tickets, next.description) : NONE] };
+  };
+  const first = harness({ top, spawn: fakeSpawn(respond) });
+  const { status, out, err } = await first.go(['specs/shop.md']);
+
+  assert.equal(status, 1);
+  assert.equal(first.asked.length, 0, 'no approval asked of a plan half made');
+  assert.doesNotMatch(err, /nothing built/);
+  assert.match(out, /usage limit.*2026-12-01T14:10:00\.000Z.*factory run --resume/s);
+
+  limited = false;
+  const h = harness({ top, spawn: fakeSpawn(respond) });
+  const resumed = await h.go(['--resume']);
+
+  assert.equal(resumed.status, 0);
+  const plans = h.spawn.calls.filter((c) => c.prompt.includes('next-batch'));
+  assert.equal(plans.length, 2, 'it asks for batch 2, then none');
+  assert.match(plans[0].prompt, /01-cart\.md/, 'the batch planned before the pause counts as planned');
+  assert.equal(h.asked.length, 1);
+  assert.equal(readState(top, '1').stage, 'done');
+  assert.equal(readState(top, '2').stage, 'done');
+});
+
+test('factory answer leaves a babysit-blocked batch blocked when its pass fails', async () => {
+  const gh = github([{ comments: ['comment/5'] }]);
+  const h = harness({ gh, spawn: fakeSpawn((prompt) => (prompt.includes("person's answer") ? { status: 1 } : prompt.includes('babysit') ? { lines: [ASKS] } : opening())) });
+  await h.go();
+  const { status } = await h.answer(['2026-12-01T09-30-00/1', 'keep', 'it']);
+
+  assert.equal(status, 1);
+  assert.notEqual(readState(h.top, '1').stage, 'done');
+});
+
+// Readiness: its findings warn before a run, and never stop one (decision 23)
+
+test('readiness findings print as warnings before any container starts, and the run goes on', async () => {
+  const h = harness();
+  const { status, err } = await h.go();
+
+  assert.equal(status, 0);
+  assert.match(err, /readiness.*no GLOSSARY\.md/s);
+  assert.equal(h.spawn.calls.length, 1, 'the batch still built');
 });

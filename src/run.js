@@ -16,6 +16,7 @@ import { doctor as runDoctor } from './doctor.js';
 import { fail } from './fail.js';
 import { gitIn } from './git.js';
 import { readManifest } from './manifest.js';
+import { readiness } from './readiness.js';
 import { thisRelease } from './release.js';
 
 const USAGE = `usage: factory run <spec-path> [<item>…] [--parallel N]
@@ -91,7 +92,8 @@ async function askTerminal(question) {
 export async function run(args, { cwd, env, out, err }, deps = {}) {
   const parsed = parseArgs(args);
   if (!parsed) return fail(err, USAGE, 2);
-  const { spec, items, parallel } = parsed;
+  const { parallel } = parsed;
+  let { spec, items } = parsed;
   const {
     git = gitIn(cwd),
     doctor = (dir) => runDoctor(dir, { home: env.HOME || homedir(), git }),
@@ -109,7 +111,7 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
     resumed = pausedRun(join(top, '.factory', 'runs'), parsed.run);
     if (!resumed) return fail(err, `no paused run to resume${parsed.run ? ` named ${parsed.run}` : ''} under ${join(top, '.factory', 'runs')}`);
   }
-  const box = prepare({ cwd, env, git, doctor, exec, spawn });
+  const box = prepare({ cwd, env, git, doctor, exec, spawn }, { warn: err });
   if (box.error) return fail(err, `factory run can't start${box.error}`);
 
   // The run folder, ignored like every folder under .factory/.
@@ -120,17 +122,22 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
   const ended = (code) => endRun(runDir, cwd, code);
   const watching = { out, err, parallel, wait, now };
 
-  if (resumed) {
-    await pool(resumed.batches, parallel, (state) => buildBatch(box, state, { out, err }));
+  if (resumed?.batches) {
+    await pool(resumed.batches.filter((s) => ['paused', 'queued'].includes(s.get().stage)), parallel, (state) => buildBatch(box, state, { out, err }));
     await watch(box, resumed.batches, watching);
     return ended(finish(box, resumed.batches, out));
   }
+  if (resumed?.planning) ({ spec, items } = { spec: resumed.planning.spec, items: [] });
 
   // The plan: the batch handed on the command line, which whoever typed it agreed to, or the next-batch role's, approved once.
   let batches = [{ items, description: 'the batch handed to factory run' }];
   if (!items.length) {
-    const planned = await plan(box, { spec, dir: join(runDir, 'plan'), out });
+    const planned = await plan(box, { spec, dir: join(runDir, 'plan'), out, batches: resumed?.planning.batches ?? [] });
     if (planned.error) return ended(fail(err, planned.error));
+    if (box.paused) {
+      writeFileSync(join(runDir, 'planning.json'), `${JSON.stringify({ spec, batches: planned.batches }, null, 2)}\n`);
+      return ended(finish(box, [], out));
+    }
     batches = planned.batches;
     if (!batches.length) {
       out(`nothing to build: ${planned.reason}\n`);
@@ -152,19 +159,26 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
 function finish(box, states, out) {
   const left = states.filter((s) => ['paused', 'queued'].includes(s.get().stage));
   if (box.paused) {
-    out(`the agent's usage limit was reached; it resets ${box.paused}. ${left.length} batch(es) wait: after then, run \`factory run --resume ${box.run}\`\n`);
+    const waiting = left.length ? ` ${left.length} batch(es) wait:` : '';
+    out(`the agent's usage limit was reached; it resets ${box.paused}.${waiting} after then, run \`factory run --resume ${box.run}\`\n`);
   }
-  return states.every((s) => s.get().stage === 'done') ? 0 : 1;
+  return !box.paused && states.every((s) => s.get().stage === 'done') ? 0 : 1;
 }
 
-/** The run under `runs` (`name`, or the latest) with batches paused or kept from starting, and those batches. */
+/**
+ * The run under `runs` (`name`, or the latest) that a usage limit paused: `{ dir, batches }`, all its batches, when
+ * one of them is paused, or `{ dir, planning }`, the plan so far, when it paused while planning.
+ */
 function pausedRun(runs, name) {
   const names = name ? [name] : existsSync(runs) ? readdirSync(runs).sort().reverse() : [];
   for (const run of names) {
     const dir = join(runs, run);
-    if (!existsSync(join(dir, 'plan.json'))) continue;
+    if (!existsSync(join(dir, 'plan.json'))) {
+      if (existsSync(join(dir, 'planning.json'))) return { dir, planning: JSON.parse(readFileSync(join(dir, 'planning.json'), 'utf8')) };
+      continue;
+    }
     const places = readdirSync(dir).filter((d) => /^\d+$/.test(d)).sort((a, b) => a - b);
-    const batches = places.map((place) => queue(join(dir, place))).filter((s) => ['paused', 'queued'].includes(s.get().stage));
+    const batches = places.map((place) => queue(join(dir, place)));
     if (batches.some((s) => s.get().stage === 'paused')) return { dir, batches };
   }
   return undefined;
@@ -210,14 +224,16 @@ export async function answer(args, { cwd, env, out, err }, deps = {}) {
   const state = batch.get();
   const answers = (state.answers ?? 0) + 1;
   if (state.stopped === 'babysit') {
-    batch.update('answered', { stage: 'done', question: undefined, answers, answer: reply });
-    await babysitPass(box, batch, { out, err, name: `answer-${answers}`, prompt: babysitPrompt(state.pr, { question, answer: reply }) });
+    // The batch stays blocked on its question until the pass with the answer has settled it.
+    batch.update('answered', { answers, answer: reply });
+    const settled = await babysitPass(box, batch, { out, err, name: `answer-${answers}`, prompt: babysitPrompt(state.pr, { question, answer: reply }) });
+    if (settled) batch.update('done', { stage: 'done', question: undefined });
   } else {
     batch.update('answered', { stage: state.stopped ?? 'building', question: undefined, answers, answer: reply });
     await buildBatch(box, batch, { out, err, name: `answer-${answers}`, prompt: answerPrompt(state, { dir, question, answer: reply }) });
   }
   await watch(box, [batch], { out, err, parallel: 1, wait, now });
-  return endRun(join(runs, runName), cwd, batch.get().stage === 'done' ? 0 : 1);
+  return endRun(join(runs, runName), cwd, finish(box, [batch], out));
 }
 
 /** When a run ends, pauses, or a resumed or answered batch ends: its digest, from the transcripts alone, with no agent. */
@@ -230,11 +246,12 @@ function endRun(runDir, cwd, code) {
  * What every batch's container needs, once the project can run: the checkout, the runtime, the devcontainer image and
  * the shared cache. `{ error }`, starting with `:` and saying what to fix, when it can't.
  */
-function prepare({ cwd, env, git, doctor, exec, spawn }) {
+function prepare({ cwd, env, git, doctor, exec, spawn }, { warn } = {}) {
   const top = git(['rev-parse', '--show-toplevel']).trim();
   // The project may sit below the checkout's root, as example/ does here: it holds the manifest and the devcontainer.
   const problems = preconditions(cwd, { env, doctor, exec });
   if (problems.length) return { error: `:\n${problems.map((p) => `- ${p}`).join('\n')}` };
+  if (warn) warnReadiness(cwd, warn);
 
   const runtime = ['podman', 'docker'].find((program) => !exec(program, ['--version'], { env }).error);
   const image = `factory-devcontainer-${basename(cwd).toLowerCase().replace(/[^a-z0-9_.-]/g, '-')}`;
@@ -259,17 +276,25 @@ function prepare({ cwd, env, git, doctor, exec, spawn }) {
  * Ask the next-batch role, each time in a fresh container, for the batch after those planned so far, until it proposes
  * none. Resolves to `{ batches, reason }`, or `{ error }` when a session fails or proposes nothing readable.
  */
-async function plan(box, { spec, dir, out }) {
-  const batches = [];
-  for (let k = 1; k <= MAX_BATCHES; k++) {
+async function plan(box, { spec, dir, out, batches: before = [] }) {
+  const batches = [...before];
+  for (let k = batches.length + 1; k <= MAX_BATCHES; k++) {
     const planned = batches.flatMap((b) => b.items);
-    const name = `next-batch-${k}`;
+    // A session the usage limit cut short keeps its transcript; the one after a resume gets its own.
+    const name = existsSync(join(dir, `next-batch-${k}.jsonl`)) ? `next-batch-${k}-resumed` : `next-batch-${k}`;
+    const container = `factory-${box.run}-plan-${k}`.toLowerCase();
     out(`planning: asking the next-batch role for batch ${k}\n`);
     let last;
-    const status = await session(box, { dir, name, prompt: planPrompt(spec, planned), container: `factory-${box.run}-plan-${k}`, onEvent: (event) => {
+    const status = await session(box, { dir, name, prompt: planPrompt(spec, planned), container, onEvent: (event) => {
+      const limit = !box.paused && usageLimit(event);
+      if (limit) {
+        box.paused = limit.resets;
+        box.exec(box.runtime, ['stop', container], { env: box.env });
+      }
       if (event.type === 'result') last = event.result;
     } });
     const transcript = join(dir, `${name}.jsonl`);
+    if (box.paused) return { batches };
     if (status !== 0) return { error: `the next-batch role's session exited ${status}; nothing built. Read its transcript, ${transcript}` };
     const proposal = parseProposal(last ?? '');
     if (!proposal) return { error: `the next-batch role proposed no batch in its return format; nothing built. Read its transcript, ${transcript}` };
@@ -336,11 +361,15 @@ async function pool(items, size, work) {
 /**
  * Build one batch: `build` headless in its own container, or, for a paused batch, a fresh session going on from its
  * journal. Its stage follows the skills the session invokes, and its cycle the before-PR results it records; after
- * five unclean cycles its container is stopped and it's blocked. At the agent's usage limit its container is stopped
+ * `CYCLES` unclean cycles its container is stopped and it's blocked. At the agent's usage limit its container is stopped
  * and it's paused, which isn't a cycle, and no batch starts after it.
  */
 async function buildBatch(box, batch, { out, err, name: answered, prompt: given }) {
   if (box.paused) return;
+  if (batch.get().pausedIn === 'babysit' && batch.get().stage === 'paused') {
+    // Its PR was open when the limit hit: watching it again finds the events its pass didn't settle.
+    return void batch.update('resumed', { stage: 'done', question: undefined });
+  }
   const { place, spec, items, stage: was, resumes = 0 } = batch.get();
   const container = `factory-${box.run}-${place}`.toLowerCase();
   const pausedIn = was === 'paused' ? batch.get().pausedIn : undefined;
@@ -361,12 +390,7 @@ async function buildBatch(box, batch, { out, err, name: answered, prompt: given 
     const state = batch.get();
     if (state.stage === 'blocked' || state.stage === 'paused') return;
     const limit = usageLimit(event);
-    if (limit) {
-      box.paused ??= limit.resets;
-      batch.update('paused', { stage: 'paused', pausedIn: state.stage, resets: limit.resets });
-      box.exec(box.runtime, ['stop', container], { env: box.env });
-      return;
-    }
+    if (limit) return pause(box, batch, { container, limit, pausedIn: state.stage });
     for (const use of toolUses(event)) {
       if (use.name === 'Skill' && use.input?.skill) batch.update('stage', { stage: use.input.skill });
     }
@@ -378,7 +402,7 @@ async function buildBatch(box, batch, { out, err, name: answered, prompt: given 
       batch.update('cycle', { cycle, verdict, commit, findings: { ...state.findings, [commit]: { verdict, file: `code/.factory/before-pr/${commit}.md` } } });
       const clean = Object.values(batch.get().findings).some((f) => f.verdict === 'pass');
       if (cycle >= CYCLES && !clean) {
-        batch.update('blocked', { stage: 'blocked', reason: `the before-PR checkpoint wasn't clean after five cycles; the last findings: ${join(batch.dir, 'code', '.factory', 'before-pr', `${commit}.md`)}` });
+        batch.update('blocked', { stage: 'blocked', reason: `the before-PR checkpoint wasn't clean after ${CYCLES} cycles; the last findings: ${join(batch.dir, 'code', '.factory', 'before-pr', `${commit}.md`)}` });
         box.exec(box.runtime, ['stop', container], { env: box.env });
       }
     }
@@ -402,6 +426,13 @@ async function buildBatch(box, batch, { out, err, name: answered, prompt: given 
   out(`batch ${place}: done${pr ? `, ${pr}` : ''}\n`);
 }
 
+/** Pause `batch` at the agent's usage limit: stop its container, and start nothing new in the run. */
+function pause(box, batch, { container, limit, pausedIn }) {
+  box.paused ??= limit.resets;
+  batch.update('paused', { stage: 'paused', pausedIn, resets: limit.resets });
+  box.exec(box.runtime, ['stop', container], { env: box.env });
+}
+
 /**
  * Watch the PRs of `batches` that are done and still open: poll each, every few minutes, and start one babysit pass for
  * each PR with an event no pass has seen yet, `parallel` at once. A PR stops being watched when it's merged, closed or
@@ -409,7 +440,8 @@ async function buildBatch(box, batch, { out, err, name: answered, prompt: given 
  */
 async function watch(box, batches, { out, err, parallel, wait, now }) {
   const open = () => batches.filter((b) => b.get().stage === 'done' && b.get().pr && !b.get().ended);
-  for (let watched = open(); watched.length; watched = open()) {
+  // After a usage limit, the run starts no pass and stops polling: `factory run --resume` watches the PRs again.
+  for (let watched = open(); watched.length && !box.paused; watched = open()) {
     const due = [];
     for (const batch of watched) {
       const { place, pr, seen = [] } = batch.get();
@@ -429,7 +461,7 @@ async function watch(box, batches, { out, err, parallel, wait, now }) {
       } else if (events.length) due.push({ batch, events });
     }
     await pool(due, parallel, ({ batch, events }) => babysitPass(box, batch, { out, err, events }));
-    if (open().length) await wait(POLL);
+    if (open().length && !box.paused) await wait(POLL);
   }
 }
 
@@ -469,30 +501,47 @@ const FAILED = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_RE
 
 /**
  * One `babysit` pass over a batch's PR in a fresh container on its clone, for `events`, or from an answer's `prompt`.
- * The events are seen from then on. A pass whose report asks the person something blocks the batch with the question;
- * so does a PR that took its last allowed pass.
+ * Once the pass ends, its events are seen. A pass whose report asks the person something blocks the batch with the
+ * question; so does a PR that took its last allowed pass. At the usage limit the batch pauses, its events unseen.
+ * Resolves to whether the pass settled the PR's events.
  */
 async function babysitPass(box, batch, { out, err, events = [], name: given, prompt: answered }) {
+  if (box.paused) return false;
   const { place, pr, passes = 0, seen = [] } = batch.get();
   if (passes >= PASSES) {
     batch.update('blocked', { stage: 'blocked', reason: `${pr} had ${PASSES} babysit passes and still has events: ${events.map((e) => e.what).join('; ')}` });
-    return void err(`batch ${place}: blocked: ${batch.get().reason}\n`);
+    err(`batch ${place}: blocked: ${batch.get().reason}\n`);
+    return false;
   }
   const name = given ?? `babysit-${passes + 1}`;
   const transcript = join(batch.dir, `${name}.jsonl`);
-  batch.update('babysitting', { passes: passes + 1, seen: [...seen, ...events.map((e) => e.key)], events: events.map((e) => e.what) });
+  const container = `factory-${box.run}-${place}-${name}`.toLowerCase();
+  batch.update('babysitting', { passes: passes + 1, events: events.map((e) => e.what) });
   out(`batch ${place}: babysitting ${pr} (${events.length ? events.map((e) => e.what).join('; ') : 'with the answer'}) in ${box.runtime}; its transcript: ${transcript}\n`);
   let report = '';
-  const status = await session(box, { dir: batch.dir, name, prompt: answered ?? babysitPrompt(pr, { events }), container: `factory-${box.run}-${place}-${name}`.toLowerCase(), onEvent: (event) => {
+  const status = await session(box, { dir: batch.dir, name, prompt: answered ?? babysitPrompt(pr, { events }), container, onEvent: (event) => {
+    if (batch.get().stage === 'paused') return;
+    const limit = usageLimit(event);
+    if (limit) return pause(box, batch, { container, limit, pausedIn: 'babysit' });
     if (event.type === 'result') report = `${event.result ?? ''}`;
   } });
+  if (batch.get().stage === 'paused') {
+    out(`batch ${place}: its babysit pass paused at the agent's usage limit, which resets ${batch.get().resets}\n`);
+    return false;
+  }
+  const handled = { seen: [...seen, ...events.map((e) => e.key)] };
   const asks = report.match(/^asks:\s*(.+)$/m)?.[1].trim();
   if (asks && !/^none\b/i.test(asks)) {
-    batch.update('blocked', { stage: 'blocked', stopped: 'babysit', reason: 'its babysit pass asked a question', question: asks });
-    return void err(`batch ${place}: blocked on a question on ${pr}: ${asks}\n  answer it: factory answer ${box.run}/${place} "<your answer>"\n`);
+    batch.update('blocked', { ...handled, stage: 'blocked', stopped: 'babysit', reason: 'its babysit pass asked a question', question: asks });
+    err(`batch ${place}: blocked on a question on ${pr}: ${asks}\n  answer it: factory answer ${box.run}/${place} "<your answer>"\n`);
+    return false;
   }
-  if (status !== 0) return void err(`batch ${place}: the babysit pass exited ${status}; read its transcript, ${transcript}\n`);
-  batch.update('babysat', { report });
+  if (status !== 0) {
+    err(`batch ${place}: the babysit pass exited ${status}; read its transcript, ${transcript}\n`);
+    return false;
+  }
+  batch.update('babysat', { ...handled, report });
+  return true;
 }
 
 /**
@@ -604,6 +653,13 @@ function preconditions(top, { env, doctor, exec }) {
     problems.push('no container runtime: install podman or docker');
   }
   return problems;
+}
+
+/** Print readiness's findings as warnings: they never stop a run (decision 23). `--quick`, so it runs no command. */
+function warnReadiness(dir, warn) {
+  const { findings } = readiness(dir, { quick: true });
+  if (!findings.length) return;
+  warn(`readiness: ${findings.length} finding(s), as warnings; the run goes on (factory readiness tells more):\n${findings.map(({ message, fix }) => `- ${message}; fix: ${fix}`).join('\n')}\n`);
 }
 
 /** The prompt a batch's session starts from: build, handed this batch, with no person to ask. */

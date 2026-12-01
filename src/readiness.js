@@ -41,7 +41,7 @@ const LOW_COVERAGE = 60;
 export function readinessCommand(args, { cwd, run = runCommand, gh = ghIn(cwd), out }) {
   const quick = args.includes('--quick');
   const report = readiness(cwd, { quick, run, gh });
-  const findings = report.findings.sort((a, b) => RANKS.indexOf(a.id) - RANKS.indexOf(b.id));
+  const { findings } = report;
   out(`readiness: ${findings.length ? `${findings.length} findings, most limiting first` : 'no findings'}\n`);
   findings.forEach(({ message, fix }, i) => out(`${i + 1}. ${message}; fix: ${fix}\n`));
   for (const line of report.facts) out(`${line}\n`);
@@ -50,8 +50,11 @@ export function readinessCommand(args, { cwd, run = runCommand, gh = ghIn(cwd), 
   return 0;
 }
 
-/** The project's findings, the facts it reports beside them, what --quick skipped, and what couldn't be checked. */
-function readiness(dir, { quick, run, gh }) {
+/**
+ * The project's findings, most limiting first, the facts it reports beside them, what --quick skipped, and what
+ * couldn't be checked. `--quick` needs neither `run` nor `gh`.
+ */
+export function readiness(dir, { quick, run, gh }) {
   const findings = [];
   const facts = [];
   const skipped = [];
@@ -112,6 +115,7 @@ function readiness(dir, { quick, run, gh }) {
 
   const tools = externalTools(dir);
   facts.push(`external tools: ${tools.length ? tools.join(', ') : 'none configured'}`);
+  findings.sort((a, b) => RANKS.indexOf(a.id) - RANKS.indexOf(b.id));
   return { findings, facts, skipped, unknown };
 }
 
