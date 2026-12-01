@@ -3,6 +3,7 @@
 import { beforePr } from '../src/before-pr.js';
 import { doctorCommand } from '../src/doctor.js';
 import { AXES, reviewCommand } from '../src/review.js';
+import { readinessCommand } from '../src/readiness.js';
 import { roles } from '../src/roles.js';
 import { findShadowed } from '../src/shadowing.js';
 
@@ -20,9 +21,13 @@ commands:
   find-shadowed <skill>…
                      name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
-                     run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session`;
+                     run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session
+  readiness [--quick]
+                     report what this project lacks for agents to build good code, most limiting first, and exit 0;
+                     it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
+                     --quick runs none of them`;
 
-const COMMANDS = { doctor: doctorCommand, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand };
+const COMMANDS = { doctor: doctorCommand, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, readiness: readinessCommand };
 
 const [command, ...args] = process.argv.slice(2);
 const io = { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) };

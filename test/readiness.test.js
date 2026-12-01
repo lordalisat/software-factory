@@ -1,0 +1,166 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { project, validManifest } from './fixtures.js';
+import { readinessCommand } from '../src/readiness.js';
+
+/** A fake runner that records each command it's given and returns `result` for it: a passing run in a second. */
+const runner = (result = () => ({ status: 0, ms: 1000 })) => {
+  const calls = [];
+  return { calls, run: (command, dir) => (calls.push(command), result(command, dir)) };
+};
+
+/** A fake gh for a repo whose default branch, main, has `rules`. */
+const ghWith = (rules) => (args) => {
+  const key = args.join(' ');
+  if (key.startsWith('repo view')) return 'main\n';
+  if (key === 'api repos/{owner}/{repo}/rules/branches/main') return JSON.stringify(rules);
+  throw new Error(`unexpected gh ${key}`);
+};
+/** A runner that really runs the command, for the tests that read what it writes. */
+const realRun = (command, dir) => ({ status: spawnSync('sh', ['-c', command], { cwd: dir }).status, ms: 0 });
+const RULESET = [{ type: 'pull_request', ruleset_id: 1 }];
+
+/** `factory readiness <args>` on the project in `dir`: its exit code and what it printed. */
+function readiness(dir, args = [], { run = runner().run, gh = ghWith(RULESET) } = {}) {
+  let out = '';
+  const status = readinessCommand(args, { cwd: dir, run, gh, out: (s) => (out += s), err: (s) => (out += s) });
+  return { status, out, findings: out.split('\n').filter((l) => /^\d+\. /.test(l)) };
+}
+
+test('a project without a devcontainer, lint, tests or coverage names each with a fix, and exits zero (A23)', () => {
+  const { status, findings } = readiness(project());
+
+  assert.equal(status, 0);
+  for (const lacking of [/no devcontainer/, /check runs no linter/, /no tests/, /no coverage role/]) {
+    const line = findings.find((f) => lacking.test(f));
+    assert.ok(line, `no finding matches ${lacking} in:\n${findings.join('\n')}`);
+    assert.match(line, /; fix: \S/);
+  }
+});
+
+test("on example/, every finding is one the example really lacks: no linter, typecheck, end-to-end tests, format check, standards or glossary", () => {
+  // A copy, so the coverage report the fake writes doesn't race example.test.js's real one.
+  const example = mkdtempSync(join(tmpdir(), 'factory-example-'));
+  cpSync(fileURLToPath(new URL('../example/', import.meta.url)), example, { recursive: true });
+  mkdirSync(join(example, 'reports'), { recursive: true });
+  const { run, calls } = runner((command, dir) => {
+    if (command === './coverage') writeFileSync(join(dir, 'reports', 'lcov.info'), 'SF:server.js\nLF:10\nLH:9\nend_of_record\n');
+    return { status: 0, ms: 1000 };
+  });
+
+  const { findings } = readiness(example, [], { run });
+
+  assert.deepEqual(findings, [
+    '1. check runs no linter; fix: add a linter and run it from ./check, failing on warnings',
+    '2. check runs no typecheck; fix: add a typechecker (or a compiler) and run it from ./check',
+    '3. no end-to-end tests, though the run contract has a UI; fix: add end-to-end tests in an e2e/ folder that drive the UI, and run them from check',
+    '4. check runs no format check; fix: add a formatter and run its check mode from ./check',
+    '5. no CODING_STANDARDS.md; fix: add CODING_STANDARDS.md with the rules code review holds code to',
+    '6. no GLOSSARY.md; fix: add GLOSSARY.md with the domain terms agents should name things by',
+  ]);
+  assert.deepEqual(calls, ['./check', 'node --test test/page.test.js', './coverage']);
+});
+
+test('findings are ranked most limiting first: no tests before no devcontainer before no ruleset before no glossary', () => {
+  const { findings } = readiness(project(), [], { gh: ghWith([]) });
+
+  const rank = (pattern) => findings.findIndex((f) => pattern.test(f));
+  const order = [/no tests/, /no devcontainer/, /no ruleset/, /no linter/, /no coverage role/, /no GLOSSARY/].map(rank);
+  assert.ok(order.every((i) => i >= 0), findings.join('\n'));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.match(findings[0], /^1\. no tests;/);
+});
+
+test('it times check and test one once each, and a slow test one or a failing check is a finding', () => {
+  const dir = project(undefined, { 'test/a.test.js': "test('a', () => {})" });
+  const { run, calls } = runner((command) => (command === './check' ? { status: 2, ms: 3000 } : { status: 0, ms: 45_000 }));
+
+  const { out, findings } = readiness(dir, [], { run });
+
+  assert.deepEqual(calls, ['./check', './check --one test/a.test.js']);
+  assert.match(out, /^check: 3\.0s, failing with exit 2$/m);
+  assert.match(out, /^test one: 45\.0s \(\.\/check --one test\/a\.test\.js\)$/m);
+  assert.ok(findings.some((f) => /check fails \(exit 2\); fix: make \.\/check pass/.test(f)), findings.join('\n'));
+  assert.ok(findings.some((f) => /test one takes 45\.0s; fix:/.test(f)), findings.join('\n'));
+});
+
+test('tests are counted by kind, from their paths', () => {
+  const dir = project(undefined, {
+    'test/a.test.js': "test('a', () => {}); test('b', () => {})",
+    'test/integration/db.test.js': "it('c', () => {})",
+    'e2e/home.spec.ts': "test('d', async () => {})",
+  });
+
+  const { out } = readiness(dir, ['--quick']);
+
+  assert.match(out, /^tests: 2 unit, 1 integration, 1 end-to-end, in 3 files$/m);
+});
+
+test('line coverage comes from the coverage role, its report read as lcov or Cobertura', () => {
+  const manifest = (report) =>
+    validManifest.replace('  ui: [390, 1280]', `  ui: [390, 1280]\n  coverage: { command: ./coverage, report: ${report} }`);
+  const lcov = project(manifest('lcov.info'), { coverage: 'printf "SF:a.js\\nLF:10\\nLH:4\\nend_of_record\\n" > lcov.info' });
+  const cobertura = project(manifest('cobertura.xml'), { coverage: `echo '<coverage line-rate="0.9" branch-rate="0">' > cobertura.xml` });
+
+  const low = readiness(lcov, [], { run: realRun });
+  const high = readiness(cobertura, [], { run: realRun });
+
+  assert.match(low.out, /^coverage: 40% of lines \(lcov\.info\)$/m);
+  assert.ok(low.findings.some((f) => /the tests cover 40% of lines; fix:/.test(f)), low.findings.join('\n'));
+  assert.match(high.out, /^coverage: 90% of lines \(cobertura\.xml\)$/m);
+  assert.ok(!high.findings.some((f) => /coverage/.test(f)), high.findings.join('\n'));
+});
+
+test('--quick runs no project command, and says which findings it skipped', () => {
+  const dir = project(undefined, { 'test/a.test.js': "test('a', () => {})" });
+  const { run, calls } = runner();
+  const gh = () => assert.fail('gh ran');
+
+  const { status, out } = readiness(dir, ['--quick'], { run, gh });
+
+  assert.equal(status, 0);
+  assert.deepEqual(calls, []);
+  assert.match(
+    out,
+    /^skipped, as --quick runs no command: whether check passes and how long it takes; how long test one takes; the ruleset on the default branch$/m,
+  );
+});
+
+test("when gh can't tell whether the default branch has a ruleset, it says so rather than reporting a finding", () => {
+  const gh = () => {
+    throw Object.assign(new Error('gh exited 4'), { stderr: 'gh auth login required\n' });
+  };
+
+  const { status, out, findings } = readiness(project(), [], { gh });
+
+  assert.equal(status, 0);
+  assert.ok(!findings.some((f) => /ruleset/.test(f)));
+  assert.match(out, /^not checked: the ruleset on the default branch, as gh failed: gh auth login required$/m);
+});
+
+test('configured external tools are listed, not reported as findings', () => {
+  const dir = project(undefined, {
+    'sonar-project.properties': 'sonar.projectKey=x',
+    'codecov.yml': 'coverage: {}',
+    '.coderabbit.yaml': 'reviews: {}',
+  });
+
+  const { out, findings } = readiness(dir, ['--quick']);
+
+  assert.match(out, /^external tools: SonarQube, Codecov, CodeRabbit$/m);
+  assert.ok(!findings.some((f) => /SonarQube|Codecov|CodeRabbit/.test(f)));
+});
+
+test('factory readiness --quick on the CLI prints its findings and exits zero', () => {
+  const bin = fileURLToPath(new URL('../bin/factory.js', import.meta.url));
+
+  const { status, stdout } = spawnSync(process.execPath, [bin, 'readiness', '--quick'], { cwd: project(), encoding: 'utf8' });
+
+  assert.equal(status, 0);
+  assert.match(stdout, /^readiness: \d+ findings, most limiting first\n1\. no tests;/);
+});
