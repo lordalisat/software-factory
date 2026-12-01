@@ -4,10 +4,14 @@
 
 **Blocked by:** 26 (The `coverage` role).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] On a project without a devcontainer, lint, tests or coverage, it names each with a fix, and exits zero (A23)
-- [ ] On `example/`, every finding it prints is one the example really lacks
-- [ ] Findings are ranked, most limiting first
-- [ ] `--quick` runs no project command, and says which findings it skipped
-- [ ] Configured external tools (such as SonarQube, Codecov, CodeRabbit) are listed, not reported as findings
+- [x] On a project without a devcontainer, lint, tests or coverage, it names each with a fix, and exits zero (A23)
+- [x] On `example/`, every finding it prints is one the example really lacks
+- [x] Findings are ranked, most limiting first
+- [x] `--quick` runs no project command, and says which findings it skipped
+- [x] Configured external tools (such as SonarQube, Codecov, CodeRabbit) are listed, not reported as findings
+
+## Comments
+
+- 2026-12-01: Built `factory readiness [--quick]` (`src/readiness.js`). Findings, ranked by a fixed order (no tests, check fails, check doesn't run the tests, no CI running check, no devcontainer, no ruleset, no linter, no typecheck, coverage, slow test one, no end-to-end tests with a UI, no format check, slow check, CODING_STANDARDS.md, GLOSSARY.md), print one line each as `N. <finding>; fix: <fix>`; then facts (tests by kind and count, check and test-one times, line coverage from the lcov or Cobertura report), configured external tools (listed, never findings), and what `--quick` skipped. It always exits 0. Lint/format/typecheck/tests are read from the check command, its script and the package.json scripts it calls; test kinds from test file paths. It runs check, test one (on the first test file) and coverage once each, and asks `gh` for the default branch's rules; when gh can't tell (no auth, private repo on a free plan) it prints `not checked:` instead of a finding. Tests use an injected runner and gh. Left for a human: the ruleset query against a real GitHub repo was only exercised here as a 403 from this repo's plan; on example/ it asks about the containing repo's default branch.
