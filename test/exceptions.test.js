@@ -1,9 +1,7 @@
 import { test } from 'node:test';
-import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { doctor, project, validManifest, ruleResult } from './fixtures.js';
+import { doctor as runDoctor } from '../src/doctor.js';
+import { home, project, validManifest, ruleResult } from './fixtures.js';
 
 const withExceptions = (...lines) => `${validManifest}exceptions:\n${lines.join('\n')}\n`;
 const excusingRunContract = withExceptions('  - rule: run contract', '    reason: the client owns the scripts');
@@ -47,21 +45,25 @@ test('an exception naming no rule a project can be excused from fails', () => {
   });
 });
 
-/** A git repo whose origin/main holds `base` as the manifest, with `head` in the working tree. */
+/**
+ * A project with `head` as its manifest, and a fake git whose origin/main holds `base` as the manifest
+ * (no manifest when `base` is null).
+ */
 function repo(base, head) {
-  const dir = project(base);
-  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { stdio: 'ignore' });
-  git('init', '-q', '-b', 'main');
-  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'base');
-  git('add', '-A');
-  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'base');
-  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  writeFileSync(join(dir, 'factory.yaml'), head);
-  return dir;
+  const dir = project(head);
+  const git = (args) => {
+    const key = args.join(' ');
+    if (key === 'rev-parse --verify --quiet refs/remotes/origin/main') return 'b'.repeat(40);
+    if (key === 'show refs/remotes/origin/main:./factory.yaml' && base !== null) return base;
+    throw new Error(`git ${key} failed`);
+  };
+  return { dir, git };
 }
+const doctorIn = ({ dir, git }) => runDoctor(dir, { home: home(), git });
+const exceptionsIn = (r) => doctorIn(r).find((x) => x.rule === 'accepted exceptions');
 
 test('adding an exception compared with the default branch fails the doctor (A14)', () => {
-  const result = ruleResult(repo(validManifest, excusingRunContract), 'accepted exceptions');
+  const result = exceptionsIn(repo(validManifest, excusingRunContract));
 
   assert.equal(result.status, 'fail');
   assert.deepEqual(result.problems, [
@@ -74,13 +76,31 @@ test('adding an exception compared with the default branch fails the doctor (A14
 });
 
 test('removing an exception compared with the default branch passes (A14)', () => {
-  const results = doctor(repo(excusingRunContract, validManifest));
+  const results = doctorIn(repo(excusingRunContract, validManifest));
 
   assert.ok(results.every((r) => r.status === 'pass'));
 });
 
 test('keeping an exception the default branch has passes', () => {
-  const result = ruleResult(repo(excusingRunContract, excusingRunContract), 'accepted exceptions');
+  const result = exceptionsIn(repo(excusingRunContract, excusingRunContract));
 
   assert.equal(result.status, 'pass');
+});
+
+test("a default branch without a manifest, or with broken YAML, excuses nothing", () => {
+  for (const base of [null, 'exceptions: [unclosed\n']) {
+    const result = exceptionsIn(repo(base, excusingRunContract));
+    assert.equal(result.status, 'fail');
+    assert.match(result.problems[0].message, /origin\/main doesn't; the list can only shrink/);
+  }
+});
+
+test('outside a git repo there is no default branch to compare with, so the exceptions pass', () => {
+  assert.equal(ruleResult(project(excusingRunContract), 'accepted exceptions').status, 'pass');
+});
+
+test("an exception without a reason doesn't excuse its rule", () => {
+  const result = ruleResult(project(withExceptions('  - rule: run contract'), { seed: null }), 'run contract');
+
+  assert.equal(result.status, 'fail');
 });

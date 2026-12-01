@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { shownResults } from './fixtures.js';
 
 // babysit (spec decisions 10, 27, 30): watches one PR. Every test stubs gh and git on PATH: none touches a real PR.
 const SKILL = new URL('../skills/babysit/', import.meta.url).pathname;
@@ -254,25 +255,7 @@ test('bad arguments get the usage', () => {
   }
 });
 
-const RESULTS = `before-pr: pass
-commit: ${HEAD}
-spec: docs/specs/search.md
-
-## Check
-pass
-
-## Standards
-No findings.
-
-## Spec
-No findings.
-
-## Experience
-nothing to review
-
-## Security
-security: pass
-`;
+const RESULTS = shownResults({ head: HEAD });
 
 test("open.js --edit replaces only the PR's evidence, with passing results for its head commit (A16)", () => {
   const gh = github();
@@ -288,7 +271,7 @@ test("open.js --edit replaces only the PR's evidence, with passing results for i
 });
 
 test("open.js --edit refuses results not for the PR's head, or failed ones, and edits nothing", () => {
-  for (const results of [RESULTS.replace(HEAD, 'd'.repeat(40)), RESULTS.replace('before-pr: pass', 'before-pr: fail')]) {
+  for (const results of [shownResults({ head: 'd'.repeat(40) }), shownResults({ head: HEAD, verdict: 'fail' })]) {
     const gh = github();
     const { status, stderr } = gh.open('--edit', '7', '--results', gh.file('results.md', results));
     assert.equal(status, 1);

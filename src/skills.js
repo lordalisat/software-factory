@@ -2,55 +2,50 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { parse } from 'yaml';
-import { PACKS, packNames, packTemplate } from './packs.js';
+import { thisRelease } from './release.js';
 
 export const LOCK = 'skills-lock.json';
 const INSTALLED = join('.agents', 'skills');
 
 /** Where a project installs this release's owned skills from: this repo, at the release's tag. */
 const OWNED_SOURCE = 'lordalisat/software-factory';
-const RELEASE = `v${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}`;
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
-const SKILLS = join(ROOT, 'skills');
 /** The owned skills under skills/ that are the factory's (spec decision 3); the rest are the backbone's. */
 const FACTORY_OWNED = ['babysit', 'build', 'open-pr'];
 
 /**
- * The upstream skills this release pins: `{ name, part, source, commit, skill? }` each,
- * from pins.yaml for the backbone and the factory, and from each pack template under `packs`.
- */
-export const pins = (packs = PACKS) => [
-  ...parse(readFileSync(new URL('../pins.yaml', import.meta.url), 'utf8')),
-  ...packNames(packs).flatMap((name) => packTemplate(name, packs).pins),
-];
-
-/**
- * The skills a project on pack `pack` must lock: the backbone's, the factory's and the pack's,
- * upstream pins first, then the owned skills, each `{ name, part, source, ref, path, hash }`:
+ * The skills a project on pack `pack` must lock, for `release` (release.js): the backbone's, the factory's and
+ * the pack's, upstream pins first, then the owned skills, each `{ name, part, source, ref, path, hash }`:
  * installed from this repo at the release's tag, with the content of the release's own folder.
  */
-export function pinsFor(pack, packs = PACKS) {
-  const template = packTemplate(pack, packs);
-  const ours = existsSync(SKILLS) ? readdirSync(SKILLS).filter((name) => existsSync(join(SKILLS, name, 'SKILL.md'))) : [];
+export function pinsFor(pack, release = thisRelease()) {
+  const template = release.packs[pack];
+  const skills = join(release.root, 'skills');
+  const owned = (folder, names, part) =>
+    [...names].sort().map((name) => ({
+      name,
+      part,
+      source: OWNED_SOURCE,
+      ref: release.ref,
+      path: relative(release.root, join(folder, name)).split(sep).join('/'),
+      hash: folderHash(join(folder, name)),
+    }));
   return [
-    ...pins(packs).filter(({ part }) => ['backbone', 'factory', pack].includes(part)),
-    ...owned(SKILLS, ours.filter((name) => !FACTORY_OWNED.includes(name)), 'backbone'),
-    ...owned(SKILLS, ours.filter((name) => FACTORY_OWNED.includes(name)), 'factory'),
+    ...release.pins.filter(({ part }) => ['backbone', 'factory', pack].includes(part)),
+    ...owned(skills, release.skills.filter((name) => !FACTORY_OWNED.includes(name)), 'backbone'),
+    ...owned(skills, release.skills.filter((name) => FACTORY_OWNED.includes(name)), 'factory'),
     ...owned(join(template.dir, 'skills'), template.owned, pack),
   ];
 }
 
-const owned = (folder, names, part) =>
-  [...names].sort().map((name) => ({
-    name,
-    part,
-    source: OWNED_SOURCE,
-    ref: RELEASE,
-    path: relative(ROOT, join(folder, name)).split(sep).join('/'),
-    hash: folderHash(join(folder, name)),
-  }));
+/**
+ * The lock entry the skills CLI writes when it installs `pin`, one of `pinsFor`'s: an entry `lockProblems` accepts.
+ * An upstream pin's entry has no `computedHash`: that's the installed content's hash, which the release doesn't know.
+ */
+export function lockEntry(pin) {
+  return pin.ref
+    ? { source: pin.source, ref: pin.ref, sourceType: 'github', skillPath: `${pin.path}/SKILL.md`, computedHash: pin.hash }
+    : { source: pin.source, ref: pin.commit, commit: pin.commit, sourceType: 'github', ...(pin.skill && { skillName: pin.skill }) };
+}
 
 /** The lock's skills by name, or a problem when it's missing or unreadable. */
 export function readLock(dir) {

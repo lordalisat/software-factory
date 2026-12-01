@@ -4,11 +4,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 
-/** Where this release's pack templates live. */
-export const PACKS = fileURLToPath(new URL('../packs/', import.meta.url));
 const TEMPLATE = 'pack.yaml';
 
 /** The factory's roles a pack fills, required unless optional. */
@@ -16,17 +13,18 @@ export const ROLES = ['next-batch', 'implement', 'close', 'spec-check'];
 const OPTIONAL_ROLES = ['spec-check'];
 
 /** The packs this release ships: each folder under `root` with a pack template. */
-export const packNames = (root = PACKS) =>
+export const packNames = (root) =>
   readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, TEMPLATE)))
     .map((entry) => entry.name)
     .sort();
 
 /**
- * Pack `name`'s template: `{ name, dir, pins, roles, setup, setupCheck, owned }`,
+ * Pack `name`'s template, from the packs folder `root`: `{ name, dir, pins, roles, setup, setupCheck, owned }`,
  * its pins with the pack's name as their part, and `owned` the skills under its skills/ folder.
+ * Read it through a release (release.js) rather than calling this.
  */
-export function packTemplate(name, root = PACKS) {
+export function packTemplate(name, root) {
   const dir = join(root, name);
   const template = parse(readFileSync(join(dir, TEMPLATE), 'utf8'));
   const skills = join(dir, 'skills');
@@ -70,18 +68,17 @@ export function roleProblems({ name, pins, roles, owned }) {
   return [...missing, ...unfilled, ...unknown];
 }
 
-/** Run pack `name`'s setup step in the project at `dir`, with `args`. */
-export function setupStep(name, dir, args = [], root = PACKS) {
-  const pack = packTemplate(name, root);
+/** Run the setup step of `pack`, a pack template, in the project at `dir`, with `args`. */
+export function setupStep(pack, dir, args = []) {
   execFileSync(resolve(pack.dir, pack.setup), args, { cwd: dir, stdio: 'ignore' });
 }
 
 /**
- * Problems from pack `name`'s setup check, run in the project at `dir`. On failure it prints each problem
- * on a line, with its fix on the next line after `fix:`; a problem without one gets "run the setup step".
+ * Problems from the setup check of `pack`, a pack template, run in the project at `dir`. On failure it prints each
+ * problem on a line, with its fix on the next line after `fix:`; a problem without one gets "run the setup step".
  */
-export function setupProblems(name, dir, root = PACKS) {
-  const pack = packTemplate(name, root);
+export function setupProblems(pack, dir) {
+  const { name } = pack;
   try {
     execFileSync(resolve(pack.dir, pack.setupCheck), [], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     return [];

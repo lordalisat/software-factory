@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Open the PR for HEAD (spec decision 9), or update an open PR's evidence (decision 10, for babysit):
-//   open.js --title <title> --body <draft.md> --results <results.md> [--closing <closing-lines file>]
-//   open.js --edit <PR> --results <results.md>
+//   open.js --title <title> --body <draft.md> --results <results.json> [--closing <closing-lines file>]
+//   open.js --edit <PR> --results <results.json>
+// The results are what `factory before-pr show --json` printed: the CLI owns their format, so this reads
+// only its fields, never the results' lines.
 // The draft is the repo's PR template with its prose filled in. open.js fills two sections and leaves
 // the rest as written: `## Evidence` gets the before-PR results, which must have passed on HEAD, and
 // `## Batch` gets a `Spec:` line (none when the results' spec is none) and close's lines, copied;
@@ -14,8 +16,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 
-const USAGE = `usage: open.js --title <title> --body <draft.md> --results <results.md> [--closing <file>]
-       open.js --edit <PR> --results <results.md>`;
+const USAGE = `usage: open.js --title <title> --body <draft.md> --results <results.json> [--closing <file>]
+       open.js --edit <PR> --results <results.json>`;
 const fail = (message, code = 1) => {
   console.error(message);
   process.exit(code);
@@ -32,11 +34,15 @@ try {
 const { title, body: draft, results: resultsFile, closing: closingFile, edit: pr } = values;
 if (!resultsFile || (pr ? title || draft || closingFile : !title || !draft)) fail(USAGE, 2);
 
-const results = readFileSync(resultsFile, 'utf8').trim();
-const commit = results.match(/^commit: (\S+)$/m)?.[1];
-const spec = results.match(/^spec: (\S+)$/m)?.[1];
+let results;
+try {
+  results = JSON.parse(readFileSync(resultsFile, 'utf8'));
+} catch {
+  fail(`${resultsFile} isn't what \`factory before-pr show --json\` prints: save its output and pass that`);
+}
+const { commit, spec, passed } = results;
 // The results' own headings go one level down, so they sit inside `## Evidence`.
-const evidence = results.replace(/^(#+ )/gm, '#$1');
+const evidence = results.text.trim().replace(/^(#+ )/gm, '#$1');
 
 /** Replace the content of `## <heading>` up to the next `## ` heading, or append the section; drop it when `content` is empty. */
 function section(text, heading, content) {
@@ -49,7 +55,7 @@ function section(text, heading, content) {
 /** Refuse results that aren't for `head` or didn't pass. `where` names the head, such as "HEAD" or "PR 7's head". */
 function requirePassingFor(head, where, fix) {
   if (commit !== head) fail(`${resultsFile} holds before-PR results for ${commit ?? 'no commit'}, not ${where} ${head}: ${fix}`);
-  if (!results.startsWith('before-pr: pass\n')) fail(`the before-PR checkpoint failed on ${where} ${head}; only passing results open a PR or update its evidence`);
+  if (!passed) fail(`the before-PR checkpoint failed on ${where} ${head}; only passing results open a PR or update its evidence`);
 }
 
 /** gh's stdout, or `{ why }` when it failed. */
@@ -74,7 +80,7 @@ const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).tr
 requirePassingFor(head, 'HEAD', 'run the before-PR checkpoint on HEAD');
 
 const closing = closingFile ? readFileSync(closingFile, 'utf8').trim() : '';
-const batch = [spec && spec !== 'none' ? `Spec: ${spec}` : '', closing].filter(Boolean).join('\n\n');
+const batch = [spec ? `Spec: ${spec}` : '', closing].filter(Boolean).join('\n\n');
 
 const body = `${section(section(readFileSync(draft, 'utf8'), 'Evidence', evidence), 'Batch', batch).trimEnd()}\n`;
 writeFileSync(draft, body);

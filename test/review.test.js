@@ -200,14 +200,14 @@ test('the experience review starts from only REVIEW.md, the diff and the spec wh
   assert.match(prompt, /Your input, and nothing else:\n- The diff: `git diff main\.\.\.HEAD`.*\n- The spec: `specs\/login\.md`\.\n/);
 });
 
-test('the experience review runs the app, so Claude Code and Codex may run commands for it', () => {
+test('the experience review runs the app, so its session may run commands; the others only read', () => {
   const stub = stubs();
   factoryReview(project(), stub, ['experience-review', '--agent', 'claude-code']);
-  factoryReview(project(), stub, ['experience-review', '--agent', 'codex']);
-  const [claude, codex] = stub.calls();
+  factoryReview(project(), stub, ['security', '--agent', 'claude-code']);
+  const [experience, security] = stub.calls().map((c) => c.args[c.args.indexOf('--allowedTools') + 1]);
 
-  assert.equal(claude.args[claude.args.indexOf('--allowedTools') + 1], 'Read,Grep,Glob,Write,Bash');
-  assert.deepEqual(codex.args.slice(0, 5), ['exec', '--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true']);
+  assert.match(experience, /Write,Bash$/);
+  assert.doesNotMatch(security, /Write/);
 });
 
 test('in CI, the experience review is skipped: it runs the app, which only a local review does', () => {
@@ -225,16 +225,6 @@ test('the spec review needs a spec', () => {
 
   assert.equal(status, 2);
   assert.match(stderr, /the spec-review review needs a spec: factory review spec-review <spec-path>/);
-});
-
-test('Claude Code and Codex review read-only', () => {
-  const stub = stubs();
-  factoryReview(project(), stub, ['security', '--agent', 'claude-code']);
-  factoryReview(project(), stub, ['security', '--agent', 'codex']);
-  const [claude, codex] = stub.calls();
-
-  assert.equal(claude.args[claude.args.indexOf('--allowedTools') + 1], 'Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)');
-  assert.deepEqual(codex.args.slice(0, 3), ['exec', '--sandbox', 'read-only']);
 });
 
 test('the axes are the names the review skills give their fallback', () => {

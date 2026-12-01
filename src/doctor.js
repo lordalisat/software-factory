@@ -1,36 +1,69 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { parse } from 'yaml';
+import { gitIn } from './git.js';
 import { programOf, whyNotRunnable } from './commands.js';
-import { packTemplate, PACKS, roleProblems, setupProblems } from './packs.js';
+import { roleProblems, setupProblems } from './packs.js';
+import { thisRelease, WORKFLOW_TEMPLATE as TEMPLATE } from './release.js';
 import { shadowingProblems } from './shadowing.js';
 import { hashProblems, lockProblems, mirrorProblems, pinsFor, readLock } from './skills.js';
-import { COMMAND_ROLES, MANIFEST as FILE, about, readManifest, validate } from './manifest.js';
+import { COMMAND_ROLES, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
+
+const MARKS = { pass: '✓', fail: '✗', warn: '!', skip: '-', excused: '~' };
+
+/**
+ * `factory doctor [--session-start]` in the project at `cwd`, with the personal skills folders under `env.HOME`:
+ * one line per conformance rule, exiting 1 when one fails. With --session-start it prints only failures and
+ * warnings, as the JSON Claude Code's and Codex's SessionStart hooks read (spec decision 14): the person sees
+ * systemMessage, the agent additionalContext. It then exits 0 whatever the doctor finds, so it never blocks
+ * the session; CI is the enforcement.
+ */
+export function doctorCommand(args, { cwd, env, out }) {
+  const results = doctor(cwd, { home: env.HOME || homedir() });
+  const failed = results.some((r) => r.status === 'fail');
+  const lines = results.flatMap(({ rule, status, reason, problems }) => {
+    if (status === 'skip') return [`${MARKS.skip} ${rule}: skipped`];
+    if (status === 'excused') return [`${MARKS.excused} ${rule}: excused, ${reason}`];
+    if (!problems.length) return [`${MARKS[status]} ${rule}`];
+    return problems.map(({ message, fix }) => `${MARKS[status]} ${rule}: ${message}\n    fix: ${fix}`);
+  });
+  if (!args.includes('--session-start')) {
+    for (const line of lines) out(`${line}\n`);
+    return failed ? 1 : 0;
+  }
+  const report = lines.filter((line) => line.startsWith(MARKS.fail) || line.startsWith(MARKS.warn)).join('\n');
+  if (report) {
+    const summary = failed ? 'this project fails a conformance rule, so CI will too' : 'warnings';
+    const output = {
+      systemMessage: `factory doctor: ${summary}\n${report}`,
+      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: `At session start, factory doctor reported:\n${report}` },
+    };
+    out(`${JSON.stringify(output)}\n`);
+  }
+  return 0;
+}
 
 /**
  * Verify the project in `dir` against its pinned release: one result per conformance rule,
  * each `{ rule, status: 'pass' | 'fail' | 'warn' | 'skip' | 'excused', problems }`.
  * A warning never fails the doctor. `home` is the home folder that holds the personal skills folders,
- * and `packs` is where the release's pack templates live.
+ * `release` is the release to verify against (release.js), and `git(args)` returns git's stdout in `dir`.
  */
-export function doctor(dir, { home = homedir(), packs = PACKS } = {}) {
+export function doctor(dir, { home = homedir(), release = thisRelease(), git = gitIn(dir) } = {}) {
   const { manifest, problem } = readManifest(dir);
   if (problem) return [result('manifest', [problem]), skip('manifest schema'), ...RULES.map(({ rule }) => skip(rule))];
 
-  const schemaProblems = validate(manifest);
-  const sectionValid = (section) =>
-    !schemaProblems.some(({ key }) => key === FILE || key === section || key.startsWith(`${section}.`));
-  const excused = new Map(sectionValid('exceptions') ? (manifest.exceptions ?? []).map((e) => [e.rule, e.reason]) : []);
+  const schemaProblems = validate(manifest, release);
+  const valid = (section) => sectionValid(schemaProblems, section);
+  const excused = new Map(valid('exceptions') ? (manifest.exceptions ?? []).map((e) => [e.rule, e.reason]) : []);
   return [
     result('manifest', []),
     result('manifest schema', schemaProblems),
     ...RULES.map(({ rule, needs, warns, problems }) => {
       if (excused.has(rule) && EXCUSABLE.includes(rule)) return { rule, status: 'excused', reason: excused.get(rule), problems: [] };
-      return !needs || sectionValid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, packs }), warns) : skip(rule);
+      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, release, git }), warns) : skip(rule);
     }),
   ];
 }
@@ -44,7 +77,7 @@ const RULES = [
   {
     rule: 'skills lock',
     needs: 'pack',
-    problems: (pack, dir, { packs }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, packs))),
+    problems: (pack, dir, { release }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, release))),
   },
   { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
   {
@@ -53,10 +86,10 @@ const RULES = [
     problems: (agents, dir) =>
       agents.includes('claude-code') ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
   },
-  { rule: 'pack roles', needs: 'pack', problems: (pack, _, { packs }) => roleProblems(packTemplate(pack, packs)) },
-  { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { packs }) => setupProblems(pack, dir, packs) },
-  { rule: 'CI workflow', needs: 'factory', problems: (release, dir) => workflowProblems(release, dir) },
-  { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir) => acceptedExceptions(exceptions, dir) },
+  { rule: 'pack roles', needs: 'pack', problems: (pack, _, { release }) => roleProblems(release.packs[pack]) },
+  { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { release }) => setupProblems(release.packs[pack], dir) },
+  { rule: 'CI workflow', needs: 'factory', problems: (version, dir, { release }) => workflowProblems(version, dir, release) },
+  { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir, { git }) => acceptedExceptions(exceptions, dir, git) },
   {
     rule: 'shadowing',
     warns: true,
@@ -77,7 +110,7 @@ const EXCUSABLE = RULES.filter(({ rule, warns }) => rule !== EXCEPTIONS && !warn
  * Problems with the accepted exceptions: each must name a rule that can be excused,
  * and none may be new compared with the default branch, so the list only shrinks.
  */
-function acceptedExceptions(exceptions, dir) {
+function acceptedExceptions(exceptions, dir, git) {
   const unknown = exceptions.flatMap(({ rule }, i) =>
     EXCUSABLE.includes(rule)
       ? []
@@ -89,7 +122,7 @@ function acceptedExceptions(exceptions, dir) {
           },
         ],
   );
-  const base = defaultBranchExceptions(dir);
+  const base = defaultBranchExceptions(dir, git);
   if (!base) return unknown;
   const added = exceptions.flatMap(({ rule }, i) =>
     base.rules.includes(rule)
@@ -108,43 +141,30 @@ function acceptedExceptions(exceptions, dir) {
 /**
  * The rules the default branch's manifest excuses, with the branch's ref,
  * or null when there's no default branch to compare with (not a git repo, or no remote).
+ * A default branch without a readable manifest excuses nothing.
  */
-function defaultBranchExceptions(dir) {
-  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+function defaultBranchExceptions(dir, git) {
   const ref = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master'].find((r) => {
     try {
-      git('rev-parse', '--verify', '--quiet', r);
+      git(['rev-parse', '--verify', '--quiet', r]);
       return true;
     } catch {
       return false;
     }
   });
   if (!ref) return null;
-  const name = ref.replace('refs/remotes/', '');
-  let text;
-  try {
-    text = git('show', `${ref}:./${FILE}`);
-  } catch {
-    return { ref: name, rules: [] };
-  }
-  let exceptions;
-  try {
-    exceptions = parse(text)?.exceptions;
-  } catch {
-    exceptions = undefined;
-  }
-  return { ref: name, rules: Array.isArray(exceptions) ? exceptions.map((e) => e?.rule) : [] };
+  const exceptions = readManifest(dir, { at: ref, git }).manifest?.exceptions;
+  return { ref: ref.replace('refs/remotes/', ''), rules: Array.isArray(exceptions) ? exceptions.map((e) => e?.rule) : [] };
 }
 
 const WORKFLOW = join('.github', 'workflows', 'factory.yml');
-const TEMPLATE = 'templates/factory.yml';
 
 /**
  * Problems with the project's copy of the CI workflow: it must be this release's template, byte for byte (ADR 0002).
  * The doctor runs at the release the manifest pins, so the template it ships is the pinned release's.
  */
-function workflowProblems(release, dir) {
-  const at = `the factory at v${release}`;
+function workflowProblems(version, dir, release) {
+  const at = `the factory at v${version}`;
   let copy;
   try {
     copy = readFileSync(join(dir, WORKFLOW), 'utf8');
@@ -152,11 +172,11 @@ function workflowProblems(release, dir) {
     if (error.code !== 'ENOENT') throw error;
     return [{ key: WORKFLOW, message: `${WORKFLOW} is missing`, fix: `add ${WORKFLOW}: copy ${TEMPLATE} from ${at}` }];
   }
-  if (copy === readFileSync(new URL(`../${TEMPLATE}`, import.meta.url), 'utf8')) return [];
+  if (copy === release.workflowTemplate) return [];
   return [
     {
       key: WORKFLOW,
-      message: `${WORKFLOW} differs from the workflow template of factory ${release}`,
+      message: `${WORKFLOW} differs from the workflow template of factory ${version}`,
       fix: `replace ${WORKFLOW} with ${TEMPLATE} from ${at}, and don't edit the copy`,
     },
   ];

@@ -55,7 +55,7 @@ After any commit, merge or fix, run the before-PR checkpoint again, as step 5 of
 
 When `factory before-pr show` exits 0, push with `git push origin HEAD`. When the push is rejected because the PR moved, pull and run this step again; never force-push.
 
-Then save what `factory before-pr show` printed to a file outside the repository, and update the PR's evidence:
+Then save what `factory before-pr show --json` prints to a file outside the repository, and update the PR's evidence:
 
 ```sh
 node <the open-pr skill's folder>/open.js --edit <PR> --results <results file>

@@ -3,14 +3,17 @@
 // Locally it runs the person's own agent; in CI the manifest's, and posts an advisory PR comment.
 
 import { spawnSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { fail } from './fail.js';
 import { MANIFEST, readManifest } from './manifest.js';
+import { thisRelease } from './release.js';
+import { AGENT_NAMES, keysFor, runHeadless } from './headless.js';
 
-const skill = (path) => readFileSync(new URL(`../skills/${path}`, import.meta.url), 'utf8');
+const skill = (path) => readFileSync(join(thisRelease().root, 'skills', path), 'utf8');
 
 /** The quoted text under `## The brief` at the end of a skill. */
 const briefSection = (text) => text.split(/^## The brief\n/m)[1].trim().replace(/^"|"$/g, '');
@@ -26,33 +29,6 @@ export const AXES = {
   'experience-review': { brief: () => skill('experience-review/REVIEW.md'), diff: true, spec: false, runsApp: true },
   'code-review': { brief: () => briefSection(skill('code-review/SKILL.md')), diff: true, spec: false },
 };
-
-const READ_ONLY_CLAUDE = 'Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)';
-const RUNS_APP_CLAUDE = 'Read,Grep,Glob,Write,Bash';
-const RUNS_APP_CODEX = ['workspace-write', '-c', 'sandbox_workspace_write.network_access=true'];
-
-/**
- * Each supported agent's headless command for `prompt`, the API keys it can run on in CI,
- * and any `env` it needs those keys under. Claude Code and Codex are limited to reading, unless
- * the review runs the app; OpenCode and Pi have no read-only headless mode.
- */
-export const AGENTS = {
-  'claude-code': {
-    command: (prompt, { runsApp } = {}) => ['claude', ['-p', prompt, '--allowedTools', runsApp ? RUNS_APP_CLAUDE : READ_ONLY_CLAUDE]],
-    keys: ['ANTHROPIC_API_KEY'],
-  },
-  codex: {
-    command: (prompt, { runsApp } = {}) => ['codex', ['exec', '--sandbox', ...(runsApp ? RUNS_APP_CODEX : ['read-only']), prompt]],
-    keys: ['OPENAI_API_KEY'],
-    // Codex reads its key in headless runs as CODEX_API_KEY.
-    env: (env) => ({ CODEX_API_KEY: env.OPENAI_API_KEY }),
-  },
-  opencode: { command: (prompt) => ['opencode', ['run', prompt]], keys: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
-  pi: { command: (prompt) => ['pi', ['-p', prompt]], keys: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
-};
-
-/** The secrets a CI review job holds. */
-const SECRETS = ['FACTORY_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'];
 
 /** The prompt a review session starts from: the axis's brief, then its inputs and nothing else. */
 export function prompt(axis, { base, spec }) {
@@ -77,6 +53,20 @@ function configuredAgent(env) {
   }
 }
 
+const USAGE = 'usage: factory review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]';
+
+/** `factory review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]`: `review`, from the command line. */
+export function reviewCommand(args, io) {
+  let parsed;
+  try {
+    parsed = parseArgs({ args, allowPositionals: true, options: { agent: { type: 'string' }, base: { type: 'string' } } });
+  } catch (error) {
+    return fail(io.err, `${error.message}\n${USAGE}`, 2);
+  }
+  const [axis, spec] = parsed.positionals;
+  return review({ axis, spec, ...parsed.values }, io);
+}
+
 /**
  * Run one review. Returns the exit code; writes through `out` and `err`.
  * `env` is the process environment: GITHUB_ACTIONS=true makes it a CI review.
@@ -91,14 +81,14 @@ export function review(args, { cwd, env, out, err }) {
 
 function reviewLocally({ axis, given, chosen, givenBase }, { cwd, env, err }) {
   const agent = chosen ?? configuredAgent(env);
-  if (!agent) return fail(err, `name your agent: pass --agent <${Object.keys(AGENTS).join('|')}>, or set agent: in ~/.config/factory/config.yaml`, 2);
-  if (!AGENTS[agent]) return fail(err, `unknown agent: ${agent}; agents: ${Object.keys(AGENTS).join(', ')}`, 2);
+  if (!agent) return fail(err, `name your agent: pass --agent <${AGENT_NAMES.join('|')}>, or set agent: in ~/.config/factory/config.yaml`, 2);
+  if (!AGENT_NAMES.includes(agent)) return fail(err, `unknown agent: ${agent}; agents: ${AGENT_NAMES.join(', ')}`, 2);
   if (AXES[axis].spec && !given) return fail(err, `the ${axis} review needs a spec: factory review ${axis} <spec-path>`, 2);
 
-  const [program, argv] = AGENTS[agent].command(prompt(axis, { base: givenBase ?? 'origin/HEAD', spec: given }), AXES[axis]);
-  const run = spawnSync(program, argv, { cwd, env, stdio: 'inherit' });
-  if (run.error) return fail(err, `can't run ${program} for ${agent}: ${run.error.code}; install it, or pass --agent`);
-  return run.status ?? 1;
+  const text = prompt(axis, { base: givenBase ?? 'origin/HEAD', spec: given });
+  const run = runHeadless(agent, text, { cwd, env, runsApp: AXES[axis].runsApp });
+  if (run.error) return fail(err, `can't run ${run.program} for ${agent}: ${run.error}; install it, or pass --agent`);
+  return run.status;
 }
 
 function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
@@ -107,9 +97,9 @@ function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
     return 0;
   }
   const agent = readManifest(cwd).manifest?.agents?.[0];
-  if (!AGENTS[agent]) return fail(err, `${MANIFEST} names no supported agent under agents; run factory doctor`);
+  if (!AGENT_NAMES.includes(agent)) return fail(err, `${MANIFEST} names no supported agent under agents; run factory doctor`);
 
-  const { keys, env: keyEnv = () => ({}) } = AGENTS[agent];
+  const keys = keysFor(agent);
   if (!keys.some((key) => env[key])) {
     out(`${axis} review skipped: ${agent} needs ${keys.join(' or ')}, and the project provides none\n`);
     return 0;
@@ -125,17 +115,12 @@ function reviewInCi({ axis, given, givenBase }, { cwd, env, out, err }) {
     return 0;
   }
 
-  const [program, argv] = AGENTS[agent].command(prompt(axis, { base: givenBase ?? `origin/${pr.base.ref}`, spec }));
-  // The agent reads a diff anyone with push access wrote, so it gets only the keys it runs on:
-  // no factory or GitHub token, and no git config from the environment, which can carry the factory token.
-  const kept = ([name]) => (!SECRETS.includes(name) || keys.includes(name)) && !name.startsWith('GIT_CONFIG_');
-  const agentEnv = { ...Object.fromEntries(Object.entries(env).filter(kept)), ...keyEnv(env) };
-  const run = spawnSync(program, argv, { cwd, env: agentEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 16 * 1024 * 1024 });
-  if (run.error) return fail(err, `can't run ${program} for ${agent}: ${run.error.code}`);
-  // A report that quotes a secret the job holds never reaches the log or the comment.
-  const report = SECRETS.map((name) => env[name]).filter(Boolean).reduce((text, secret) => text.replaceAll(secret, '[redacted]'), run.stdout);
+  const run = runHeadless(agent, prompt(axis, { base: givenBase ?? `origin/${pr.base.ref}`, spec }), { cwd, env, ci: true });
+  if (run.error) return fail(err, `can't run ${run.program} for ${agent}: ${run.error}`);
+  // The report has the job's secrets redacted, so they never reach the log or the comment.
+  const { report } = run;
   out(report);
-  if (run.status !== 0) return fail(err, `${program} exited ${run.status}; no comment posted`, run.status ?? 1);
+  if (run.status !== 0) return fail(err, `${run.program} exited ${run.status}; no comment posted`, run.status);
 
   const body = `## ${axis} review (advisory)\n\n${report.trim()}\n\n<sub>\`factory review ${axis}\` with ${agent}${spec ? `, against \`${spec}\`` : ''}. Advisory: it never blocks a merge.</sub>\n`;
   const post = spawnSync('gh', ['pr', 'comment', String(pr.number), '--body-file', '-'], { cwd, env, input: body, encoding: 'utf8', stdio: ['pipe', 'inherit', 'inherit'] });
