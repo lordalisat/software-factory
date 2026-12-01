@@ -5,6 +5,8 @@ import { join, relative, sep } from 'node:path';
 import { thisRelease } from './release.js';
 
 export const LOCK = 'skills-lock.json';
+/** The skills CLI, pinned, since its `install` is still experimental. */
+export const SKILLS_CLI = 'skills@1.9.0';
 const INSTALLED = join('.agents', 'skills');
 
 /** Where a project installs this release's owned skills from: this repo, at the release's tag. */

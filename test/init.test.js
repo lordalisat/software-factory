@@ -1,0 +1,232 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { init } from '../src/init.js';
+import { thisRelease } from '../src/release.js';
+import { folderHash, lockEntry, pinsFor } from '../src/skills.js';
+import { doctor, home, validScripts } from './fixtures.js';
+
+const release = thisRelease();
+const read = (dir, path) => readFileSync(join(dir, path), 'utf8');
+const notARepo = () => {
+  throw new Error('fatal: not a git repository');
+};
+
+/** A fresh repo: the run contract's scripts, and nothing of the factory's. */
+function fresh(files = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'factory-init-'));
+  for (const [name, body] of Object.entries(validScripts)) writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  for (const [path, body] of Object.entries(files)) {
+    mkdirSync(join(dir, path, '..'), { recursive: true });
+    writeFileSync(join(dir, path), body);
+  }
+  return dir;
+}
+
+/**
+ * A fake skills CLI, as `run(program, args, { cwd })` calls it: `skills add` writes each skill's lock entry,
+ * installs it under .agents/skills, and links it into .claude/skills only when that folder already exists,
+ * as the real one does. It records each call, with whether .claude existed then.
+ */
+function skillsCli({ status = 0 } = {}) {
+  const pins = Object.fromEntries(pinsFor('pocock', release).map((pin) => [pin.name, pin]));
+  const calls = [];
+  const run = (program, args, { cwd }) => {
+    calls.push({ program, args, claudeFolder: existsSync(join(cwd, '.claude')) });
+    if (status) return { status };
+    const at = args.indexOf('add');
+    assert.ok(at >= 0 && program === 'npx', `unexpected ${program} ${args.join(' ')}`);
+    const flag = (name) => args.flatMap((a, i) => (args[i - 1] === name ? [a] : []));
+    const rename = flag('--rename')[0];
+    for (const skill of flag('--skill')) {
+      const pin = pins[rename ?? skill];
+      const folder = join(cwd, '.agents', 'skills', pin.name);
+      if (pin.ref) cpSync(join(release.root, pin.path), folder, { recursive: true });
+      else {
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, 'SKILL.md'), `---\nname: ${pin.name}\n---\n`);
+      }
+      const lockFile = join(cwd, 'skills-lock.json');
+      const lock = existsSync(lockFile) ? JSON.parse(readFileSync(lockFile, 'utf8')) : { version: 2, skills: {} };
+      lock.skills[pin.name] = { ...lockEntry(pin), computedHash: folderHash(folder) };
+      writeFileSync(lockFile, JSON.stringify(lock, null, 2));
+      if (existsSync(join(cwd, '.claude')) && !existsSync(join(cwd, '.claude', 'skills', pin.name))) {
+        mkdirSync(join(cwd, '.claude', 'skills'), { recursive: true });
+        symlinkSync(join('..', '..', '.agents', 'skills', pin.name), join(cwd, '.claude', 'skills', pin.name));
+      }
+    }
+    return { status: 0 };
+  };
+  return { run, calls };
+}
+
+/** `factory init <args>` in `dir`, with the fake skills CLI and no git repo. */
+function runInit(dir, args = [], cli = skillsCli()) {
+  let out = '';
+  let err = '';
+  const status = init(args, { cwd: dir, env: { HOME: home() }, out: (s) => (out += s), err: (s) => (err += s), git: notARepo, run: cli.run });
+  return { status, out, err, calls: cli.calls };
+}
+
+test('on a fresh repo, init leaves a project the doctor passes', () => {
+  const dir = fresh();
+
+  const { status, out } = runInit(dir);
+
+  assert.equal(status, 0, out);
+  const failing = doctor(dir).filter((r) => !['pass', 'skip'].includes(r.status));
+  assert.deepEqual(failing, []);
+  assert.match(out, /^✓ pack setup$/m, 'it ends with the doctor');
+});
+
+test('init writes a manifest pinning this release, with the pack, the run contract and the agents', () => {
+  const dir = fresh();
+
+  runInit(dir, ['--agents', 'codex,pi']);
+
+  assert.equal(
+    read(dir, 'factory.yaml'),
+    `factory: ${release.ref.slice(1)}
+pack: pocock
+run:
+  check: ./check
+  serve: ./serve
+  serve-stop: ./serve stop
+  seed: ./seed
+  test-one: ./check --one
+  ui: []
+agents: [codex, pi]
+`,
+  );
+});
+
+test('init keeps a manifest the project has, and refuses one pinning another release', () => {
+  const dir = fresh({ 'factory.yaml': 'factory: 9.9.9\npack: pocock\n' });
+
+  const { status, err, calls } = runInit(dir);
+
+  assert.equal(status, 1);
+  assert.match(err, /factory\.yaml pins factory 9\.9\.9, not 0\.1\.0: run factory init from that release, or move the pin/);
+  assert.deepEqual(calls, []);
+});
+
+test('init installs every skill the release pins for the pack, for each listed agent, with the skills CLI', () => {
+  const dir = fresh();
+
+  const { calls } = runInit(dir);
+
+  const lock = JSON.parse(read(dir, 'skills-lock.json')).skills;
+  assert.deepEqual(Object.keys(lock).sort(), pinsFor('pocock', release).map((p) => p.name).sort());
+  for (const skill of ['to-spec', 'build', 'open-pr']) assert.ok(existsSync(join(dir, '.agents', 'skills', skill, 'SKILL.md')), skill);
+  for (const { args } of calls) {
+    assert.deepEqual(args.slice(0, 3), ['--yes', 'skills@1.9.0', 'add']);
+    assert.deepEqual(args.slice(-6), ['--agent', 'claude-code', 'codex', 'opencode', 'pi', '-y']);
+  }
+});
+
+test('Claude Code sees the skills when it is listed, though the repo had no Claude Code folder', () => {
+  const dir = fresh();
+
+  const { calls } = runInit(dir);
+
+  assert.ok(calls.length && calls.every((c) => c.claudeFolder), 'the folder exists before the skills CLI runs');
+  for (const skill of ['to-spec', 'build', 'open-pr']) assert.ok(existsSync(join(dir, '.claude', 'skills', skill, 'SKILL.md')), skill);
+  assert.equal(read(dir, 'CLAUDE.md'), '@AGENTS.md\n');
+});
+
+test("an agent that isn't listed gets no adapter", () => {
+  const dir = fresh();
+
+  runInit(dir, ['--agents', 'codex']);
+
+  assert.ok(!existsSync(join(dir, '.claude')));
+  assert.ok(!existsSync(join(dir, 'CLAUDE.md')));
+  assert.ok(!existsSync(join(dir, '.opencode')));
+  assert.equal(read(dir, '.codex/hooks.json'), read(release.root, 'adapters/codex/hooks.json'));
+});
+
+test('init adds the CI workflow, the PR template, each session hook, and the devcontainer restore', () => {
+  const dir = fresh();
+
+  runInit(dir);
+
+  assert.equal(read(dir, '.github/workflows/factory.yml'), release.workflowTemplate);
+  assert.equal(read(dir, '.github/pull_request_template.md'), read(release.root, 'templates/pull_request_template.md'));
+  assert.equal(read(dir, '.claude/settings.json'), read(release.root, 'adapters/claude-code/settings.json'));
+  assert.equal(read(dir, '.codex/hooks.json'), read(release.root, 'adapters/codex/hooks.json'));
+  assert.equal(read(dir, '.opencode/plugins/factory-doctor.ts'), read(release.root, 'adapters/opencode/factory-doctor.ts'));
+  assert.equal(read(dir, '.pi/extensions/factory-doctor.ts'), read(release.root, 'adapters/pi/factory-doctor.ts'));
+  assert.equal(
+    JSON.parse(read(dir, '.devcontainer/devcontainer.json')).postCreateCommand,
+    'npx --yes skills@1.9.0 install --frozen-lockfile --agent claude-code codex opencode pi',
+  );
+  assert.match(read(dir, 'AGENTS.md'), /`factory\.yaml`[\s\S]*finish with `open-pr`/i);
+});
+
+test("init merges its session hook into the project's own Claude Code settings, once", () => {
+  const dir = fresh({ '.claude/settings.json': JSON.stringify({ permissions: { allow: ['Bash(ls)'] } }) });
+
+  runInit(dir);
+  runInit(dir);
+
+  const settings = JSON.parse(read(dir, '.claude/settings.json'));
+  assert.deepEqual(settings.permissions, { allow: ['Bash(ls)'] });
+  assert.deepEqual(settings.hooks, JSON.parse(read(release.root, 'adapters/claude-code/settings.json')).hooks);
+});
+
+test("init adds the restore to a devcontainer's own post-create step", () => {
+  const dir = fresh({ '.devcontainer/devcontainer.json': JSON.stringify({ image: 'x', postCreateCommand: 'npm ci' }) });
+
+  runInit(dir, ['--agents', 'codex']);
+  runInit(dir, ['--agents', 'codex']);
+
+  assert.deepEqual(JSON.parse(read(dir, '.devcontainer/devcontainer.json')), {
+    image: 'x',
+    postCreateCommand: 'npm ci && npx --yes skills@1.9.0 install --frozen-lockfile --agent codex',
+  });
+});
+
+test('init gitignores .factory/, where runs keep their state, and the installed skills', () => {
+  const dir = fresh({ '.gitignore': 'node_modules/\n' });
+
+  runInit(dir);
+  runInit(dir);
+
+  assert.equal(read(dir, '.gitignore'), 'node_modules/\n.factory/\n.agents/skills/\n.claude/skills/\n');
+});
+
+test('init proposes the ruleset and the token secret, and applies neither', () => {
+  const dir = fresh();
+
+  const { out, calls } = runInit(dir);
+
+  assert.match(out, /gh secret set FACTORY_TOKEN/);
+  assert.match(out, /gh api --method POST repos\/\{owner\}\/\{repo\}\/rulesets/);
+  assert.match(out, /"context": "factory"/);
+  assert.match(out, /"strict_required_status_checks_policy": true/);
+  assert.deepEqual([...new Set(calls.map((c) => c.program))], ['npx']);
+});
+
+test("init runs the pack's setup step with the arguments after --, such as the GitHub tracker", () => {
+  const dir = fresh();
+
+  runInit(dir, ['--', '--tracker', 'github']);
+
+  assert.equal(read(dir, 'docs/agents/issue-tracker.md'), read(release.root, 'packs/pocock/setup/issue-tracker-github.md'));
+});
+
+test('init stops when the skills CLI fails, naming the command', () => {
+  const dir = fresh();
+
+  const { status, err } = runInit(dir, [], skillsCli({ status: 1 }));
+
+  assert.equal(status, 1);
+  assert.match(err, /^npx --yes skills@1\.9\.0 add .* exited 1/m);
+});
+
+test('init refuses an unknown agent or pack', () => {
+  assert.match(runInit(fresh(), ['--agents', 'cursor']).err, /cursor is not a supported agent; the agents are claude-code, codex, opencode, pi/);
+  assert.match(runInit(fresh(), ['--pack', 'openspec']).err, /openspec is not a pack in this release; the packs are pocock/);
+});

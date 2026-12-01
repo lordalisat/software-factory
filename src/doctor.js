@@ -20,8 +20,8 @@ const MARKS = { pass: '✓', fail: '✗', warn: '!', skip: '-', excused: '~' };
  * systemMessage, the agent additionalContext. It then exits 0 whatever the doctor finds, so it never blocks
  * the session; CI is the enforcement.
  */
-export function doctorCommand(args, { cwd, env, out }) {
-  const results = doctor(cwd, { home: env.HOME || homedir() });
+export function doctorCommand(args, { cwd, env, out, git }) {
+  const results = doctor(cwd, { home: env.HOME || homedir(), git });
   const failed = results.some((r) => r.status === 'fail');
   const lines = results.flatMap(({ rule, status, reason, problems }) => {
     if (status === 'skip') return [`${MARKS.skip} ${rule}: skipped`];
