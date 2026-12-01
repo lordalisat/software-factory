@@ -3,7 +3,8 @@
 // for the run's plan, has the person approve it once, then builds each batch headless in Claude Code, a few at a time,
 // each in a fresh container from the project's devcontainer. A container reaches only its own work: the checkout's
 // objects read-only, its batch's folder, the shared package cache, and two tokens. Run state lives in the run folder,
-// derived from each session's event stream: the agent never writes it.
+// derived from each session's event stream: the agent never writes it. Once a batch opens its PR, the run polls it and
+// starts one `babysit` pass, in a fresh container, for each new event on it, until it's merged, closed or idle.
 
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -31,6 +32,13 @@ const PARALLEL = 2;
 
 /** Before-PR cycles a batch gets to come out clean before it's blocked (decision 25). */
 const CYCLES = 5;
+
+/** How long the run waits between polls of its PRs, and how long a quiet PR takes to go idle (decision 27). */
+const POLL = 5 * 60_000;
+const IDLE = 60 * 60_000;
+
+/** The most babysit passes one PR gets before it's blocked: a guard against events no pass can settle. */
+const PASSES = 10;
 
 /** The most batches a plan holds: a guard against a role that never says none. */
 const MAX_BATCHES = 20;
@@ -77,8 +85,8 @@ async function askTerminal(question) {
  * Run `factory run <args>` in the checkout at `cwd`. Resolves to the exit code: 0 when every batch is done, 1 when
  * one is blocked or failed, or when a precondition fails or the plan isn't approved, before any batch starts.
  * `deps` replaces what reaches outside: `doctor(dir)` (the doctor's results), `git(args)`, `exec` (spawnSync's shape,
- * for the runtime and the devcontainer CLI), `spawn` (spawn's shape, for the containers), `ask(question)` (the
- * person's answer) and `now()`.
+ * for the runtime, the devcontainer CLI and `gh`), `spawn` (spawn's shape, for the containers), `ask(question)` (the
+ * person's answer), `wait(ms)` (between polls) and `now()`.
  */
 export async function run(args, { cwd, env, out, err }, deps = {}) {
   const parsed = parseArgs(args);
@@ -90,6 +98,7 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
     exec = (program, argv, options) => spawnSync(program, argv, { encoding: 'utf8', ...options }),
     spawn = spawnAsync,
     ask = askTerminal,
+    wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now = () => new Date(),
   } = deps;
 
@@ -109,9 +118,11 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
   writeFileSync(join(box.top, '.factory', '.gitignore'), '*\n');
   box.run = basename(runDir);
   const ended = (code) => endRun(runDir, cwd, code);
+  const watching = { out, err, parallel, wait, now };
 
   if (resumed) {
     await pool(resumed.batches, parallel, (state) => buildBatch(box, state, { out, err }));
+    await watch(box, resumed.batches, watching);
     return ended(finish(box, resumed.batches, out));
   }
 
@@ -133,6 +144,7 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
 
   const states = batches.map((batch, i) => queue(join(runDir, `${i + 1}`), { place: i + 1, of: batches.length, spec, ...batch }));
   await pool(states, parallel, (state) => buildBatch(box, state, { out, err }));
+  await watch(box, states, watching);
   return ended(finish(box, states, out));
 }
 
@@ -176,6 +188,8 @@ export async function answer(args, { cwd, env, out, err }, deps = {}) {
     exec = (program, argv, options) => spawnSync(program, argv, { encoding: 'utf8', ...options }),
     spawn = spawnAsync,
     ask = askTerminal,
+    wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    now = () => new Date(),
   } = deps;
 
   const runs = join(git(['rev-parse', '--show-toplevel']).trim(), '.factory', 'runs');
@@ -194,10 +208,15 @@ export async function answer(args, { cwd, env, out, err }, deps = {}) {
   box.run = runName;
 
   const state = batch.get();
-  const name = `answer-${(state.answers ?? 0) + 1}`;
-  const prompt = answerPrompt(state, { dir, question, answer: reply });
-  batch.update('answered', { stage: state.stopped ?? 'building', question: undefined, answers: (state.answers ?? 0) + 1, answer: reply });
-  await buildBatch(box, batch, { out, err, name, prompt });
+  const answers = (state.answers ?? 0) + 1;
+  if (state.stopped === 'babysit') {
+    batch.update('answered', { stage: 'done', question: undefined, answers, answer: reply });
+    await babysitPass(box, batch, { out, err, name: `answer-${answers}`, prompt: babysitPrompt(state.pr, { question, answer: reply }) });
+  } else {
+    batch.update('answered', { stage: state.stopped ?? 'building', question: undefined, answers, answer: reply });
+    await buildBatch(box, batch, { out, err, name: `answer-${answers}`, prompt: answerPrompt(state, { dir, question, answer: reply }) });
+  }
+  await watch(box, [batch], { out, err, parallel: 1, wait, now });
   return endRun(join(runs, runName), cwd, batch.get().stage === 'done' ? 0 : 1);
 }
 
@@ -384,6 +403,99 @@ async function buildBatch(box, batch, { out, err, name: answered, prompt: given 
 }
 
 /**
+ * Watch the PRs of `batches` that are done and still open: poll each, every few minutes, and start one babysit pass for
+ * each PR with an event no pass has seen yet, `parallel` at once. A PR stops being watched when it's merged, closed or
+ * idle, when its pass blocks on a question, or when it can't be polled. No container runs between events.
+ */
+async function watch(box, batches, { out, err, parallel, wait, now }) {
+  const open = () => batches.filter((b) => b.get().stage === 'done' && b.get().pr && !b.get().ended);
+  for (let watched = open(); watched.length; watched = open()) {
+    const due = [];
+    for (const batch of watched) {
+      const { place, pr, seen = [] } = batch.get();
+      let polled;
+      try {
+        polled = pollPr(box, pr);
+      } catch (error) {
+        batch.update('ended', { ended: 'unwatched', reason: error.message });
+        err(`batch ${place}: can't poll ${pr}, so it's no longer babysat: ${error.message}\n`);
+        continue;
+      }
+      const events = polled.events.filter((e) => !seen.includes(e.key));
+      if (polled.state !== 'open' || (!events.length && now() - Date.parse(polled.updatedAt) >= IDLE)) {
+        const ended = polled.state === 'open' ? 'idle' : polled.state;
+        batch.update('ended', { ended });
+        out(`batch ${place}: ${pr} is ${ended}\n`);
+      } else if (events.length) due.push({ batch, events });
+    }
+    await pool(due, parallel, ({ batch, events }) => babysitPass(box, batch, { out, err, events }));
+    if (open().length) await wait(POLL);
+  }
+}
+
+/**
+ * What a PR shows now, through `gh` with the run's GitHub token: `{ state }` once it's merged or closed, else
+ * `{ state: 'open', updatedAt, events }`, each event `{ key, what }`: a failing check on its head, the branch behind its
+ * base, or a comment, inline comment or review not yet marked handled by babysit. Throws when `gh` fails.
+ */
+function pollPr({ exec, env, secrets }, url) {
+  const [, repo, number] = url.match(/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/);
+  const gh = (args) => {
+    const done = exec('gh', args, { env: { ...env, GH_TOKEN: secrets.GH_TOKEN } });
+    if (done.error || done.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')} failed: ${done.stderr?.trim() || done.error?.code || `exit ${done.status}`}`);
+    return done.stdout;
+  };
+  const view = JSON.parse(gh(['pr', 'view', url, '--json', 'state,headRefOid,baseRefName,updatedAt,statusCheckRollup']));
+  if (view.state !== 'OPEN') return { state: view.state.toLowerCase(), events: [] };
+  const head = view.headRefOid;
+  const events = (view.statusCheckRollup ?? [])
+    .map((c) => (c.__typename === 'StatusContext' ? { name: c.context, result: c.state } : { name: [c.workflowName, c.name].filter(Boolean).join(' / '), result: c.conclusion }))
+    .filter((c) => FAILED.has(c.result))
+    .map((c) => ({ key: `check:${head}:${c.name}`, what: `the check ${c.name} fails on ${head}` }));
+  const behind = Number(gh(['api', `repos/${repo}/compare/${view.baseRefName}...${head}`, '--jq', '.behind_by']).trim());
+  if (behind > 0) events.push({ key: `behind:${head}`, what: `the branch is ${behind} commit(s) behind ${view.baseRefName}` });
+  // babysit's own replies carry a mark, and a review without words (an approval) has nothing to handle.
+  const unhandled = '.[] | select(.state != "DISMISSED" and (.body // "") != "" and ((.body // "") | contains("<!-- babysit handled:") | not)) | .id';
+  for (const [kind, path] of [['comment', `issues/${number}/comments`], ['review-comment', `pulls/${number}/comments`], ['review', `pulls/${number}/reviews`]]) {
+    for (const id of gh(['api', '--paginate', `repos/${repo}/${path}`, '--jq', unhandled]).split('\n').filter(Boolean)) {
+      events.push({ key: `${kind}/${id}`, what: `a new ${kind.replace('-', ' ')}, ${kind}/${id}` });
+    }
+  }
+  return { state: 'open', updatedAt: view.updatedAt, events };
+}
+
+/** The check results that fail, as `gh pr view`'s status check rollup names them. */
+const FAILED = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE']);
+
+/**
+ * One `babysit` pass over a batch's PR in a fresh container on its clone, for `events`, or from an answer's `prompt`.
+ * The events are seen from then on. A pass whose report asks the person something blocks the batch with the question;
+ * so does a PR that took its last allowed pass.
+ */
+async function babysitPass(box, batch, { out, err, events = [], name: given, prompt: answered }) {
+  const { place, pr, passes = 0, seen = [] } = batch.get();
+  if (passes >= PASSES) {
+    batch.update('blocked', { stage: 'blocked', reason: `${pr} had ${PASSES} babysit passes and still has events: ${events.map((e) => e.what).join('; ')}` });
+    return void err(`batch ${place}: blocked: ${batch.get().reason}\n`);
+  }
+  const name = given ?? `babysit-${passes + 1}`;
+  const transcript = join(batch.dir, `${name}.jsonl`);
+  batch.update('babysitting', { passes: passes + 1, seen: [...seen, ...events.map((e) => e.key)], events: events.map((e) => e.what) });
+  out(`batch ${place}: babysitting ${pr} (${events.length ? events.map((e) => e.what).join('; ') : 'with the answer'}) in ${box.runtime}; its transcript: ${transcript}\n`);
+  let report = '';
+  const status = await session(box, { dir: batch.dir, name, prompt: answered ?? babysitPrompt(pr, { events }), container: `factory-${box.run}-${place}-${name}`.toLowerCase(), onEvent: (event) => {
+    if (event.type === 'result') report = `${event.result ?? ''}`;
+  } });
+  const asks = report.match(/^asks:\s*(.+)$/m)?.[1].trim();
+  if (asks && !/^none\b/i.test(asks)) {
+    batch.update('blocked', { stage: 'blocked', stopped: 'babysit', reason: 'its babysit pass asked a question', question: asks });
+    return void err(`batch ${place}: blocked on a question on ${pr}: ${asks}\n  answer it: factory answer ${box.run}/${place} "<your answer>"\n`);
+  }
+  if (status !== 0) return void err(`batch ${place}: the babysit pass exited ${status}; read its transcript, ${transcript}\n`);
+  batch.update('babysat', { report });
+}
+
+/**
  * `{ resets }` when a stream-json event says the agent hit its usage limit: a rejected `rate_limit_event`, or a
  * result or assistant text saying so. `resets` is an ISO time where the event gives one, else the message's words.
  */
@@ -518,6 +630,12 @@ ${question}
 The person's answer: ${answer}
 
 Go on from there through build's steps, and finish with open-pr. Nobody can answer another question: when you need the person, stop, leave your work as it is, and end with a last line "question: " and the question.
+`;
+
+/** The prompt a babysit pass starts from: one pass over the PR, for its new events, or with the person's answer. */
+const babysitPrompt = (pr, { events = [], question, answer }) => `Run the babysit skill for one pass over ${pr}. The person isn't at the keyboard: make one pass, report, and exit.
+${events.length ? `\nWhat's new on it:\n${events.map((e) => `- ${e.what}`).join('\n')}\n` : ''}${question ? `\nAn earlier pass asked the person: ${question}\n\nThe person's answer: ${answer}\n` : ''}
+Never force-push: a branch behind its base gets the base merged in. When a comment questions the design, the spec or the scope, or you disagree with it, push nothing in this pass: end with the report, the question under \`asks:\`.
 `;
 
 /** The prompt a paused batch's fresh session starts from: build, going on from where its journal says it stopped. */
