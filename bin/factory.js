@@ -37,6 +37,8 @@ commands:
                      approve it once, then each batch runs build headless in Claude Code in a fresh container from the
                      project's devcontainer, N at a time (2 by default); with items, they are the one batch to build;
                      needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN
+  run --resume [<run>] [--parallel N]
+                     continue the batches the agent's usage limit paused, each from its journal in a fresh container
   readiness [--quick]
                      report what this project lacks for agents to build good code, most limiting first, and exit 0;
                      it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
