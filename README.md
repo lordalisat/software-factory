@@ -6,7 +6,7 @@ A reusable, agent-driven development process, in three parts ([ADR 0003](docs/ad
 - the **factory** is the shared process from a ready spec to a merged PR: tickets, batches, implementing, opening the PR, and watching it until merged;
 - the **pack** is how a project writes its specs, chosen per repo. v1 has the Pocock pack.
 
-Findings from projects come back as issues on this repo; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+To adopt it in an existing project, follow [`docs/adopting.md`](docs/adopting.md). Findings from projects come back as issues on this repo; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Each project pins a release in one machine-readable **manifest**, `factory.yaml`. The `factory` CLI checks it, and CI enforces it.
 
