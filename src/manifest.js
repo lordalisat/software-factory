@@ -18,10 +18,13 @@ const nonEmpty = (schema) => ({ ...schema, nonEmpty: true });
 const oneOf = (about, values) => ({ type: 'string', about, values });
 const shaped = (schema, is, test) => ({ ...schema, shape: { is, test } });
 
+/** A release's version: 1.2.3, or a release candidate such as 1.2.3-rc.1, which the agent trial pins before a release. */
+export const VERSION = /^\d+\.\d+\.\d+(-rc\.\d+)?$/;
+
 /** The manifest's schema, for a release whose packs are `packs`. */
 const schemaFor = (packs) => object('the manifest', {
   factory: shaped(string('the release this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
-    /^\d+\.\d+\.\d+$/.test(v),
+    VERSION.test(v),
   ),
   pack: oneOf('the pack this project writes its specs with', packs),
   run: object('the run contract: one command per role', {
