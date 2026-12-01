@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`.
+// The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`, or a promise of one.
 import { beforePr } from '../src/before-pr.js';
 import { doctorCommand } from '../src/doctor.js';
+import { init } from '../src/init.js';
 import { AXES, reviewCommand } from '../src/review.js';
 import { readinessCommand } from '../src/readiness.js';
 import { roles } from '../src/roles.js';
+import { run } from '../src/run.js';
 import { findShadowed } from '../src/shadowing.js';
 
 const USAGE = `usage: factory <command>
@@ -13,6 +15,10 @@ commands:
   doctor [--session-start]
                      verify this project's structure against its pinned release, one line per conformance rule;
                      --session-start prints only failures and warnings, as session hook JSON, and always exits 0
+  init [--pack <pack>] [--agents <agent>,…] [-- <setup step arguments>]
+                     prepare this project: the manifest, the pinned skills and the pack (with its setup step), each
+                     agent's adapter, the CI workflow, the PR template and the devcontainer restore; it proposes the
+                     ruleset and the token secret, and ends with the doctor
   roles              print the skill filling each of the factory's roles, from this release's template of the manifest's pack
   before-pr record <results-file> | show [--json] | carry <path>…
                      record the before-PR checkpoint's results for HEAD; show HEAD's, exiting 1 unless they passed
@@ -22,18 +28,21 @@ commands:
                      name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
                      run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session
+  run <spec-path> <item>…
+                     build one batch to a PR with no one at the keyboard: build, headless in Claude Code, in a fresh
+                     container from the project's devcontainer; needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN
   readiness [--quick]
                      report what this project lacks for agents to build good code, most limiting first, and exit 0;
                      it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
                      --quick runs none of them`;
 
-const COMMANDS = { doctor: doctorCommand, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, readiness: readinessCommand };
+const COMMANDS = { doctor: doctorCommand, init, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run, readiness: readinessCommand };
 
 const [command, ...args] = process.argv.slice(2);
 const io = { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) };
 
 if (Object.hasOwn(COMMANDS, command)) {
-  process.exitCode = COMMANDS[command](args, io);
+  process.exitCode = await COMMANDS[command](args, io);
 } else if (!command || ['help', '-h', '--help'].includes(command)) {
   console.log(USAGE);
 } else {

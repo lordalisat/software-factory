@@ -130,6 +130,7 @@ test('the release lists its owned skills, by part, and the pack\'s, locked from 
       ['experience-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/experience-review'],
       ['retro', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/retro'],
       ['security-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/security-review'],
+      ['setup-factory', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/setup-factory'],
       ['spec-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/spec-review'],
       ['babysit', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/babysit'],
       ['build', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/build'],

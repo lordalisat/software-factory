@@ -127,6 +127,13 @@
       "skillPath": "skills/security-review/SKILL.md",
       "computedHash": "5a4e3bf1355f8d0a7201e38e48e22e2c681a16a326c3da0201621ee16272c0fb"
     },
+    "setup-factory": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.1.0",
+      "sourceType": "github",
+      "skillPath": "skills/setup-factory/SKILL.md",
+      "computedHash": "8a60e919c428972027a3650916ce490713ae9bea30396b05ce768f2a82289ec8"
+    },
     "spec-review": {
       "source": "lordalisat/software-factory",
       "ref": "v0.1.0",

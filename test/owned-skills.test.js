@@ -118,3 +118,13 @@ test("no backbone or factory skill names a pack's or a project's paths, scripts 
 test('the owned skills pass the skill lint', () => {
   assert.deepEqual(lintSkills([SKILLS]), []);
 });
+
+test('the backbone owns setup-factory, which runs factory init and applies the ruleset and secret only on a yes', () => {
+  assert.ok(owned().includes('setup-factory'));
+  const front = text('setup-factory').match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
+  assert.match(front, /^name: setup-factory$/m);
+  const body = text('setup-factory');
+  assert.match(body, /`factory init --pack <pack> --agents/);
+  assert.match(body, /--tracker markdown` or `--tracker github`/);
+  assert.match(body, /Never apply either without asking/);
+});
