@@ -1,6 +1,7 @@
 // `factory init`: prepare a project for the factory (spec decision 22). It writes the manifest, installs the
 // pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter,
-// adds the CI workflow, the PR template and the devcontainer restore, and gitignores `.factory/`. It proposes
+// adds the CI workflow, the PR template and the devcontainer restore, and gitignores `.factory/`. For a stack it has
+// a template for, it scaffolds the run contract's `./check`, `./serve` and `./seed` (stacks.js). It proposes
 // the ruleset and the token secret, and applies neither. It ends with the doctor.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { MANIFEST, readManifest } from './manifest.js';
 import { setupStep } from './packs.js';
 import { thisRelease } from './release.js';
 import { pinsFor, SKILLS_CLI } from './skills.js';
+import { detectStack, STACK_SCRIPTS, stackScript } from './stacks.js';
 
 export const USAGE = `usage: factory init [--pack <pack>] [--agents <agent>,…] [-- <the pack's setup step's arguments>]`;
 
@@ -57,7 +59,8 @@ export function init(args, { cwd, env, out, err, git = gitIn(cwd), run = spawnRu
     flags[own[i].slice(2)] = own[i + 1];
   }
 
-  const manifest = manifestFor(cwd, flags, release);
+  const stack = detectStack(cwd);
+  const manifest = manifestFor(cwd, flags, release, stack);
   if (manifest.problem) return fail(err, manifest.problem, manifest.code);
   const { pack, agents } = manifest;
   const write = (path, text) => {
@@ -67,6 +70,9 @@ export function init(args, { cwd, env, out, err, git = gitIn(cwd), run = spawnRu
   const has = (path) => existsSync(join(cwd, path));
   const shipped = (path) => readFileSync(join(release.root, path), 'utf8');
 
+  for (const script of stack ? STACK_SCRIPTS : []) {
+    if (!has(script)) writeFileSync(join(cwd, script), stackScript(release.root, stack, script), { mode: 0o755 });
+  }
   if (manifest.text) write(MANIFEST, manifest.text);
   ignore(cwd, IGNORED);
   writeAgentsFile(cwd, shipped('templates/AGENTS.md'));
@@ -101,9 +107,10 @@ export function init(args, { cwd, env, out, err, git = gitIn(cwd), run = spawnRu
 
 /**
  * The project's pack and agents, and the manifest's text when init writes it: `{ pack, agents, text? }`,
- * or `{ problem, code }`. A manifest the project has is kept, but must pin this release.
+ * or `{ problem, code }`. A manifest the project has is kept, but must pin this release. A `stack` init scaffolds
+ * for brings a seed and a UI, reviewed at a phone's and a desktop's width.
  */
-function manifestFor(cwd, flags, release) {
+function manifestFor(cwd, flags, release, stack) {
   const version = release.ref.slice(1);
   if (existsSync(join(cwd, MANIFEST))) {
     const { manifest, problem } = readManifest(cwd);
@@ -126,7 +133,7 @@ function manifestFor(cwd, flags, release) {
   const agents = flags.agents ? flags.agents.split(',').map((a) => a.trim()) : AGENT_NAMES;
   const unknown = agents.find((a) => !AGENT_NAMES.includes(a));
   if (unknown) return { problem: `${unknown} is not a supported agent; the agents are ${AGENT_NAMES.join(', ')}`, code: 2 };
-  const seed = existsSync(join(cwd, 'seed')) ? '  seed: ./seed\n' : '';
+  const seed = stack || existsSync(join(cwd, 'seed')) ? '  seed: ./seed\n' : '';
   const text = `factory: ${version}
 pack: ${pack}
 run:
@@ -134,7 +141,7 @@ run:
   serve: ./serve
   serve-stop: ./serve stop
 ${seed}  test-one: ./check --one
-  ui: []
+  ui: ${stack ? '[390, 1280]' : '[]'}
 agents: [${agents.join(', ')}]
 `;
   return { pack, agents, text };

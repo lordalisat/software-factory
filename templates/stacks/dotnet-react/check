@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Everything a PR must pass, as CI runs it: ./check
+# One test: ./check --one <test name filter>, or ./check --one <a test file under the web app>.
+set -euo pipefail
+cd "$(dirname "$0")"
+# The solution (or project) dotnet builds and tests.
+solution="{{solution}}"
+# The React app's folder.
+web="{{web}}"
+# Test runners run once instead of watching.
+export CI=true
+
+if [ "${1:-}" = --one ]; then
+  test="${2:?usage: ./check --one <test name filter | $web/<test file>>}"
+  case "$test" in
+    "$web"/*) cd "$web" && exec npm test -- "${test#"$web"/}" ;;
+    *) exec dotnet test "$solution" --filter "$test" ;;
+  esac
+fi
+
+echo "dotnet: restore, format, build, test"
+dotnet restore "$solution"
+dotnet format "$solution" --verify-no-changes --no-restore
+dotnet build "$solution" --no-restore -warnaserror
+dotnet test "$solution" --no-build
+
+echo "web: install, lint, build, test"
+cd "$web"
+npm ci
+npm run lint --if-present
+npm run build
+npm test --if-present

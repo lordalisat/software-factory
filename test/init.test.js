@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { init } from '../src/init.js';
@@ -229,4 +229,61 @@ test('init stops when the skills CLI fails, naming the command', () => {
 test('init refuses an unknown agent or pack', () => {
   assert.match(runInit(fresh(), ['--agents', 'cursor']).err, /cursor is not a supported agent; the agents are claude-code, codex, opencode, pi/);
   assert.match(runInit(fresh(), ['--pack', 'openspec']).err, /openspec is not a pack in this release; the packs are pocock/);
+});
+
+/** A fresh .NET + React repo, as `dotnet new sln`, `dotnet new webapi` and `npm create vite -- --template react-ts` leave it. */
+function dotnetReact(files = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'factory-init-stack-'));
+  const repo = {
+    'Chores.sln': 'Microsoft Visual Studio Solution File, Format Version 12.00\n',
+    'src/Chores.Api/Chores.Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web">\n  <ItemGroup>\n    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.0" />\n  </ItemGroup>\n</Project>\n',
+    'src/Chores.Api/appsettings.json': JSON.stringify({ ConnectionStrings: { Chores: 'Host=localhost' } }),
+    'tests/Chores.Tests/Chores.Tests.csproj': '<Project Sdk="Microsoft.NET.Sdk"></Project>\n',
+    'src/chores-web/package.json': JSON.stringify({ name: 'chores-web', dependencies: { react: '^19.0.0' } }),
+    'src/chores-web/node_modules/x/package.json': JSON.stringify({ dependencies: { react: '^19.0.0' } }),
+    ...files,
+  };
+  for (const [path, body] of Object.entries(repo)) {
+    mkdirSync(join(dir, path, '..'), { recursive: true });
+    writeFileSync(join(dir, path), body);
+  }
+  return dir;
+}
+
+test('on a fresh .NET + React repo, init scaffolds check, serve and seed from the stack template, and the doctor passes', () => {
+  const dir = dotnetReact();
+
+  const { status, out } = runInit(dir);
+
+  assert.equal(status, 0, out);
+  for (const script of ['check', 'serve', 'seed']) {
+    assert.ok(statSync(join(dir, script)).mode & 0o100, `${script} is executable`);
+    assert.doesNotMatch(read(dir, script), /\{\{/, `${script} has every blank filled`);
+  }
+  assert.match(read(dir, 'check'), /^solution="Chores\.sln"$/m);
+  assert.match(read(dir, 'serve'), /^api="src\/Chores\.Api"$/m);
+  assert.match(read(dir, 'serve'), /^web="src\/chores-web"$/m);
+  assert.match(read(dir, 'serve'), /^database="postgres"$/m);
+  assert.match(read(dir, 'serve'), /^connection="Chores"$/m);
+  assert.match(read(dir, 'factory.yaml'), /^ {2}seed: \.\/seed\n {2}test-one: \.\/check --one\n {2}ui: \[390, 1280\]$/m);
+  assert.deepEqual(doctor(dir).filter((r) => !['pass', 'skip'].includes(r.status)), []);
+});
+
+test("init keeps the run contract scripts a .NET + React repo already has", () => {
+  const dir = dotnetReact({ check: '#!/bin/sh\nmake test\n' });
+
+  runInit(dir);
+
+  assert.equal(read(dir, 'check'), '#!/bin/sh\nmake test\n');
+  assert.ok(existsSync(join(dir, 'serve')));
+});
+
+test('a repo of a stack without a template gets no scripts', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'factory-init-none-'));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { vue: '^3.0.0' } }));
+
+  runInit(dir);
+
+  for (const script of ['check', 'serve', 'seed']) assert.ok(!existsSync(join(dir, script)), script);
+  assert.match(read(dir, 'factory.yaml'), /ui: \[\]/);
 });
