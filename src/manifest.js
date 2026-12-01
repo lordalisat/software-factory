@@ -29,8 +29,8 @@ const schemaFor = (packs) => object('the manifest', {
   pack: oneOf('the pack this project writes its specs with', packs),
   run: object('the run contract: one command per role', {
     check: command('the command that runs everything a PR must pass, as CI runs it'),
-    serve: command('the command that serves the app on a throwaway database'),
-    'serve-stop': command('the command that stops what serve started'),
+    serve: optional(command('the command that serves the app on a throwaway database')),
+    'serve-stop': optional(command('the command that stops what serve started')),
     seed: optional(command('the command that seeds data in every state a screen can show')),
     'test-one': command('the command that runs a single test file or name'),
     ui: list(
@@ -105,7 +105,26 @@ export function validate(manifest, release = thisRelease()) {
       },
     ];
   }
-  return problemsIn(manifest, schemaFor(Object.keys(release.packs)), '');
+  return [...problemsIn(manifest, schemaFor(Object.keys(release.packs)), ''), ...serveProblems(manifest.run)];
+}
+
+/**
+ * Problems with `run`'s serve and serve-stop, which are optional alone: a project whose `ui` names widths needs
+ * both, to serve the UI for review, and one that names `serve` needs `serve-stop`, to stop what it started.
+ */
+function serveProblems(run) {
+  if (typeOf(run) !== 'object') return [];
+  const missing = (name, why, fix) =>
+    run[name] === undefined
+      ? [{ key: `run.${name}`, message: `run.${name} is missing, and ${why}`, fix: `add run.${name} to ${MANIFEST}, or ${fix}: ${about(`run.${name}`)}` }]
+      : [];
+  if (Array.isArray(run.ui) && run.ui.length) {
+    const why = 'run.ui names widths to review the UI at';
+    const fix = 'set run.ui to [] when the project has no UI';
+    return [...missing('serve', why, fix), ...missing('serve-stop', why, fix)];
+  }
+  if (run.serve !== undefined) return missing('serve-stop', 'run.serve names a command that serves the app', 'remove run.serve');
+  return [];
 }
 
 /** Whether `section`, a top-level key such as `run`, has none of `problems`, as `validate` returned them. */

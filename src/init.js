@@ -157,14 +157,14 @@ function manifestFor(cwd, flags, release, stack) {
   const agents = flags.agents ? flags.agents.split(',').map((a) => a.trim()) : AGENT_NAMES;
   const unknown = agents.find((a) => !AGENT_NAMES.includes(a));
   if (unknown) return { problem: `${unknown} is not a supported agent; the agents are ${AGENT_NAMES.join(', ')}`, code: 2 };
-  const seed = stack || existsSync(join(cwd, 'seed')) ? '  seed: ./seed\n' : '';
+  const has = (script) => stack || existsSync(join(cwd, script));
+  const serve = has('serve') ? '  serve: ./serve\n  serve-stop: ./serve stop\n' : '';
+  const seed = has('seed') ? '  seed: ./seed\n' : '';
   const text = `factory: ${version}
 pack: ${pack}
 run:
   check: ./check
-  serve: ./serve
-  serve-stop: ./serve stop
-${seed}  test-one: ./check --one
+${serve}${seed}  test-one: ./check --one
   ui: ${stack ? '[390, 1280]' : '[]'}
 agents: [${agents.join(', ')}]
 `;

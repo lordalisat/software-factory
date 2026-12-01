@@ -16,17 +16,26 @@ const notARepo = () => {
 };
 const quiet = { env: { HOME: home() }, out: () => {}, err: () => {}, git: notARepo };
 
-/**
- * A copy of this release as `version`, which moves the tdd pin to another commit, drops the grilling pin, changes
- * the CI workflow template, and adds `notes` to UPGRADING.md.
- */
-function nextRelease(version, notes = '') {
+/** The folder of a copy of this release, as `version`. */
+function copyRelease(version) {
   const root = mkdtempSync(join(tmpdir(), 'factory-release-'));
   for (const path of ['package.json', 'pins.yaml', 'packs', 'skills', 'templates', 'adapters', 'UPGRADING.md']) {
     cpSync(join(current.root, path), join(root, path), { recursive: true });
   }
   const pkg = JSON.parse(read(root, 'package.json'));
   writeFileSync(join(root, 'package.json'), JSON.stringify({ ...pkg, version }));
+  return root;
+}
+
+/** This release as 0.1.0, which the upgrade tests start from, whatever version this repo is at. */
+const base = loadRelease(copyRelease('0.1.0'));
+
+/**
+ * A copy of this release as `version`, which moves the tdd pin to another commit, drops the grilling pin, changes
+ * the CI workflow template, and adds `notes` to UPGRADING.md.
+ */
+function nextRelease(version, notes = '') {
+  const root = copyRelease(version);
   const pins = read(root, 'pins.yaml')
     .replace(/- name: grilling\n(?: {2}.*\n)+/, '')
     .replace(/(- name: tdd\n(?: {2}.*\n)*? {2}commit: )\w+/, '$1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
@@ -36,11 +45,11 @@ function nextRelease(version, notes = '') {
   return loadRelease(root);
 }
 
-/** A project that `factory init` set up at this release, with the fake skills CLI. */
+/** A project that `factory init` set up at `base`, 0.1.0, with the fake skills CLI. */
 function initialised() {
   const dir = mkdtempSync(join(tmpdir(), 'factory-upgrade-'));
   for (const [name, body] of Object.entries(validScripts)) writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  assert.equal(init([], { cwd: dir, ...quiet, run: skillsCli().run }), 0);
+  assert.equal(init([], { cwd: dir, ...quiet, run: skillsCli({ release: base }).run, release: base }), 0);
   return dir;
 }
 

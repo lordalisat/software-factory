@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { init } from '../src/init.js';
@@ -65,13 +65,27 @@ agents: [codex, pi]
   );
 });
 
+test('a repo with no serve script, like a CLI, gets a manifest without serve, and the doctor passes', () => {
+  const dir = fresh();
+  rmSync(join(dir, 'serve'));
+
+  const { status, out } = runInit(dir);
+
+  assert.equal(status, 0, out);
+  assert.doesNotMatch(read(dir, 'factory.yaml'), /serve/);
+  assert.match(read(dir, 'factory.yaml'), /^ {2}ui: \[\]$/m);
+});
+
 test('init keeps a manifest the project has, and refuses one pinning another release', () => {
   const dir = fresh({ 'factory.yaml': 'factory: 9.9.9\npack: pocock\n' });
 
   const { status, err, calls } = runInit(dir);
 
   assert.equal(status, 1);
-  assert.match(err, /factory\.yaml pins factory 9\.9\.9, not 0\.1\.0: run factory init from that release, or move the pin/);
+  assert.ok(
+    err.includes(`factory.yaml pins factory 9.9.9, not ${release.ref.slice(1)}: run factory init from that release, or move the pin`),
+    err,
+  );
   assert.deepEqual(calls, []);
 });
 
@@ -126,6 +140,17 @@ test('init adds the CI workflows, the PR template, each session hook, and the de
     'npx --yes skills@1.9.0 install --frozen-lockfile --agent claude-code codex opencode pi',
   );
   assert.match(read(dir, 'AGENTS.md'), /`factory\.yaml`[\s\S]*finish with `open-pr`/i);
+});
+
+test("init adds its section to the project's own AGENTS.md under a heading of its own, once", () => {
+  const dir = fresh({ 'AGENTS.md': '# Ours\n\n## Docs\n\nSee docs/.\n' });
+
+  runInit(dir);
+  runInit(dir);
+
+  const text = read(dir, 'AGENTS.md');
+  assert.match(text, /^## Docs\n\nSee docs\/\.\n\n## Working here\n\n`factory\.yaml` is/m, 'the manifest line opens the factory section');
+  assert.equal(text.match(/## Working here/g).length, 1);
 });
 
 test("init merges its session hook into the project's own Claude Code settings, once", () => {

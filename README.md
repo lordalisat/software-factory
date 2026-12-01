@@ -144,7 +144,7 @@ pack: pocock # how this project writes its specs; its version comes with the rel
 
 run: # the run contract: one command per role
   check: ./check # everything a PR must pass, as CI runs it
-  serve: ./serve # the app on a throwaway database
+  serve: ./serve # the app on a throwaway database; needed only when ui names widths
   serve-stop: ./serve stop
   seed: ./seed # optional: data in every state a screen can show
   test-one: ./check --one # a single test file or name

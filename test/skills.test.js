@@ -6,6 +6,7 @@ import { folderHash, lockEntry, lockProblems, pinsFor } from '../src/skills.js';
 import { thisRelease } from '../src/release.js';
 
 const pins = () => thisRelease().pins;
+const { ref } = thisRelease();
 import { lockFor, project, ruleResult, writeLock } from './fixtures.js';
 
 test('the release lists each pinned skill with its source, commit, install name and part', () => {
@@ -125,18 +126,18 @@ test('the release lists its owned skills, by part, and the pack\'s, locked from 
   assert.deepEqual(
     owned.map((pin) => [pin.name, pin.part, pin.source, pin.ref, pin.path]),
     [
-      ['clean-up', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/clean-up'],
-      ['code-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/code-review'],
-      ['experience-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/experience-review'],
-      ['retro', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/retro'],
-      ['security-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/security-review'],
-      ['setup-factory', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/setup-factory'],
-      ['spec-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/spec-review'],
-      ['babysit', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/babysit'],
-      ['build', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/build'],
-      ['open-pr', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/open-pr'],
-      ['batch', 'pocock', 'lordalisat/software-factory', 'v0.1.0', 'packs/pocock/skills/batch'],
-      ['close-batch', 'pocock', 'lordalisat/software-factory', 'v0.1.0', 'packs/pocock/skills/close-batch'],
+      ['clean-up', 'backbone', 'lordalisat/software-factory', ref, 'skills/clean-up'],
+      ['code-review', 'backbone', 'lordalisat/software-factory', ref, 'skills/code-review'],
+      ['experience-review', 'backbone', 'lordalisat/software-factory', ref, 'skills/experience-review'],
+      ['retro', 'backbone', 'lordalisat/software-factory', ref, 'skills/retro'],
+      ['security-review', 'backbone', 'lordalisat/software-factory', ref, 'skills/security-review'],
+      ['setup-factory', 'backbone', 'lordalisat/software-factory', ref, 'skills/setup-factory'],
+      ['spec-review', 'backbone', 'lordalisat/software-factory', ref, 'skills/spec-review'],
+      ['babysit', 'factory', 'lordalisat/software-factory', ref, 'skills/babysit'],
+      ['build', 'factory', 'lordalisat/software-factory', ref, 'skills/build'],
+      ['open-pr', 'factory', 'lordalisat/software-factory', ref, 'skills/open-pr'],
+      ['batch', 'pocock', 'lordalisat/software-factory', ref, 'packs/pocock/skills/batch'],
+      ['close-batch', 'pocock', 'lordalisat/software-factory', ref, 'packs/pocock/skills/close-batch'],
     ],
   );
   for (const pin of owned) assert.equal(pin.hash, folderHash(new URL(`../${pin.path}`, import.meta.url).pathname));
@@ -156,11 +157,11 @@ test('an owned skill missing, at another tag, or with other content than the rel
     result.problems.map((p) => p.message),
     [
       'batch is pinned by the release but not in skills-lock.json',
-      'spec-review is locked at lordalisat/software-factory@v0.0.9, not lordalisat/software-factory@v0.1.0 as the release pins',
+      `spec-review is locked at lordalisat/software-factory@v0.0.9, not lordalisat/software-factory@${ref} as the release pins`,
       "close-batch is locked with other content than the release's packs/pocock/skills/close-batch",
     ],
   );
-  assert.equal(result.problems[0].fix, 'install it with npx skills add lordalisat/software-factory@v0.1.0 --skill batch --full-depth');
+  assert.equal(result.problems[0].fix, `install it with npx skills add lordalisat/software-factory@${ref} --skill batch --full-depth`);
 });
 
 test("the lock entry the release builds for each pin is one the lock check accepts, for every pack", () => {

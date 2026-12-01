@@ -7,7 +7,7 @@ The session's **footprint** is everything it started or made that isn't part of 
 
 ## 1. Stop the app
 
-Run `run.serve-stop` from the project's manifest, `factory.yaml`, from the project root. It stops what `run.serve` started, and is safe to run when nothing is serving.
+Run `run.serve-stop` from the project's manifest, `factory.yaml`, from the project root. It stops what `run.serve` started, and is safe to run when nothing is serving. A project with no `run.serve` serves nothing: skip to step 2.
 
 Then open the URL `run.serve` printed, when you have it. Done when it no longer answers. When it still does, name the process holding its port and leave it running: it may be someone else's.
 
