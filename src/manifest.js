@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { thisRelease } from './release.js';
+import { AGENT_NAMES as AGENTS } from './headless.js';
 
 export const MANIFEST = 'factory.yaml';
 
@@ -15,8 +16,6 @@ const optional = (schema) => ({ ...schema, optional: true });
 const nonEmpty = (schema) => ({ ...schema, nonEmpty: true });
 const oneOf = (about, values) => ({ type: 'string', about, values });
 const shaped = (schema, is, test) => ({ ...schema, shape: { is, test } });
-
-const AGENTS = ['claude-code', 'codex', 'opencode', 'pi'];
 
 /** The manifest's schema, for a release whose packs are `packs`. */
 const schemaFor = (packs) => object('the manifest', {

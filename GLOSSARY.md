@@ -126,5 +126,8 @@ A coding agent each release is tried with: Claude Code, Codex, OpenCode and Pi.
 **Agent adapter**:
 The few files one agent needs beyond the agent-neutral core.
 
+**Headless session**:
+One prompt a supported agent runs with no person at the keyboard, such as a `factory review`. In CI it gets only the API keys it runs on, and its output has the job's secrets redacted.
+
 **Workflow**:
 A CI workflow, and only that.
