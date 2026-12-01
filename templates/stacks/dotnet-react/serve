@@ -100,4 +100,7 @@ set +m
 await "answers $api_port" "$state/api.log"
 await "answers $web_port" "$state/web.log"
 echo "http://127.0.0.1:$web_port (login: $login)"
-echo "ports: web $web_port, api $api_port${connection_string:+, database $database $db_port}"
+case "$database" in
+  postgres | sqlserver) echo "ports: web $web_port, api $api_port, database $db_port ($database)" ;;
+  *) echo "ports: web $web_port, api $api_port" ;;
+esac
