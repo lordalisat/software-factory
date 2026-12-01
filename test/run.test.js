@@ -510,6 +510,7 @@ test('a usage limit pauses the batch, starts nothing new, and says when the limi
   assert.equal(h.spawn.calls.filter((c) => !c.prompt.includes('next-batch')).length, 1);
   assert.match(out, /usage limit.*2026-12-01T14:10:00\.000Z/s);
   assert.match(out, /factory run --resume/);
+  assert.ok(existsSync(join(runDir(h.top), 'digest.md')), 'a paused run writes its digest');
 });
 
 test('the reset time also reads from the limit message alone', async () => {
@@ -553,7 +554,7 @@ test('factory run --resume continues each paused batch from its journal in a fre
   assert.equal(readState(top, '2').stage, 'done', 'the batch that never started builds too');
   assert.match(out, /batch 1: resuming/);
   const journal = readFileSync(join(runDir(top), '1', 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).event);
-  assert.ok(journal.includes('paused') && journal.indexOf('resumed') > journal.indexOf('paused'));
+  assert.ok(journal.includes('paused') && journal.indexOf('resumed') > journal.indexOf('paused'));  assert.match(readFileSync(join(runDir(top), 'digest.md'), 'utf8'), /1\/resume-1/, "the resumed run's digest holds the resumed session");
 });
 
 test('factory run --resume with nothing paused says so and starts nothing', async () => {
@@ -565,4 +566,23 @@ test('factory run --resume with nothing paused says so and starts nothing', asyn
   assert.equal(status, 1);
   assert.match(err, /no paused run/);
   assert.deepEqual(again.spawn.calls, []);
+});
+
+test("when the run ends it writes the digest of its sessions' transcripts, without calling an agent", async () => {
+  const build = () => ({ lines: [tool('Bash', { command: 'npm test' }, 'a'), tool('Bash', { command: 'npm test' }, 'b'), tool('Bash', { command: 'npm test' }, 'c'), result('opened https://github.com/acme/shop/pull/7')] });
+  const h = harness({ spawn: planner([TWO[1]], build) });
+  const { status } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 0);
+  assert.equal(h.spawn.calls.length, 3, 'two planning sessions and the batch: no agent after them');
+  const digest = readFileSync(join(runDir(h.top), 'digest.md'), 'utf8');
+  assert.match(digest, /1\/build: Bash `npm test`, 3 times/);
+  assert.match(digest, /plan\/next-batch-1: invoked none/);
+});
+
+test('a run whose plan fails still writes its digest', async () => {
+  const h = harness({ spawn: fakeSpawn((prompt) => (prompt.includes('next-batch') ? { status: 1 } : {})) });
+  await h.go(['specs/shop.md']);
+
+  assert.ok(existsSync(join(runDir(h.top), 'digest.md')));
 });
