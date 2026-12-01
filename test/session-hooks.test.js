@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { doctorCommand } from '../src/doctor.js';
 import { home, project, validManifest } from './fixtures.js';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -53,8 +54,11 @@ const ADAPTERS = {
 
 // The session-start output.
 
-const sessionStart = (dir, personal = home()) =>
-  spawnSync(process.execPath, [bin, 'doctor', '--session-start'], { cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: personal } });
+function sessionStart(dir, personal = home()) {
+  let stdout = '';
+  const status = doctorCommand(['--session-start'], { cwd: dir, env: { HOME: personal }, out: (s) => (stdout += s), err: () => {} });
+  return { status, stdout };
+}
 
 test('factory doctor --session-start prints nothing for a conforming project', () => {
   const { status, stdout } = sessionStart(project());

@@ -11,6 +11,40 @@ import { COMMAND_ROLES, MANIFEST as FILE, about, readManifest, sectionValid, val
 
 const EXCEPTIONS = 'accepted exceptions';
 
+const MARKS = { pass: '✓', fail: '✗', warn: '!', skip: '-', excused: '~' };
+
+/**
+ * `factory doctor [--session-start]` in the project at `cwd`, with the personal skills folders under `env.HOME`:
+ * one line per conformance rule, exiting 1 when one fails. With --session-start it prints only failures and
+ * warnings, as the JSON Claude Code's and Codex's SessionStart hooks read (spec decision 14): the person sees
+ * systemMessage, the agent additionalContext. It then exits 0 whatever the doctor finds, so it never blocks
+ * the session; CI is the enforcement.
+ */
+export function doctorCommand(args, { cwd, env, out }) {
+  const results = doctor(cwd, { home: env.HOME || homedir() });
+  const failed = results.some((r) => r.status === 'fail');
+  const lines = results.flatMap(({ rule, status, reason, problems }) => {
+    if (status === 'skip') return [`${MARKS.skip} ${rule}: skipped`];
+    if (status === 'excused') return [`${MARKS.excused} ${rule}: excused, ${reason}`];
+    if (!problems.length) return [`${MARKS[status]} ${rule}`];
+    return problems.map(({ message, fix }) => `${MARKS[status]} ${rule}: ${message}\n    fix: ${fix}`);
+  });
+  if (!args.includes('--session-start')) {
+    for (const line of lines) out(`${line}\n`);
+    return failed ? 1 : 0;
+  }
+  const report = lines.filter((line) => line.startsWith(MARKS.fail) || line.startsWith(MARKS.warn)).join('\n');
+  if (report) {
+    const summary = failed ? 'this project fails a conformance rule, so CI will too' : 'warnings';
+    const output = {
+      systemMessage: `factory doctor: ${summary}\n${report}`,
+      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: `At session start, factory doctor reported:\n${report}` },
+    };
+    out(`${JSON.stringify(output)}\n`);
+  }
+  return 0;
+}
+
 /**
  * Verify the project in `dir` against its pinned release: one result per conformance rule,
  * each `{ rule, status: 'pass' | 'fail' | 'warn' | 'skip' | 'excused', problems }`.

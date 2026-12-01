@@ -3,6 +3,7 @@
 // Locally it runs the person's own agent; in CI the manifest's, and posts an advisory PR comment.
 
 import { spawnSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -50,6 +51,20 @@ function configuredAgent(env) {
   } catch {
     return undefined;
   }
+}
+
+const USAGE = 'usage: factory review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]';
+
+/** `factory review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]`: `review`, from the command line. */
+export function reviewCommand(args, io) {
+  let parsed;
+  try {
+    parsed = parseArgs({ args, allowPositionals: true, options: { agent: { type: 'string' }, base: { type: 'string' } } });
+  } catch (error) {
+    return fail(io.err, `${error.message}\n${USAGE}`, 2);
+  }
+  const [axis, spec] = parsed.positionals;
+  return review({ axis, spec, ...parsed.values }, io);
 }
 
 /**
