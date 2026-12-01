@@ -10,10 +10,12 @@ import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync,
 import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
+import { writeDigest } from './digest.js';
 import { doctor as runDoctor } from './doctor.js';
 import { fail } from './fail.js';
 import { gitIn } from './git.js';
 import { readManifest } from './manifest.js';
+import { thisRelease } from './release.js';
 
 const USAGE = `usage: factory run <spec-path> [<item>…] [--parallel N]
   with only a spec, the pack's next-batch role plans the run and you approve it once;
@@ -103,6 +105,11 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
   const runDir = join(top, '.factory', 'runs', now().toISOString().slice(0, 19).replaceAll(':', '-'));
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(top, '.factory', '.gitignore'), '*\n');
+  // When the run ends, its digest: from the transcripts alone, with no agent.
+  const ended = (code) => {
+    writeDigest(runDir, { roles: thisRelease().packs[readManifest(cwd).manifest?.pack]?.roles });
+    return code;
+  };
 
   // The cache volume starts root-owned; every container user may write it.
   const caches = Object.values(CACHE.env).join(' ');
@@ -119,15 +126,15 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
   let batches = [{ items, description: 'the batch handed to factory run' }];
   if (!items.length) {
     const planned = await plan(box, { spec, dir: join(runDir, 'plan'), out });
-    if (planned.error) return fail(err, planned.error);
+    if (planned.error) return ended(fail(err, planned.error));
     batches = planned.batches;
     if (!batches.length) {
       out(`nothing to build: ${planned.reason}\n`);
-      return 0;
+      return ended(0);
     }
     out(`the run's plan, for ${spec}:\n${batches.map((b, i) => `${i + 1}. ${b.description}\n${b.items.map((item) => `   - ${item}`).join('\n')}`).join('\n')}\n`);
     const answer = await ask(`approve this plan? its ${batches.length} batch(es) then build without asking, ${parallel} at a time [y/N] `);
-    if (!/^y(es)?$/i.test(answer.trim())) return fail(err, 'the plan was not approved; nothing built');
+    if (!/^y(es)?$/i.test(answer.trim())) return ended(fail(err, 'the plan was not approved; nothing built'));
   }
   writeFileSync(join(runDir, 'plan.json'), `${JSON.stringify({ spec, parallel, batches }, null, 2)}\n`);
 
@@ -135,7 +142,7 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
   await pool(states, parallel, (state) => buildBatch(box, state, { out, err }));
 
   const unfinished = states.filter((s) => s.get().stage !== 'done');
-  return unfinished.length ? 1 : 0;
+  return ended(unfinished.length ? 1 : 0);
 }
 
 /**

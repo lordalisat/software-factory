@@ -481,3 +481,22 @@ test("a next-batch session that fails stops the run before any batch, pointing a
   assert.match(err, /next-batch.*next-batch-1\.jsonl/s);
   assert.equal(h.asked.length, 0);
 });
+
+test("when the run ends it writes the digest of its sessions' transcripts, without calling an agent", async () => {
+  const build = () => ({ lines: [tool('Bash', { command: 'npm test' }, 'a'), tool('Bash', { command: 'npm test' }, 'b'), tool('Bash', { command: 'npm test' }, 'c'), result('opened https://github.com/acme/shop/pull/7')] });
+  const h = harness({ spawn: planner([TWO[1]], build) });
+  const { status } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 0);
+  assert.equal(h.spawn.calls.length, 3, 'two planning sessions and the batch: no agent after them');
+  const digest = readFileSync(join(runDir(h.top), 'digest.md'), 'utf8');
+  assert.match(digest, /1\/build: Bash `npm test`, 3 times/);
+  assert.match(digest, /plan\/next-batch-1: invoked none/);
+});
+
+test('a run whose plan fails still writes its digest', async () => {
+  const h = harness({ spawn: fakeSpawn((prompt) => (prompt.includes('next-batch') ? { status: 1 } : {})) });
+  await h.go(['specs/shop.md']);
+
+  assert.ok(existsSync(join(runDir(h.top), 'digest.md')));
+});
