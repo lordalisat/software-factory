@@ -1,0 +1,50 @@
+---
+name: setup-factory
+description: "Prepare a project for the factory: run factory init with the person's choices of release, pack, agents and issue tracker, fit the run contract to the project, propose the ruleset and the token secret, and leave the doctor passing. Use when the user wants to set up, adopt or install the factory in a repo."
+---
+
+# Set up the factory
+
+`factory init` does the mechanical part: it writes the manifest, `factory.yaml`, installs the pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter (its session hook, and for Claude Code the skills mirror and a one-line `CLAUDE.md`), adds the CI workflow, the PR template and the devcontainer's skills restore, gitignores `.factory/`, and ends with the doctor. This skill makes the choices around it with the person.
+
+`factory` below is the CLI at the release being set up: `npx -y --allow-git=root 'github:lordalisat/software-factory#v<version>'`. Run it from the project's root, on a branch of its own.
+
+## 1. Ask the person
+
+- **Release**: the version to pin. Offer the latest tag (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
+- **Pack**: how the project writes its specs. Offer the release's packs; v1 has `pocock`.
+- **Agents**: the supported agents people use on this project, from `claude-code`, `codex`, `opencode` and `pi`. All four by default.
+- **The pack's setup options**: the Pocock pack's setup step asks for the issue tracker, local markdown files in the repo (the default) or GitHub issues: `--tracker markdown` or `--tracker github`.
+
+A project that already has a `factory.yaml` keeps its own pack and agents; ask only about what it lacks.
+
+Done when you have each answer.
+
+## 2. Run `factory init`
+
+Run `factory init --pack <pack> --agents <agent>,<agent> -- <the pack's setup options>`.
+
+- **It stops with an error**: show the person the error and its fix, fix what you can with their agreement, and run it again. It's safe to rerun: it keeps the project's own files and merges its hooks into the agents' settings.
+- **It finishes**: it prints two proposals and the doctor's lines. Go on.
+
+Done when it exits, 0 or 1, after printing the doctor's lines.
+
+## 3. Fit the run contract
+
+The manifest's `run` section names one command per role: `check`, `serve`, `serve-stop`, `seed` (optional), `test-one` and `ui`, the widths the UI is reviewed at. `init` wrote a default for each, a script in the project's root named after the role. Read the project's own scripts and point each role at what it really runs, or write the missing script with the person. Set `ui` to the widths of the screens the project has, or leave it `[]` when it has none.
+
+Done when the doctor's `run contract` rule passes.
+
+## 4. Propose the ruleset and the token secret
+
+`init` printed two commands it didn't run: setting the `FACTORY_TOKEN` secret, which CI fetches the factory with, and creating a ruleset that requires the `factory` job on the default branch, with branches up to date. Show the person both and what each does. Run each only when the person says yes, and only they can make the token. Never apply either without asking.
+
+Done when the person has applied each, or said they will.
+
+## 5. Leave the doctor passing
+
+Run `factory doctor`. Fix each `✗` line as its fix says, and run it again. A rule the project can't pass yet becomes an accepted exception in the manifest only with the person's agreement and a reason.
+
+Commit the setup and open its PR the way the project opens PRs; `open-pr` needs a batch, and setup isn't one.
+
+Done when the doctor passes and the setup is committed.
