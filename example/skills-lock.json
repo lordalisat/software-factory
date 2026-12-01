@@ -20,7 +20,7 @@
       "ref": "v0.1.0",
       "sourceType": "github",
       "skillPath": "skills/build/SKILL.md",
-      "computedHash": "bbdea746498a247e7cc9efe08b6bdef217fdaa936aa905dea6f721dd42176d4d"
+      "computedHash": "7135d53f11f8a260f5607442816416c0d317198999a59a4b181d805ab059ff38"
     },
     "clean-up": {
       "source": "lordalisat/software-factory",
