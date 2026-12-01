@@ -118,7 +118,7 @@
       "ref": "v0.1.0",
       "sourceType": "github",
       "skillPath": "skills/retro/SKILL.md",
-      "computedHash": "3d3bd44e17558413903b4ee9883fd559d1f9508207ac3da6fe68900fe33c622c"
+      "computedHash": "0365db1125f71811ddebd41d03842d6943e0de10b87ab09f845e792779f98921"
     },
     "security-review": {
       "source": "lordalisat/software-factory",

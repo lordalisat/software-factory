@@ -5,6 +5,7 @@ import { doctorCommand } from '../src/doctor.js';
 import { init } from '../src/init.js';
 import { AXES, reviewCommand } from '../src/review.js';
 import { readinessCommand } from '../src/readiness.js';
+import { retro } from '../src/retro.js';
 import { roles } from '../src/roles.js';
 import { answer, run } from '../src/run.js';
 import { findShadowed } from '../src/shadowing.js';
@@ -42,12 +43,16 @@ commands:
   answer <batch> [<answer>…]
                      resume a run's batch blocked on a question (<run>/<place>, or a place in the latest run) in a fresh
                      container, from where it stopped, with your answer; without one, it shows the question and asks
+  retro [<run>] [--agent <agent>]
+                     gather what a run produced (the latest by default) into <run>/retro.md: the digest, the commits,
+                     the before-PR findings per cycle, the PRs' comments, the questions and answers and the impact
+                     labels; then run the retro override on it in a headless session of your agent
   readiness [--quick]
                      report what this project lacks for agents to build good code, most limiting first, and exit 0;
                      it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
                      --quick runs none of them`;
 
-const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run, answer, readiness: readinessCommand };
+const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run, answer, retro, readiness: readinessCommand };
 
 const [command, ...args] = process.argv.slice(2);
 const io = { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) };

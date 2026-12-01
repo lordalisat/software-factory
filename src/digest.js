@@ -8,6 +8,9 @@ import { join } from 'node:path';
 /** Edit-run-fail cycles on one file, with no passing run between, that make a loop: twice is a red-green cycle. */
 const LOOP = 3;
 
+/** The lines of a failed command's output kept as its excerpt. */
+const EXCERPT = 15;
+
 /** The tools that change a file, and where their input names it. */
 const EDITS = { Edit: 'file_path', MultiEdit: 'file_path', Write: 'file_path', NotebookEdit: 'notebook_path' };
 
@@ -33,7 +36,7 @@ const expectedSkills = (kind, roles) =>
  * invoked against those expected of it, given the pack's `roles`. Returns the digest's path.
  */
 export function writeDigest(runDir, { roles = {} } = {}) {
-  const sessions = transcripts(runDir).map(({ name, kind, path, journal }) => ({ name, ...readSession(path, kind, journal, expectedSkills(kind, roles)) }));
+  const sessions = readRun(runDir, { roles });
   const list = (lines) => (lines.length ? lines.map((line) => `- ${line}`).join('\n') : 'none');
   const each = (pick) => list(sessions.flatMap((s) => pick(s).map((line) => `${s.name}: ${line}`)));
 
@@ -75,6 +78,13 @@ ${each((s) => [
   writeFileSync(path, text);
   return path;
 }
+
+/**
+ * What each of the run's sessions shows, as the digest lists it: `{ name, repeated, failed, loops, stages, skills }`,
+ * each failed command with an `excerpt` of its output.
+ */
+export const readRun = (runDir, { roles = {} } = {}) =>
+  transcripts(runDir).map(({ name, kind, path, journal }) => ({ name, ...readSession(path, kind, journal, expectedSkills(kind, roles)) }));
 
 /** The run's sessions: each `<folder>/<session>.jsonl` one level down, with its batch's journal; not the checkouts. */
 function transcripts(runDir) {
@@ -148,7 +158,7 @@ function readSession(path, kind, journal, expected) {
         const output = typeof part.content === 'string' ? part.content : (part.content ?? []).map((p) => p.text ?? '').join('\n');
         const notFound = NOT_FOUND.test(output);
         const failure = part.is_error || notFound;
-        if (failure) failed.push({ command: bash.get(part.tool_use_id), notFound, output: output.split('\n')[0].slice(0, 200) });
+        if (failure) failed.push({ command: bash.get(part.tool_use_id), notFound, output: output.split('\n')[0].slice(0, 200), excerpt: output.split('\n').slice(0, EXCERPT).join('\n') });
         for (const file of edited) {
           const count = failure ? (fails.get(file) ?? 0) + 1 : 0;
           fails.set(file, count);
