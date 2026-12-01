@@ -32,7 +32,7 @@ test("the example's agent instructions say finish with open-pr instead of listin
 
 test('open-pr refuses while a skill it uses is shadowed, and stops on a failing doctor, naming the rule (A4)', () => {
   const body = text();
-  const shadowed = body.split('\n').find((line) => line.includes('`factory shadowed`'));
+  const shadowed = body.split('\n').find((line) => line.includes('`factory find-shadowed`'));
   for (const skill of ['open-pr', 'babysit', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up']) {
     assert.ok(shadowed.includes(`\`${skill}\``), skill);
   }

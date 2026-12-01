@@ -17,7 +17,8 @@ commands:
   before-pr record <results-file> | show | carry <path>…
                      record the before-PR checkpoint's results for HEAD; show HEAD's, exiting 1 unless they passed;
                      carry the last passing results over a commit that changes only the given paths (close's)
-  shadowed <skill>…  name each given skill a personal skills folder shadows; exits 1 if any is
+  find-shadowed <skill>…
+                     name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
                      run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session`;
 
@@ -62,9 +63,9 @@ if (command === 'doctor') {
   }
 } else if (command === 'before-pr') {
   process.exitCode = beforePr(args, { cwd: process.cwd(), out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) });
-} else if (command === 'shadowed') {
+} else if (command === 'find-shadowed') {
   if (!args.length) {
-    console.error('usage: factory shadowed <skill>...');
+    console.error('usage: factory find-shadowed <skill>...');
     process.exitCode = 2;
   } else {
     const problems = shadowingProblems(args);

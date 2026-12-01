@@ -13,7 +13,7 @@ description: "Take a batch from a ready spec to the point of opening its PR: agr
 
 Run `factory roles`. It prints a `<role>: <skill>` line for each role the pack fills, read from the pinned release's template of the manifest's pack. "Run the implement role" below means run the skill on its `implement:` line.
 
-Then run `factory shadowed` with every skill this build uses: each role's skill, and `build`, `spec-review`, `code-review`, `upstream-code-review`, `experience-review`, `security-review`, `clean-up` and `open-pr`. When it exits 1, stop and show the person its output: it names each shadowed skill, the personal folder it's in, and the fix. A personal copy would run in place of the project's.
+Then run `factory find-shadowed` with every skill this build uses: each role's skill, and `build`, `spec-review`, `code-review`, `upstream-code-review`, `experience-review`, `security-review`, `clean-up` and `open-pr`. When it exits 1, stop and show the person its output: it names each shadowed skill, the personal folder it's in, and the fix. A personal copy would run in place of the project's.
 
 Done when you have the roles and none of the skills is shadowed.
 

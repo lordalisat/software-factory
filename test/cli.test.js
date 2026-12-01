@@ -78,9 +78,9 @@ test('factory doctor prints a shadowed skill as a warning with its fix, and stil
   assert.equal(status, 0);
 });
 
-test('factory shadowed names each given skill a personal folder shadows, and exits 1', () => {
+test('factory find-shadowed names each given skill a personal folder shadows, and exits 1', () => {
   const personal = home('.claude/skills/code-review', '.pi/agent/skills/code-review', '.agents/skills/tdd');
-  const { status, stdout } = factoryWith(personal, project(), 'shadowed', 'code-review', 'open-pr');
+  const { status, stdout } = factoryWith(personal, project(), 'find-shadowed', 'code-review', 'open-pr');
 
   assert.equal(
     stdout,
@@ -92,16 +92,16 @@ test('factory shadowed names each given skill a personal folder shadows, and exi
   assert.equal(status, 1);
 });
 
-test('factory shadowed prints nothing and exits 0 when no given skill is shadowed', () => {
-  const { status, stdout } = factoryWith(home('.claude/skills/tdd'), project(), 'shadowed', 'code-review');
+test('factory find-shadowed prints nothing and exits 0 when no given skill is shadowed', () => {
+  const { status, stdout } = factoryWith(home('.claude/skills/tdd'), project(), 'find-shadowed', 'code-review');
 
   assert.equal(stdout, '');
   assert.equal(status, 0);
 });
 
-test('factory shadowed without a skill is a usage error', () => {
-  const { status, stderr } = factory(project(), 'shadowed');
+test('factory find-shadowed without a skill is a usage error', () => {
+  const { status, stderr } = factory(project(), 'find-shadowed');
 
-  assert.match(stderr, /^usage: factory shadowed <skill>\.\.\./);
+  assert.match(stderr, /^usage: factory find-shadowed <skill>\.\.\./);
   assert.equal(status, 2);
 });

@@ -81,7 +81,7 @@ test("build reads the roles from the pinned release and names no pack's skill or
 
 test('build refuses while a skill it uses is shadowed, naming every review it runs (A4)', () => {
   const body = text('build');
-  const shadowed = body.split('\n').find((line) => line.includes('`factory shadowed`'));
+  const shadowed = body.split('\n').find((line) => line.includes('`factory find-shadowed`'));
   for (const skill of ['build', 'spec-review', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up', 'open-pr']) {
     assert.ok(shadowed.includes(`\`${skill}\``), skill);
   }

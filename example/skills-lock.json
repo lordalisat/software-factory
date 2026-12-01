@@ -6,7 +6,7 @@
       "ref": "v0.1.0",
       "sourceType": "github",
       "skillPath": "skills/babysit/SKILL.md",
-      "computedHash": "c5199b118ee1dc7d07629fa4297807a81d9f9181ee7679e1cefade0ed896e40e"
+      "computedHash": "1f7c32d1a90362bcfc7031e468f9f56ca8280fce14a9e9ec073ec72ed9fdf25b"
     },
     "batch": {
       "source": "lordalisat/software-factory",
@@ -20,7 +20,7 @@
       "ref": "v0.1.0",
       "sourceType": "github",
       "skillPath": "skills/build/SKILL.md",
-      "computedHash": "a924f4d6f2b8f4f76995dba5c8395ccf35d1e6b82f94cbf20e4d1fbb8e0f6008"
+      "computedHash": "e89e8aea340b1acbe2f9ef47dc2fafdee6de9f7ebbb501cc41e96a241bc2c54c"
     },
     "clean-up": {
       "source": "lordalisat/software-factory",
@@ -95,7 +95,7 @@
       "ref": "v0.1.0",
       "sourceType": "github",
       "skillPath": "skills/open-pr/SKILL.md",
-      "computedHash": "27b43432e40e4cc7ae2774030032c71bad3bd02ef91cecd7ab1155ea049f996c"
+      "computedHash": "2dc279d1f4a559f273dea227064597869199910f2ce646334be1d9d857a4f517"
     },
     "prototype": {
       "source": "mattpocock/skills",

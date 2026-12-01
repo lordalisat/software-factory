@@ -13,7 +13,7 @@ You get the spec's path and the **closing lines** the pack's close role returned
 
 ## 1. Refuse while a skill is shadowed, or the doctor fails
 
-Run `factory shadowed` with every skill this uses: `open-pr`, `babysit`, and the before-PR checkpoint's `code-review`, `upstream-code-review`, `experience-review`, `security-review` and `clean-up`. When it exits 1, stop and show the person its output: it names each shadowed skill, the personal folder it's in, and the fix.
+Run `factory find-shadowed` with every skill this uses: `open-pr`, `babysit`, and the before-PR checkpoint's `code-review`, `upstream-code-review`, `experience-review`, `security-review` and `clean-up`. When it exits 1, stop and show the person its output: it names each shadowed skill, the personal folder it's in, and the fix.
 
 Then run `factory doctor`. When it exits 1, stop and show the person each `✗` line: each names the rule that failed and its fix. CI runs the same doctor, so the PR couldn't merge.
 
