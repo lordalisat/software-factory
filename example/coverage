@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# The tests with coverage, writing an lcov report to reports/lcov.info.
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p reports
+node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout \
+  --test-reporter=lcov --test-reporter-destination=reports/lcov.info 'test/*.test.js'
