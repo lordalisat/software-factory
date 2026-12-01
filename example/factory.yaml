@@ -7,4 +7,5 @@ run:
   seed: ./seed
   test-one: node --test
   ui: [390, 1280]
+  coverage: { command: ./coverage, report: reports/lcov.info }
 agents: [claude-code, codex, opencode, pi]

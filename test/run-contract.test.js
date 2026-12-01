@@ -70,3 +70,37 @@ test('a schema problem outside the run contract does not hide a missing command'
     ['run.serve', 'run.serve-stop'],
   );
 });
+
+test("a coverage command that doesn't exist fails, naming the role", () => {
+  const manifest = validManifest.replace(
+    '  ui: [390, 1280]',
+    '  ui: [390, 1280]\n  coverage: { command: ./coverage, report: coverage/lcov.info }',
+  );
+
+  const result = ruleResult(project(manifest), 'run contract');
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(result.problems, [
+    {
+      key: 'run.coverage.command',
+      message: "run.coverage.command runs ./coverage, which doesn't exist",
+      fix: 'add ./coverage to the project, or point run.coverage.command in factory.yaml at the command that runs the tests with coverage',
+    },
+  ]);
+});
+
+test("a coverage command that isn't executable fails, naming the role", () => {
+  const manifest = validManifest.replace(
+    '  ui: [390, 1280]',
+    '  ui: [390, 1280]\n  coverage: { command: ./coverage, report: coverage/lcov.info }',
+  );
+  const dir = project(manifest, { coverage: 'true' });
+  chmodSync(join(dir, 'coverage'), 0o644);
+
+  const result = ruleResult(dir, 'run contract');
+
+  assert.deepEqual(
+    result.problems.map((p) => p.message),
+    ["run.coverage.command runs ./coverage, which isn't executable"],
+  );
+});

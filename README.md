@@ -131,6 +131,9 @@ run: # the run contract: one command per role
   seed: ./seed # optional: data in every state a screen can show
   test-one: ./check --one # a single test file or name
   ui: [390, 1280] # the widths the UI is reviewed at, or [] when there is no UI
+  coverage: # optional: the tests with coverage
+    command: ./coverage
+    report: coverage/lcov.info # the lcov or Cobertura report it writes
 
 agents: [claude-code, codex, opencode, pi]
 
@@ -149,7 +152,7 @@ The **skill lint** (`scripts/lint-skills.js`) reads every Markdown file in `skil
 
 `./check` runs the lint (oxlint), the skill lint, the tests (`node:test`), then the doctor and the check on `example/`. It's what CI runs on every PR.
 
-`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`), the Pocock pack's tracker docs, its skills lock, a devcontainer that restores the skills, and one page. Later work builds and tests against it.
+`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`, and `./coverage`, which writes `reports/lcov.info`), the Pocock pack's tracker docs, its skills lock, a devcontainer that restores the skills, and one page. Later work builds and tests against it.
 
 ```sh
 npm ci
