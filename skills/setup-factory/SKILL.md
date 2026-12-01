@@ -5,7 +5,7 @@ description: "Prepare a project for the factory: run factory init with the perso
 
 # Set up the factory
 
-`factory init` does the mechanical part: it writes the manifest, `factory.yaml`, installs the pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter (its session hook, and for Claude Code the skills mirror and a one-line `CLAUDE.md`), adds the CI workflow, the PR template and the devcontainer's skills restore, gitignores `.factory/`, and ends with the doctor. This skill makes the choices around it with the person.
+`factory init` does the mechanical part: it writes the manifest, `factory.yaml`, scaffolds the check, serve and seed scripts for a stack it has a template for (.NET + React), installs the pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter (its session hook, and for Claude Code the skills mirror and a one-line `CLAUDE.md`), adds the CI workflow, the PR template and the devcontainer's skills restore, gitignores `.factory/`, and ends with the doctor. This skill makes the choices around it with the person.
 
 `factory` below is the CLI at the release being set up: `npx -y --allow-git=root 'github:lordalisat/software-factory#v<version>'`. Run it from the project's root, on a branch of its own.
 
@@ -31,7 +31,7 @@ Done when it exits, 0 or 1, after printing the doctor's lines.
 
 ## 3. Fit the run contract
 
-The manifest's `run` section names one command per role: `check`, `serve`, `serve-stop`, `seed` (optional), `test-one` and `ui`, the widths the UI is reviewed at. `init` wrote a default for each, a script in the project's root named after the role. Read the project's own scripts and point each role at what it really runs, or write the missing script with the person. Set `ui` to the widths of the screens the project has, or leave it `[]` when it has none.
+The manifest's `run` section names one command per role: `check`, `serve`, `serve-stop`, `seed` (optional), `test-one` and `ui`, the widths the UI is reviewed at. `init` wrote a default for each, a script in the project's root named after the role. For a .NET + React project it also wrote those scripts, unless the project had them, with its solution, API, web app and database filled in at the top of each: check those lines with the person, and the serve script's `login` line when the app has sign-in. Its seed script runs one SQL file per state a screen can show, from the folder its usage names; offer to write the states the screens need. Otherwise read the project's own scripts and point each role at what it really runs, or write the missing script with the person. Set `ui` to the widths of the screens the project has, or leave it `[]` when it has none.
 
 Done when the doctor's `run contract` rule passes.
 
