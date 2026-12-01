@@ -44,7 +44,7 @@ const RULESET = {
 };
 
 /** Run `program` with `args` in `cwd`, showing its output: the shape `init` takes as `run`. */
-const spawnRun = (program, args, { cwd }) => spawnSync(program, args, { cwd, stdio: 'inherit' });
+export const spawnRun = (program, args, { cwd }) => spawnSync(program, args, { cwd, stdio: 'inherit' });
 
 /**
  * `factory init` in the project at `cwd`. `run(program, args, { cwd })` runs the skills CLI and returns `{ status }`;
@@ -63,37 +63,19 @@ export function init(args, { cwd, env, out, err, git = gitIn(cwd), run = spawnRu
   const manifest = manifestFor(cwd, flags, release, stack);
   if (manifest.problem) return fail(err, manifest.problem, manifest.code);
   const { pack, agents } = manifest;
-  const write = (path, text) => {
-    mkdirSync(dirname(join(cwd, path)), { recursive: true });
-    writeFileSync(join(cwd, path), text);
-  };
   const has = (path) => existsSync(join(cwd, path));
   const shipped = (path) => readFileSync(join(release.root, path), 'utf8');
 
   for (const script of stack ? STACK_SCRIPTS : []) {
     if (!has(script)) writeFileSync(join(cwd, script), stackScript(release.root, stack, script), { mode: 0o755 });
   }
-  if (manifest.text) write(MANIFEST, manifest.text);
+  if (manifest.text) writeIn(cwd, MANIFEST, manifest.text);
   ignore(cwd, IGNORED);
   writeAgentsFile(cwd, shipped('templates/AGENTS.md'));
-  if (agents.includes('claude-code') && !has('CLAUDE.md')) write('CLAUDE.md', '@AGENTS.md\n');
-  for (const [source, target] of agents.flatMap((agent) => ADAPTERS[agent])) {
-    write(target, target.endsWith('.json') && has(target) ? mergeHooks(readFileSync(join(cwd, target), 'utf8'), shipped(source)) : shipped(source));
-  }
-  write('.github/workflows/factory.yml', release.workflowTemplate);
-  if (!has('.github/pull_request_template.md')) write('.github/pull_request_template.md', shipped('templates/pull_request_template.md'));
-  const restore = `npx --yes ${SKILLS_CLI} install --frozen-lockfile --agent ${agents.join(' ')}`;
-  const devcontainer = withRestore(cwd, restore);
-  if (devcontainer.problem) out(`${devcontainer.problem}\n`);
-  else write('.devcontainer/devcontainer.json', devcontainer.text);
-
-  // The skills CLI links skills only into agent folders that exist (spec decision 18).
-  if (agents.includes('claude-code')) mkdirSync(join(cwd, '.claude'), { recursive: true });
-  for (const skillArgs of installs(pinsFor(pack, release))) {
-    const argv = ['--yes', SKILLS_CLI, 'add', ...skillArgs, '--agent', ...agents, '-y'];
-    const { status, error } = run('npx', argv, { cwd });
-    if (status !== 0) return fail(err, `npx ${argv.join(' ')} exited ${status ?? error?.code}; fix that and run factory init again`);
-  }
+  if (agents.includes('claude-code') && !has('CLAUDE.md')) writeIn(cwd, 'CLAUDE.md', '@AGENTS.md\n');
+  if (!has('.github/pull_request_template.md')) writeIn(cwd, '.github/pull_request_template.md', shipped('templates/pull_request_template.md'));
+  const installed = install(cwd, { pack, agents, release, run, out, err });
+  if (installed) return installed;
 
   try {
     setupStep(release.packs[pack], cwd, setupArgs);
@@ -102,7 +84,49 @@ export function init(args, { cwd, env, out, err, git = gitIn(cwd), run = spawnRu
   }
 
   out(proposal());
-  return doctorCommand([], { cwd, env, out, git });
+  return doctorCommand([], { cwd, env, out, git, release });
+}
+
+/**
+ * What init and upgrade both bring to `release`: each of `agents`' adapter, the CI workflows, the devcontainer
+ * restore, and the skills the release pins for `pack`, installed with the skills CLI through `run`. It returns
+ * an exit code when the skills CLI fails, and nothing otherwise.
+ */
+export function install(cwd, { pack, agents, release, run, out, err }) {
+  const has = (path) => existsSync(join(cwd, path));
+  const shipped = (path) => readFileSync(join(release.root, path), 'utf8');
+  for (const [source, target] of agents.flatMap((agent) => ADAPTERS[agent])) {
+    const text = target.endsWith('.json') && has(target) ? mergeHooks(readFileSync(join(cwd, target), 'utf8'), shipped(source)) : shipped(source);
+    writeIn(cwd, target, text);
+  }
+  for (const [path, { text }] of Object.entries(release.workflows)) writeIn(cwd, path, text);
+  const restore = `npx --yes ${SKILLS_CLI} install --frozen-lockfile --agent ${agents.join(' ')}`;
+  const devcontainer = withRestore(cwd, restore);
+  if (devcontainer.problem) out(`${devcontainer.problem}\n`);
+  else writeIn(cwd, '.devcontainer/devcontainer.json', devcontainer.text);
+
+  // The skills CLI links skills only into agent folders that exist (spec decision 18).
+  if (agents.includes('claude-code')) mkdirSync(join(cwd, '.claude'), { recursive: true });
+  for (const skillArgs of installs(pinsFor(pack, release))) {
+    const failed = skillsCli(['add', ...skillArgs], { cwd, agents, run, err });
+    if (failed) return failed;
+  }
+}
+
+/**
+ * Run the skills CLI with `args` for `agents` through `run`: nothing when it succeeds, or the exit code after
+ * telling `err` which command failed.
+ */
+export function skillsCli(args, { cwd, agents, run, err }) {
+  const argv = ['--yes', SKILLS_CLI, ...args, '--agent', ...agents, '-y'];
+  const { status, error } = run('npx', argv, { cwd });
+  if (status !== 0) return fail(err, `npx ${argv.join(' ')} exited ${status ?? error?.code}; fix that and run the command again`);
+}
+
+/** Write `text` to `path` in the project at `cwd`, making its folder. */
+export function writeIn(cwd, path, text) {
+  mkdirSync(dirname(join(cwd, path)), { recursive: true });
+  writeFileSync(join(cwd, path), text);
 }
 
 /**
@@ -234,6 +258,14 @@ gh secret set FACTORY_TOKEN
 gh api --method POST repos/{owner}/{repo}/rulesets --input - <<'EOF'
 ${JSON.stringify(RULESET, null, 2)}
 EOF
+
+3. The scheduled upgrade workflow opens a PR for each new release. PRs opened with GitHub's own token start no
+   checks, so give it a fine-grained token for this repo with read and write access to Contents and Pull requests:
+
+gh secret set FACTORY_UPGRADE_TOKEN
+
+   Without it, allow GitHub Actions to create pull requests in the repo's settings, and close and reopen each
+   upgrade PR to start its checks.
 
 The doctor, on what init wrote:
 `;

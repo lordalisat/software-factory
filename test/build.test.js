@@ -33,7 +33,7 @@ test('factory roles without a valid manifest says so, and exits 1', () => {
 // factory before-pr: the before-PR checkpoint's results, recorded against the commit they ran on (spec decisions 8, 9).
 
 const results = (verdict = 'pass', headings = ['Check', 'Standards', 'Spec', 'Experience', 'Security']) =>
-  `before-pr: ${verdict}\nspec: specs/login.md\n\n${headings.map((h) => `## ${h}\n\n${h} found nothing.\n`).join('\n')}`;
+  `before-pr: ${verdict}\nspec: specs/login.md\n\n${headings.map((h) => `## ${h}\n\n${h} found nothing.\n`).join('\n')}\n## Impact\n\nimpact: low\n`;
 
 /** Run `factory before-pr <args>` against `r`; `<file>` in args is a results file holding `text`. */
 function run(r, args, text) {
@@ -53,11 +53,13 @@ test('recorded results are shown for the commit they ran on', () => {
 
   const recorded = run(r, ['record', '<file>'], results());
   assert.equal(recorded.status, 0, recorded.err);
-  assert.match(recorded.out, /before-pr: pass recorded for c2/);
+  assert.match(recorded.out, /before-pr: pass recorded for c2, impact low/);
 
   const shown = run(r, ['show']);
   assert.equal(shown.status, 0);
-  assert.equal(shown.out, results().replace('before-pr: pass\n', 'before-pr: pass\ncommit: c2\n'));
+  const reviews = results().slice(0, results().indexOf('## Impact'));
+  assert.ok(shown.out.startsWith(reviews.replace('before-pr: pass\n', 'before-pr: pass\ncommit: c2\n')), shown.out);
+  assert.match(shown.out, /\n## Impact\n\nimpact: low\n/);
 });
 
 test("the results live in the repo's .factory folder, which ignores itself", () => {
@@ -115,14 +117,14 @@ test("results missing a review, the verdict or the spec line aren't recorded, na
   assert.equal(run(r, ['show']).status, 1);
 });
 
-test('show --json hands on the parsed results: commit, verdict, spec and the text, for open.js', () => {
+test('show --json hands on the parsed results: commit, verdict, spec, impact and the text, for open.js', () => {
   const r = repo([['c2', ['src/app.js']]]);
   run(r, ['record', '<file>'], results());
 
   const { status, out } = run(r, ['show', '--json']);
   assert.equal(status, 0);
   const shown = JSON.parse(out);
-  assert.deepEqual({ ...shown, text: undefined }, { verdict: 'pass', commit: 'c2', spec: 'specs/login.md', passed: true, text: undefined });
+  assert.deepEqual({ ...shown, text: undefined }, { verdict: 'pass', commit: 'c2', spec: 'specs/login.md', impact: 'low', passed: true, text: undefined });
   assert.equal(shown.text, run(r, ['show']).out);
 });
 

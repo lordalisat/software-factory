@@ -1,5 +1,5 @@
 // What a factory release ships, read from its folder once: its tag, the upstream skills it pins, its owned
-// skills, its pack templates and its CI workflow template. Every module that needs one of these takes a
+// skills, its pack templates, its CI workflow templates and its upgrade notes. Every module that needs one of these takes a
 // release, so a test can hand it a release folder of its own.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,14 +7,18 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { packNames, packTemplate } from './packs.js';
 
-export const WORKFLOW_TEMPLATE = 'templates/factory.yml';
+/** The CI workflows a project copies from the release, and never edits (ADR 0002): its path → the template's. */
+export const WORKFLOWS = {
+  '.github/workflows/factory.yml': 'templates/factory.yml',
+  '.github/workflows/factory-upgrade.yml': 'templates/factory-upgrade.yml',
+};
 
 /**
- * The release in folder `root`: `{ root, ref, packs, pins, skills, workflowTemplate }`.
+ * The release in folder `root`: `{ root, ref, packs, pins, skills, workflows, notes }`.
  * `ref` is its tag, such as v0.1.0, from package.json; `packs` its pack templates by name, as `packTemplate`
  * reads them; `pins` the upstream skills it pins, `{ name, part, source, commit, skill? }` each, from
- * pins.yaml and each pack; `skills` the names of the owned skills under skills/; `workflowTemplate` the
- * CI workflow template's text.
+ * pins.yaml and each pack; `skills` the names of the owned skills under skills/; `workflows` the CI workflows
+ * a project copies, by their path in the project, `{ template, text }` each; `notes` UPGRADING.md's text, or '' without one.
  */
 export function loadRelease(root) {
   const packsRoot = join(root, 'packs');
@@ -26,7 +30,10 @@ export function loadRelease(root) {
     packs,
     pins: [...parse(readFileSync(join(root, 'pins.yaml'), 'utf8')), ...Object.values(packs).flatMap((pack) => pack.pins)],
     skills: existsSync(skills) ? readdirSync(skills).filter((name) => existsSync(join(skills, name, 'SKILL.md'))).sort() : [],
-    workflowTemplate: readFileSync(join(root, WORKFLOW_TEMPLATE), 'utf8'),
+    workflows: Object.fromEntries(
+      Object.entries(WORKFLOWS).map(([path, template]) => [path, { template, text: readFileSync(join(root, template), 'utf8') }]),
+    ),
+    notes: existsSync(join(root, 'UPGRADING.md')) ? readFileSync(join(root, 'UPGRADING.md'), 'utf8') : '',
   };
 }
 

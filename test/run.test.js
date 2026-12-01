@@ -55,29 +55,47 @@ function fakeExec({ missing = [], failing } = {}) {
   return { exec, calls };
 }
 
-/** A fake spawn for the batch's container: records its args and env, and prints `lines` from a node process. */
-function fakeSpawn(lines = [], status = 0) {
+/**
+ * A fake spawn for the containers: records each call's args and env, and runs a node process printing the lines
+ * `respond(prompt, args)` returns (`{ lines, status, delay }`), `delay` ms after it starts.
+ */
+function fakeSpawn(respond = () => ({})) {
   const calls = [];
+  let running = 0;
   const spawn = (program, args, options) => {
-    calls.push({ program, args, options });
-    const script = `for (const l of ${JSON.stringify(lines)}) process.stdout.write(l + '\\n'); process.stderr.write('restored ${GITHUB_TOKEN}\\n'); process.exit(${status});`;
-    return realSpawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const prompt = args.find((a) => a.startsWith('FACTORY_PROMPT='))?.slice('FACTORY_PROMPT='.length) ?? '';
+    calls.push({ program, args, options, prompt });
+    const { lines = [], status = 0, delay = 0 } = respond(prompt, args);
+    const script = `setTimeout(() => { for (const l of ${JSON.stringify(lines)}) process.stdout.write(l + '\\n'); process.stderr.write('restored ${GITHUB_TOKEN}\\n'); process.exit(${status}); }, ${delay});`;
+    const child = realSpawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+    spawn.maxRunning = Math.max(spawn.maxRunning ?? 0, ++running);
+    child.on('close', () => running--);
+    return child;
   };
-  return { spawn, calls };
+  return { spawn, calls, maxRunning: () => spawn.maxRunning ?? 0 };
 }
+
+/** The legacy shape: every container prints `lines` and exits `status`. */
+const printing = (lines = [], status = 0) => fakeSpawn(() => ({ lines, status }));
 
 const passing = () => [{ rule: 'manifest', status: 'pass', problems: [] }];
 
-function harness({ top = checkout(), cwd = top, env = CREDENTIALS, doctor = passing, exec = fakeExec(), spawn = fakeSpawn(), git = fakeGit(top) } = {}) {
+function harness({ top = checkout(), cwd = top, env = CREDENTIALS, doctor = passing, exec = fakeExec(), spawn = printing(), git = fakeGit(top), answer = 'y' } = {}) {
   let out = '';
   let err = '';
   const io = { cwd, env: { PATH: '/usr/bin', HOME: '/home/pat', ...env }, out: (s) => (out += s), err: (s) => (err += s) };
-  const deps = { doctor, exec: exec.exec, spawn: spawn.spawn, git: git.git, now: () => new Date('2026-12-01T09:30:00Z') };
+  const asked = [];
+  const ask = async (question) => {
+    asked.push({ question, out, spawned: spawn.calls.length });
+    return answer;
+  };
+  const deps = { doctor, exec: exec.exec, spawn: spawn.spawn, git: git.git, ask, now: () => new Date('2026-12-01T09:30:00Z') };
   return {
     top,
     exec,
     spawn,
     git,
+    asked,
     go: async (args = ['specs/shop.md', '.scratch/shop/issues/01-cart.md']) => ({ status: await run(args, io, deps), out, err }),
   };
 }
@@ -142,12 +160,12 @@ test('without a devcontainer, a container runtime or Claude Code in the manifest
   assert.deepEqual(h.spawn.calls, []);
 });
 
-test('it needs a spec and at least one item of the batch', async () => {
+test('it needs a spec', async () => {
   const h = harness();
-  const { status, err } = await h.go(['specs/shop.md']);
+  const { status, err } = await h.go([]);
 
   assert.equal(status, 2);
-  assert.match(err, /usage: factory run <spec-path> <item>/);
+  assert.match(err, /usage: factory run <spec-path> \[<item>…\]/);
 });
 
 // The batch's container
@@ -162,7 +180,7 @@ test("the batch's code is a shared clone of the checkout, its remote pointed at 
   assert.ok(!h.git.calls.some((a) => a[0] === 'worktree'));
 });
 
-test('the container gets only the read-only objects, the run folder, the cache volume and the two tokens', async () => {
+test("the container gets only the read-only objects, its batch's folder, the cache volume and the two tokens", async () => {
   const h = harness();
   const { status } = await h.go();
 
@@ -172,7 +190,7 @@ test('the container gets only the read-only objects, the run folder, the cache v
   const flagged = (flag) => args.flatMap((a, i) => (args[i - 1] === flag ? [a] : []));
   assert.deepEqual(flagged('-v'), [
     `${h.top}/.git/objects:${h.top}/.git/objects:ro`,
-    `${runDir(h.top)}:${runDir(h.top)}`,
+    `${join(runDir(h.top), '1')}:${join(runDir(h.top), '1')}`,
     'factory-cache:/factory-cache',
   ]);
   const envNames = flagged('-e').map((e) => e.split('=')[0]);
@@ -208,7 +226,7 @@ test("the session's transcript lands in the run folder with both tokens redacted
     JSON.stringify({ type: 'assistant', text: `export GH_TOKEN=${GITHUB_TOKEN} and ${AGENT_TOKEN}` }),
     JSON.stringify({ type: 'result', result: 'opened https://github.com/acme/shop/pull/7' }),
   ];
-  const h = harness({ spawn: fakeSpawn(lines) });
+  const h = harness({ spawn: printing(lines) });
   const { status, out } = await h.go();
 
   assert.equal(status, 0);
@@ -217,7 +235,7 @@ test("the session's transcript lands in the run folder with both tokens redacted
   assert.equal(text.trim().split('\n').length, 3);
   assert.ok(!text.includes(GITHUB_TOKEN) && !text.includes(AGENT_TOKEN));
   assert.match(text, /\[redacted\]/);
-  const log = readFileSync(join(runDir(h.top), '1', 'container.log'), 'utf8');
+  const log = readFileSync(join(runDir(h.top), '1', 'build.log'), 'utf8');
   assert.ok(!log.includes(GITHUB_TOKEN));
   assert.match(out, /build\.jsonl/);
 });
@@ -229,11 +247,12 @@ test('the run folder ignores itself', async () => {
   assert.equal(readFileSync(join(h.top, '.factory', '.gitignore'), 'utf8'), '*\n');
 });
 
-test("a batch whose container fails exits with its status and points at its transcript", async () => {
-  const h = harness({ spawn: fakeSpawn([], 3) });
+test("a batch whose container fails ends failed, naming its status and its transcript", async () => {
+  const h = harness({ spawn: printing([], 3) });
   const { status, err } = await h.go();
 
-  assert.equal(status, 3);
+  assert.equal(status, 1);
+  assert.equal(JSON.parse(readFileSync(join(runDir(h.top), '1', 'state.json'), 'utf8')).stage, 'failed');
   assert.match(err, /exited 3.*build\.jsonl/s);
 });
 
@@ -268,4 +287,197 @@ test('nothing is written into the checkout but the ignored run folder', async ()
 
   assert.ok(existsSync(join(runDir(h.top), '1')));
   assert.ok(!h.git.calls.some((a) => a[0] === 'config' && !a.includes('--get')), 'no git config is written in the checkout');
+});
+
+// The run: its plan, the person's approval, and the batches two at a time
+
+const result = (text) => JSON.stringify({ type: 'result', subtype: 'success', result: text });
+const proposal = (tickets, description) =>
+  result(`Here's the next batch.\n\nspec: specs/shop.md\nbatch:\n${tickets.map((t) => `- ${t}`).join('\n')}\ndescription: ${description}\nwhy one PR: they belong together\nleft out:\n- none`);
+const NONE = result('spec: specs/shop.md\nbatch: none\nreason: every open ticket is in the plan');
+
+/** A next-batch role that proposes `batches` in turn, then none; and builds that open a PR each, or as `build` says. */
+function planner(batches, build = () => ({ lines: [result('opened https://github.com/acme/shop/pull/7')] })) {
+  let asked = 0;
+  return fakeSpawn((prompt, args) => {
+    if (!prompt.includes('next-batch')) return build(prompt, args);
+    const next = batches[asked++];
+    return { lines: [JSON.stringify({ type: 'system', subtype: 'init' }), next ? proposal(next.tickets, next.description) : NONE] };
+  });
+}
+
+const TWO = [
+  { tickets: ['.scratch/shop/issues/01-cart.md', '.scratch/shop/issues/02-totals.md'], description: 'a cart with totals' },
+  { tickets: ['.scratch/shop/issues/03-checkout.md'], description: 'checkout' },
+];
+
+const tool = (name, input, id = 'toolu_1') => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } });
+const toolResult = (text, id = 'toolu_1') => JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: text }] } });
+const recorded = (verdict, commit) => [
+  tool('Bash', { command: 'factory before-pr record /tmp/results.md' }),
+  toolResult(`before-pr: ${verdict} recorded for ${commit}`),
+];
+
+test('given only a spec, it asks the next-batch role until it has the plan, and asks the person once before anything builds', async () => {
+  const h = harness({ spawn: planner(TWO) });
+  const { status, out } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 0);
+  const plans = h.spawn.calls.filter((c) => c.prompt.includes('next-batch'));
+  assert.equal(plans.length, 3, 'two batches, then none');
+  assert.match(plans[0].prompt, /batch/);
+  assert.match(plans[0].prompt, /specs\/shop\.md/);
+  // Each later ask treats the tickets already planned as resolved.
+  assert.match(plans[1].prompt, /01-cart\.md/);
+  assert.match(plans[2].prompt, /03-checkout\.md/);
+
+  assert.equal(h.asked.length, 1);
+  const [{ question, out: shown, spawned }] = h.asked;
+  assert.equal(spawned, 3, 'no batch started before the person approved');
+  assert.match(shown, /1\. a cart with totals\n\s+- \.scratch\/shop\/issues\/01-cart\.md\n\s+- \.scratch\/shop\/issues\/02-totals\.md\n2\. checkout/);
+  assert.match(question, /approve/i);
+  const builds = h.spawn.calls.filter((c) => !c.prompt.includes('next-batch'));
+  assert.equal(builds.length, 2);
+  assert.match(builds[0].prompt, /01-cart\.md, \.scratch\/shop\/issues\/02-totals\.md/);
+  assert.match(builds[1].prompt, /03-checkout\.md/);
+  assert.match(out, /batch 1: done/);
+  assert.match(out, /batch 2: done/);
+});
+
+test('when the person declines the plan, nothing builds', async () => {
+  const h = harness({ spawn: planner(TWO), answer: 'n' });
+  const { status, err } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 1);
+  assert.match(err, /not approved.*nothing built/is);
+  assert.equal(h.spawn.calls.filter((c) => !c.prompt.includes('next-batch')).length, 0);
+  assert.ok(!existsSync(join(runDir(h.top), '1')));
+});
+
+test('when the role proposes no batch, it says so and builds nothing', async () => {
+  const h = harness({ spawn: planner([]) });
+  const { status, out } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 0);
+  assert.match(out, /nothing to build/);
+  assert.equal(h.asked.length, 0);
+});
+
+test('an approved plan of two batches builds both at once, each in its own container, and each opens a PR (A17)', async () => {
+  const h = harness({ spawn: planner(TWO, () => ({ delay: 300, lines: [result('opened https://github.com/acme/shop/pull/7')] })) });
+  const { status } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 0);
+  const builds = h.spawn.calls.filter((c) => !c.prompt.includes('next-batch'));
+  const names = builds.map((c) => c.args[c.args.indexOf('--name') + 1]);
+  assert.equal(new Set(names).size, 2, 'two containers');
+  assert.equal(h.spawn.maxRunning(), 2, 'at the same time');
+  for (const place of ['1', '2']) {
+    const state = JSON.parse(readFileSync(join(runDir(h.top), place, 'state.json'), 'utf8'));
+    assert.equal(state.stage, 'done');
+    assert.equal(state.pr, 'https://github.com/acme/shop/pull/7');
+  }
+});
+
+test('--parallel 1 builds one batch at a time', async () => {
+  const h = harness({ spawn: planner(TWO, () => ({ delay: 100 })) });
+  const { status } = await h.go(['specs/shop.md', '--parallel', '1']);
+
+  assert.equal(status, 0);
+  assert.equal(h.spawn.maxRunning(), 1);
+});
+
+test('--parallel takes a positive number', async () => {
+  const h = harness();
+  const { status, err } = await h.go(['specs/shop.md', '--parallel', 'two']);
+
+  assert.equal(status, 2);
+  assert.match(err, /usage/);
+});
+
+test("each batch's place in the plan, stage and cycle can be read from the run folder while it runs", async () => {
+  let seen;
+  const build = (prompt) =>
+    prompt.includes('01-cart')
+      ? {
+          delay: 0,
+          lines: [tool('Skill', { skill: 'build' }), tool('Skill', { skill: 'implement' }), ...recorded('fail', 'aaa111'), tool('Skill', { skill: 'code-review' })],
+        }
+      : { delay: 1500, lines: [] };
+  const h = harness({ spawn: planner(TWO, build) });
+  const going = h.go(['specs/shop.md']);
+  // Read batch 1's state once it has its first cycle, while batch 2 is still running.
+  const state = (place) => {
+    try {
+      return JSON.parse(readFileSync(join(runDir(h.top), place, 'state.json'), 'utf8'));
+    } catch {
+      return {};
+    }
+  };
+  while (state('1').stage !== 'done') await new Promise((resolve) => setTimeout(resolve, 10));
+  seen = state('1');
+  const second = state('2');
+  await going;
+
+  assert.equal(seen.place, 1);
+  assert.equal(seen.of, 2);
+  assert.deepEqual(seen.items, TWO[0].tickets);
+  assert.equal(seen.cycle, 1);
+  assert.deepEqual(seen.findings, { aaa111: { verdict: 'fail', file: 'code/.factory/before-pr/aaa111.md' } });
+  assert.equal(second.stage, 'building');
+  const journal = readFileSync(join(runDir(h.top), '1', 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(journal.map((e) => e.event), ['queued', 'started', 'stage', 'stage', 'cycle', 'stage', 'done']);
+  assert.deepEqual(journal.filter((e) => e.event === 'stage').map((e) => e.stage), ['build', 'implement', 'code-review']);
+});
+
+test('a batch unclean after five cycles ends blocked and its container is stopped, and the others go on', async () => {
+  const build = (prompt) =>
+    prompt.includes('01-cart')
+      ? { lines: ['abcde', 'bcdef', 'cdefa', 'defab', 'efabc', 'fabcd'].flatMap((c) => recorded('fail', c)) }
+      : { lines: [result('opened https://github.com/acme/shop/pull/8')] };
+  const h = harness({ spawn: planner(TWO, build) });
+  const { status, out, err } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 1);
+  const blocked = JSON.parse(readFileSync(join(runDir(h.top), '1', 'state.json'), 'utf8'));
+  assert.equal(blocked.stage, 'blocked');
+  assert.equal(blocked.cycle, 5, 'not tried again');
+  assert.match(blocked.reason, /five cycles/);
+  const stop = h.exec.calls.find((c) => c.args[0] === 'stop');
+  assert.ok(stop && stop.args[1].endsWith('-1'), 'its container is stopped');
+  const other = JSON.parse(readFileSync(join(runDir(h.top), '2', 'state.json'), 'utf8'));
+  assert.equal(other.stage, 'done');
+  assert.match(out, /batch 2: done/);
+  assert.match(err, /batch 1: blocked/);
+});
+
+test('a batch that passes within five cycles is done', async () => {
+  const build = () => ({ lines: [...recorded('fail', 'aaa'), ...recorded('pass', 'bbb'), result('opened https://github.com/acme/shop/pull/9')] });
+  const h = harness({ spawn: planner([TWO[1]], build) });
+  const { status } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 0);
+  const state = JSON.parse(readFileSync(join(runDir(h.top), '1', 'state.json'), 'utf8'));
+  assert.equal(state.stage, 'done');
+  assert.equal(state.cycle, 2);
+  assert.equal(state.findings.bbb.verdict, 'pass');
+});
+
+test('the plan is kept in the run folder', async () => {
+  const h = harness({ spawn: planner(TWO) });
+  await h.go(['specs/shop.md']);
+
+  const plan = JSON.parse(readFileSync(join(runDir(h.top), 'plan.json'), 'utf8'));
+  assert.equal(plan.spec, 'specs/shop.md');
+  assert.deepEqual(plan.batches.map((b) => b.items), TWO.map((b) => b.tickets));
+  assert.ok(existsSync(join(runDir(h.top), 'plan', 'next-batch-1.jsonl')), "the role's sessions have transcripts");
+});
+
+test("a next-batch session that fails stops the run before any batch, pointing at its transcript", async () => {
+  const h = harness({ spawn: fakeSpawn((prompt) => (prompt.includes('next-batch') ? { status: 1 } : {})) });
+  const { status, err } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 1);
+  assert.match(err, /next-batch.*next-batch-1\.jsonl/s);
+  assert.equal(h.asked.length, 0);
 });

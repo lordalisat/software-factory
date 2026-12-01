@@ -1,21 +1,35 @@
-// `factory run <spec-path> <item>…`: one batch built to a PR with no one at the keyboard (spec decisions 23, 24, 31; ADR 0006).
-// It runs on the person's machine, outside any sandbox: it checks the project can run, clones the checkout, and starts
-// `build` headless in Claude Code, in a fresh container from the project's devcontainer. The container reaches only
-// its own work: the checkout's objects read-only, the run folder, the shared package cache, and two tokens.
+// `factory run <spec-path> [<item>…]`: batches built to PRs with no one at the keyboard (spec decisions 23-25, 31; ADR 0006).
+// It runs on the person's machine, outside any sandbox: it checks the project can run, asks the pack's next-batch role
+// for the run's plan, has the person approve it once, then builds each batch headless in Claude Code, a few at a time,
+// each in a fresh container from the project's devcontainer. A container reaches only its own work: the checkout's
+// objects read-only, its batch's folder, the shared package cache, and two tokens. Run state lives in the run folder,
+// derived from each session's event stream: the agent never writes it.
 
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { doctor as runDoctor } from './doctor.js';
 import { fail } from './fail.js';
 import { gitIn } from './git.js';
 import { readManifest } from './manifest.js';
 
-const USAGE = 'usage: factory run <spec-path> <item>…  (the batch: its spec, then its tickets, issues or change)';
+const USAGE = `usage: factory run <spec-path> [<item>…] [--parallel N]
+  with only a spec, the pack's next-batch role plans the run and you approve it once;
+  with items, they are the one batch to build (its tickets, issues or change)`;
 
 /** The devcontainer CLI that builds the project's devcontainer, pinned. */
 const DEVCONTAINER_CLI = '@devcontainers/cli@0.72.0';
+
+/** Batches building at once, unless `--parallel` says otherwise. */
+const PARALLEL = 2;
+
+/** Before-PR cycles a batch gets to come out clean before it's blocked (decision 25). */
+const CYCLES = 5;
+
+/** The most batches a plan holds: a guard against a role that never says none. */
+const MAX_BATCHES = 20;
 
 /** The credentials a run needs, each with how to get it. */
 const CREDENTIALS = {
@@ -27,20 +41,48 @@ const CREDENTIALS = {
 /** The machine's package cache volume, shared by every batch, and where each package manager finds it in a container. */
 const CACHE = { volume: 'factory-cache', mount: '/factory-cache', env: { npm_config_cache: '/factory-cache/npm', NUGET_PACKAGES: '/factory-cache/nuget' } };
 
+/** `factory run`'s arguments, or undefined when they aren't its usage. */
+function parseArgs(args) {
+  const positional = [];
+  let parallel = PARALLEL;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--parallel') {
+      parallel = Number(args[++i]);
+      if (!Number.isInteger(parallel) || parallel < 1) return undefined;
+    } else if (args[i].startsWith('-')) return undefined;
+    else positional.push(args[i]);
+  }
+  const [spec, ...items] = positional;
+  return spec ? { spec, items, parallel } : undefined;
+}
+
+/** Ask the person `question` on the terminal; an empty answer when stdin closes first. */
+async function askTerminal(question) {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return await Promise.race([terminal.question(question), new Promise((resolve) => terminal.once('close', () => resolve('')))]);
+  } finally {
+    terminal.close();
+  }
+}
+
 /**
- * Run `factory run <args>` in the checkout at `cwd`. Resolves to the exit code: the batch container's, or 1 when a
- * precondition fails, before any container starts. `deps` replaces what reaches outside: `doctor(dir)` (the doctor's
- * results), `git(args)`, `exec` (spawnSync's shape, for the runtime and the devcontainer CLI), `spawn` (spawn's shape,
- * for the batch's container) and `now()`.
+ * Run `factory run <args>` in the checkout at `cwd`. Resolves to the exit code: 0 when every batch is done, 1 when
+ * one is blocked or failed, or when a precondition fails or the plan isn't approved, before any batch starts.
+ * `deps` replaces what reaches outside: `doctor(dir)` (the doctor's results), `git(args)`, `exec` (spawnSync's shape,
+ * for the runtime and the devcontainer CLI), `spawn` (spawn's shape, for the containers), `ask(question)` (the
+ * person's answer) and `now()`.
  */
 export async function run(args, { cwd, env, out, err }, deps = {}) {
-  const [spec, ...items] = args;
-  if (!spec || !items.length || args.some((a) => a.startsWith('-'))) return fail(err, USAGE, 2);
+  const parsed = parseArgs(args);
+  if (!parsed) return fail(err, USAGE, 2);
+  const { spec, items, parallel } = parsed;
   const {
     git = gitIn(cwd),
     doctor = (dir) => runDoctor(dir, { home: env.HOME || homedir(), git }),
     exec = (program, argv, options) => spawnSync(program, argv, { encoding: 'utf8', ...options }),
     spawn = spawnAsync,
+    ask = askTerminal,
     now = () => new Date(),
   } = deps;
 
@@ -56,55 +98,219 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
     return fail(err, `factory run can't start: the devcontainer doesn't build; fix .devcontainer/ until \`npx ${DEVCONTAINER_CLI} build --workspace-folder .\` passes\n${built.stderr ?? built.error?.code ?? ''}`);
   }
   const devcontainer = readDevcontainer(cwd);
-  const user = devcontainer.remoteUser ?? devcontainer.containerUser;
 
   // The run folder, ignored like every folder under .factory/.
   const runDir = join(top, '.factory', 'runs', now().toISOString().slice(0, 19).replaceAll(':', '-'));
-  const batchDir = join(runDir, '1');
-  mkdirSync(batchDir, { recursive: true });
+  mkdirSync(runDir, { recursive: true });
   writeFileSync(join(top, '.factory', '.gitignore'), '*\n');
-
-  // The batch's code: a shared clone, not a worktree, so its .git/hooks and .git/config are its own. Once the container
-  // has started, nothing on the host runs git in it: a hook written there must never run outside the container.
-  const code = join(batchDir, 'code');
-  const objects = join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'objects');
-  git(['clone', '--shared', '--quiet', top, code]);
-  git(['-C', code, 'remote', 'set-url', 'origin', githubUrl(git(['remote', 'get-url', 'origin']).trim())]);
-  git(['-C', code, 'config', 'credential.https://github.com.helper', '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f']);
-  for (const key of ['user.name', 'user.email']) {
-    const value = tryGit(git, ['config', '--get', key]);
-    if (value) git(['-C', code, 'config', key, value]);
-  }
 
   // The cache volume starts root-owned; every container user may write it.
   const caches = Object.values(CACHE.env).join(' ');
   exec(runtime, ['run', '--rm', '--user', 'root', '-v', `${CACHE.volume}:${CACHE.mount}`, image, 'sh', '-c', `mkdir -p ${caches} && chmod 1777 ${CACHE.mount} ${caches}`], { env });
 
-  const secrets = { GH_TOKEN: env.FACTORY_GITHUB_TOKEN, CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN };
+  const box = {
+    git, exec, spawn, env, top, cwd, runtime, image, devcontainer,
+    run: basename(runDir),
+    objects: join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'objects'),
+    secrets: { GH_TOKEN: env.FACTORY_GITHUB_TOKEN, CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN },
+  };
+
+  // The plan: the batch handed on the command line, which whoever typed it agreed to, or the next-batch role's, approved once.
+  let batches = [{ items, description: 'the batch handed to factory run' }];
+  if (!items.length) {
+    const planned = await plan(box, { spec, dir: join(runDir, 'plan'), out });
+    if (planned.error) return fail(err, planned.error);
+    batches = planned.batches;
+    if (!batches.length) {
+      out(`nothing to build: ${planned.reason}\n`);
+      return 0;
+    }
+    out(`the run's plan, for ${spec}:\n${batches.map((b, i) => `${i + 1}. ${b.description}\n${b.items.map((item) => `   - ${item}`).join('\n')}`).join('\n')}\n`);
+    const answer = await ask(`approve this plan? its ${batches.length} batch(es) then build without asking, ${parallel} at a time [y/N] `);
+    if (!/^y(es)?$/i.test(answer.trim())) return fail(err, 'the plan was not approved; nothing built');
+  }
+  writeFileSync(join(runDir, 'plan.json'), `${JSON.stringify({ spec, parallel, batches }, null, 2)}\n`);
+
+  const states = batches.map((batch, i) => queue(join(runDir, `${i + 1}`), { place: i + 1, of: batches.length, spec, ...batch }));
+  await pool(states, parallel, (state) => buildBatch(box, state, { out, err }));
+
+  const unfinished = states.filter((s) => s.get().stage !== 'done');
+  return unfinished.length ? 1 : 0;
+}
+
+/**
+ * Ask the next-batch role, each time in a fresh container, for the batch after those planned so far, until it proposes
+ * none. Resolves to `{ batches, reason }`, or `{ error }` when a session fails or proposes nothing readable.
+ */
+async function plan(box, { spec, dir, out }) {
+  const batches = [];
+  for (let k = 1; k <= MAX_BATCHES; k++) {
+    const planned = batches.flatMap((b) => b.items);
+    const name = `next-batch-${k}`;
+    out(`planning: asking the next-batch role for batch ${k}\n`);
+    let last;
+    const status = await session(box, { dir, name, prompt: planPrompt(spec, planned), container: `factory-${box.run}-plan-${k}`, onEvent: (event) => {
+      if (event.type === 'result') last = event.result;
+    } });
+    const transcript = join(dir, `${name}.jsonl`);
+    if (status !== 0) return { error: `the next-batch role's session exited ${status}; nothing built. Read its transcript, ${transcript}` };
+    const proposal = parseProposal(last ?? '');
+    if (!proposal) return { error: `the next-batch role proposed no batch in its return format; nothing built. Read its transcript, ${transcript}` };
+    if (!proposal.items.length) return { batches, reason: proposal.reason };
+    const again = proposal.items.filter((item) => planned.includes(item));
+    if (again.length) return { batches, reason: `the role proposed ${again.join(', ')} again, which the plan already holds` };
+    batches.push(proposal);
+  }
+  return { batches, reason: `a plan holds at most ${MAX_BATCHES} batches` };
+}
+
+/** The `batch:` list, description, and reason for none, of a next-batch proposal; undefined without a `batch:` line. */
+function parseProposal(text) {
+  const lines = text.split('\n');
+  const at = lines.findIndex((line) => line.trim().startsWith('batch:'));
+  if (at < 0) return undefined;
+  const value = (key) => lines.find((line) => line.startsWith(`${key}:`))?.slice(key.length + 1).trim();
+  if (/^batch:\s*none\b/.test(lines[at].trim())) {
+    return { items: [], reason: value('reason') || lines[at].trim().slice('batch: none'.length).replace(/^[\s,:-]+/, '') || 'the role proposed none' };
+  }
+  const items = [];
+  for (const line of lines.slice(at + 1)) {
+    const item = line.match(/^\s*- (.+)$/)?.[1];
+    if (!item) break;
+    items.push(item.trim());
+  }
+  return { items, description: value('description') ?? items.join(', ') };
+}
+
+/** A batch's state, kept in `<dir>/state.json`, with every change appended to `<dir>/journal.jsonl`. */
+function queue(dir, batch) {
+  mkdirSync(dir, { recursive: true });
+  const state = { ...batch, stage: 'queued', cycle: 0, findings: {} };
+  const save = () => writeFileSync(join(dir, 'state.json'), `${JSON.stringify(state, null, 2)}\n`);
+  const journal = (event, fields = {}) => appendFileSync(join(dir, 'journal.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), event, ...fields })}\n`);
+  save();
+  journal('queued', { items: batch.items });
+  return {
+    dir,
+    get: () => state,
+    /** Set `fields`, save, and journal `event` with them. */
+    update(event, fields = {}) {
+      Object.assign(state, fields);
+      save();
+      journal(event, fields);
+    },
+  };
+}
+
+/** Run `work` on each of `items`, at most `size` at once. */
+async function pool(items, size, work) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await work(items[next++]);
+  };
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker));
+}
+
+/**
+ * Build one batch: `build` headless in its own container. Its stage follows the skills the session invokes, and its
+ * cycle the before-PR results it records; after five unclean cycles its container is stopped and it's blocked.
+ */
+async function buildBatch(box, batch, { out, err }) {
+  const { place, spec, items } = batch.get();
+  const container = `factory-${box.run}-${place}`.toLowerCase();
+  const transcript = join(batch.dir, 'build.jsonl');
+  batch.update('started', { stage: 'building' });
+  out(`batch ${place}: building in ${box.runtime}; its transcript: ${transcript}\n`);
+  let pr;
+  const status = await session(box, { dir: batch.dir, name: 'build', prompt: buildPrompt(spec, items), container, onEvent: (event) => {
+    const state = batch.get();
+    if (state.stage === 'blocked') return;
+    for (const use of toolUses(event)) {
+      if (use.name === 'Skill' && use.input?.skill) batch.update('stage', { stage: use.input.skill });
+    }
+    for (const text of toolResults(event)) {
+      const [, verdict, commit] = text.match(/before-pr: (pass|fail) recorded for ([0-9a-f]+)/) ?? [];
+      if (!verdict) continue;
+      const cycle = state.cycle + 1;
+      batch.update('cycle', { cycle, verdict, commit, findings: { ...state.findings, [commit]: { verdict, file: `code/.factory/before-pr/${commit}.md` } } });
+      const clean = Object.values(batch.get().findings).some((f) => f.verdict === 'pass');
+      if (cycle >= CYCLES && !clean) {
+        batch.update('blocked', { stage: 'blocked', reason: `the before-PR checkpoint wasn't clean after five cycles; the last findings: ${join(batch.dir, 'code', '.factory', 'before-pr', `${commit}.md`)}` });
+        box.exec(box.runtime, ['stop', container], { env: box.env });
+      }
+    }
+    if (event.type === 'result') pr = `${event.result ?? ''}`.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0];
+  } });
+
+  const state = batch.get();
+  if (state.stage === 'blocked') return void err(`batch ${place}: blocked: ${state.reason}\n`);
+  if (status !== 0) {
+    batch.update('failed', { stage: 'failed', status });
+    return void err(`batch ${place} exited ${status}; read its transcript, ${transcript}, and ${join(batch.dir, 'build.log')}\n`);
+  }
+  batch.update('done', { stage: 'done', ...(pr ? { pr } : {}) });
+  out(`batch ${place}: done${pr ? `, ${pr}` : ''}\n`);
+}
+
+/** The tool calls in a stream-json event. */
+const toolUses = (event) => (event.type === 'assistant' ? (event.message?.content ?? []).filter((c) => c.type === 'tool_use') : []);
+
+/** The text of each tool result in a stream-json event. */
+const toolResults = (event) =>
+  event.type === 'user'
+    ? (event.message?.content ?? [])
+        .filter((c) => c.type === 'tool_result')
+        .map((c) => (typeof c.content === 'string' ? c.content : (c.content ?? []).map((part) => part.text ?? '').join('\n')))
+    : [];
+
+/**
+ * One headless Claude Code session from `prompt`, in a fresh container on a shared clone at `<dir>/code`. Its event
+ * stream goes to `<dir>/<name>.jsonl` and its other output to `<dir>/<name>.log`, redacted; `onEvent` gets each event.
+ * Resolves to the container's exit code.
+ */
+async function session(box, { dir, name, prompt, container, onEvent }) {
+  const { git, top, cwd, devcontainer, secrets } = box;
+  mkdirSync(dir, { recursive: true });
+  // The code: a shared clone, not a worktree, so its .git/hooks and .git/config are its own. Once the container has
+  // started, nothing on the host runs git in it: a hook written there must never run outside the container.
+  const code = join(dir, 'code');
+  if (!existsSync(code)) {
+    git(['clone', '--shared', '--quiet', top, code]);
+    git(['-C', code, 'remote', 'set-url', 'origin', githubUrl(git(['remote', 'get-url', 'origin']).trim())]);
+    git(['-C', code, 'config', 'credential.https://github.com.helper', '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GH_TOKEN"; }; f']);
+    for (const key of ['user.name', 'user.email']) {
+      const value = tryGit(git, ['config', '--get', key]);
+      if (value) git(['-C', code, 'config', key, value]);
+    }
+  }
+  const user = devcontainer.remoteUser ?? devcontainer.containerUser;
   const containerArgs = [
     'run', '--rm', '--init',
-    '--name', `factory-${basename(runDir)}-1`.toLowerCase(),
+    '--name', container,
     ...(user ? ['--user', user] : []),
-    '-v', `${objects}:${objects}:ro`,
-    '-v', `${runDir}:${runDir}`,
+    '-v', `${box.objects}:${box.objects}:ro`,
+    '-v', `${dir}:${dir}`,
     '-v', `${CACHE.volume}:${CACHE.mount}`,
     '-w', join(code, relative(top, cwd)),
     // Secrets pass by name, so their values are never on a command line.
-    ...Object.keys(secrets).flatMap((name) => ['-e', name]),
-    ...Object.entries(CACHE.env).flatMap(([name, value]) => ['-e', `${name}=${value}`]),
-    '-e', `FACTORY_PROMPT=${prompt(spec, items)}`,
-    image, 'sh', '-c', containerScript(devcontainer.postCreateCommand),
+    ...Object.keys(secrets).flatMap((key) => ['-e', key]),
+    ...Object.entries(CACHE.env).flatMap(([key, value]) => ['-e', `${key}=${value}`]),
+    '-e', `FACTORY_PROMPT=${prompt}`,
+    box.image, 'sh', '-c', containerScript(devcontainer.postCreateCommand),
   ];
-  const transcript = join(batchDir, 'build.jsonl');
-  out(`batch 1: building in ${runtime}; its transcript: ${transcript}\n`);
-  const status = await capture(spawn(runtime, containerArgs, { env: { ...env, ...secrets }, stdio: ['ignore', 'pipe', 'pipe'] }), {
-    stdout: transcript,
-    stderr: join(batchDir, 'container.log'),
+  const child = box.spawn(box.runtime, containerArgs, { env: { ...box.env, ...secrets }, stdio: ['ignore', 'pipe', 'pipe'] });
+  return capture(child, {
+    stdout: join(dir, `${name}.jsonl`),
+    stderr: join(dir, `${name}.log`),
     secrets: Object.values(secrets),
+    onLine: (line) => {
+      try {
+        onEvent(JSON.parse(line));
+      } catch {
+        // Not an event: the transcript keeps it as it came.
+      }
+    },
   });
-  if (status !== 0) return fail(err, `batch 1 exited ${status}; read its transcript, ${transcript}, and ${join(batchDir, 'container.log')}`, status);
-  out('batch 1: done\n');
-  return 0;
 }
 
 /** What stops a run before any container starts, each naming its fix. */
@@ -127,13 +333,19 @@ function preconditions(top, { env, doctor, exec }) {
   return problems;
 }
 
-/** The prompt the batch's session starts from: build, handed this batch, with no person to ask. */
-const prompt = (spec, items) => `Run the build skill, handed this batch. The person agreed to it, and isn't at the keyboard.
+/** The prompt a batch's session starts from: build, handed this batch, with no person to ask. */
+const buildPrompt = (spec, items) => `Run the build skill, handed this batch. The person agreed to it, and isn't at the keyboard.
 
 - Spec: ${spec}
 - Batch: ${items.join(', ')}
 
 Take it through build's steps, and finish with open-pr. Nobody can answer a question: when you need the person, stop and end with the question.
+`;
+
+/** The prompt a planning session starts from: the next-batch role, with the run's plan so far counted as built. */
+const planPrompt = (spec, planned) => `Run the pack's next-batch role (\`factory roles\` names its skill) for the spec at ${spec}. You're planning an unattended run: the person approves the whole plan afterwards, and isn't at the keyboard now.
+${planned.length ? `\nThe plan already holds these, so count each as resolved, and propose the batch after them:\n${planned.map((item) => `- ${item}`).join('\n')}\n` : ''}
+Change nothing: no ticket, status or branch. End with the role's proposal in its return format, with a \`description:\` line, or \`batch: none\` with a \`reason:\` line.
 `;
 
 /** The container's script: fetch from GitHub, the devcontainer's post-create step, its output kept out of the event stream, then `build` headless. */
@@ -178,23 +390,31 @@ function tryGit(git, args) {
 }
 
 /**
- * Write `child`'s stdout and stderr to their files as they come, line by line, with each of `secrets` redacted.
- * Resolves to its exit code.
+ * Write `child`'s stdout and stderr to their files as they come, line by line, with each of `secrets` redacted, and
+ * hand each stdout line to `onLine`. Resolves to its exit code.
  */
-function capture(child, { stdout, stderr, secrets }) {
+function capture(child, { stdout, stderr, secrets, onLine = () => {} }) {
   const redact = (line) => secrets.filter(Boolean).reduce((text, secret) => text.replaceAll(secret, '[redacted]'), line);
-  const pipe = (stream, path) => {
+  const pipe = (stream, path, each = () => {}) => {
     const file = createWriteStream(path);
     let pending = '';
     stream.setEncoding('utf8');
     stream.on('data', (chunk) => {
       const lines = (pending + chunk).split('\n');
       pending = lines.pop();
-      for (const line of lines) file.write(`${redact(line)}\n`);
+      for (const line of lines) {
+        file.write(`${redact(line)}\n`);
+        each(redact(line));
+      }
     });
-    return new Promise((resolve) => stream.on('end', () => file.end(pending ? redact(pending) : '', resolve)));
+    return new Promise((resolve) =>
+      stream.on('end', () => {
+        if (pending) each(redact(pending));
+        file.end(pending ? redact(pending) : '', resolve);
+      }),
+    );
   };
-  const written = [pipe(child.stdout, stdout), pipe(child.stderr, stderr)];
+  const written = [pipe(child.stdout, stdout, onLine), pipe(child.stderr, stderr)];
   const exited = new Promise((resolve) => {
     child.on('error', () => resolve(1));
     child.on('close', (code) => resolve(code ?? 1));

@@ -110,3 +110,54 @@ test('the review job restores the skills before the reviews, so the code review 
 
   assert.ok(restore > 0 && restore < reviews, 'restore, then the reviews');
 });
+
+const UPGRADE = '.github/workflows/factory-upgrade.yml';
+const upgradeTemplate = readFileSync(new URL('../templates/factory-upgrade.yml', import.meta.url), 'utf8');
+
+test('a project without the upgrade workflow copy fails, with a fix', () => {
+  const dir = project();
+  rmSync(join(dir, UPGRADE));
+
+  assert.deepEqual(ciResult(dir).problems, [
+    {
+      key: UPGRADE,
+      message: `${UPGRADE} is missing`,
+      fix: `add ${UPGRADE}: copy templates/factory-upgrade.yml from the factory at v0.1.0`,
+    },
+  ]);
+});
+
+test("the example's upgrade workflow copy is the release template", () => {
+  assert.equal(readFileSync(new URL(`../example/${UPGRADE}`, import.meta.url), 'utf8'), upgradeTemplate);
+});
+
+test('the upgrade workflow runs on a schedule, and by hand', () => {
+  const { on } = parse(upgradeTemplate);
+  assert.deepEqual(Object.keys(on), ['schedule', 'workflow_dispatch']);
+  assert.match(on.schedule[0].cron, /^\S+ \S+ \S+ \S+ \S+$/);
+});
+
+test('the upgrade workflow runs factory upgrade from the newest release tag, and opens its PR with the body upgrade wrote', () => {
+  const steps = parse(upgradeTemplate).jobs.upgrade.steps.map((step) => step.run ?? '');
+  const find = (pattern) => steps.findIndex((run) => pattern.test(run));
+  const newest = find(/git ls-remote --tags --refs https:\/\/github\.com\/lordalisat\/software-factory/);
+  const upgrade = find(/--package="git\+https:\/\/github\.com\/lordalisat\/software-factory\.git#\$NEWEST" factory upgrade/);
+  const open = find(/gh pr create .*--body-file \.factory\/upgrade-pr\.md/);
+
+  assert.ok(newest >= 0 && newest < upgrade && upgrade < open, 'newest tag, then upgrade, then the PR');
+  assert.match(steps[newest], /grep -E '\^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$' \| sort -V \| tail -n 1/);
+  assert.match(steps[newest], /branches\/factory-upgrade\/\$newest/, "it doesn't open a second PR for a release");
+  assert.match(steps[open], /git add -A/, 'the manifest, the lock and the workflow copies go in one commit');
+});
+
+test('the upgrade PR is opened with a project token when there is one, so its checks start', () => {
+  const open = parse(upgradeTemplate).jobs.upgrade.steps.at(-1);
+  assert.equal(open.env.GH_TOKEN, '${{ secrets.FACTORY_UPGRADE_TOKEN || github.token }}');
+  assert.match(open.run, /close and reopen this PR/);
+});
+
+test('a major version of this repo notes what a project must change, in UPGRADING.md', () => {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const notes = readFileSync(new URL('../UPGRADING.md', import.meta.url), 'utf8');
+  if (/^[1-9]\d*\.0\.0$/.test(version)) assert.match(notes, new RegExp(`^## v${version.replaceAll('.', '\\.')}$`, 'm'));
+});
