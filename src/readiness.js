@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { programOf } from './commands.js';
+import { ghIn } from './gh.js';
 import { MANIFEST, readManifest, sectionValid, validate } from './manifest.js';
 
 /** A finding's rank: the lower, the more it limits what agents can build well. */
@@ -38,10 +39,10 @@ const LOW_COVERAGE = 60;
  * Run `factory readiness [--quick]` on the project at `cwd`. `run(command, dir)` runs a project command
  * and returns `{ status, ms }`; `gh(args)` returns gh's stdout and throws when gh fails. Tests pass fakes.
  */
-export function readinessCommand(args, { cwd, run = runCommand, gh = ghIn(cwd), out }) {
+export function readinessCommand(args, { cwd, env, run = runCommand, gh = ghIn(cwd, env), out }) {
   const quick = args.includes('--quick');
   const report = readiness(cwd, { quick, run, gh });
-  const findings = report.findings.sort((a, b) => RANKS.indexOf(a.id) - RANKS.indexOf(b.id));
+  const { findings } = report;
   out(`readiness: ${findings.length ? `${findings.length} findings, most limiting first` : 'no findings'}\n`);
   findings.forEach(({ message, fix }, i) => out(`${i + 1}. ${message}; fix: ${fix}\n`));
   for (const line of report.facts) out(`${line}\n`);
@@ -50,8 +51,11 @@ export function readinessCommand(args, { cwd, run = runCommand, gh = ghIn(cwd), 
   return 0;
 }
 
-/** The project's findings, the facts it reports beside them, what --quick skipped, and what couldn't be checked. */
-function readiness(dir, { quick, run, gh }) {
+/**
+ * The project's findings, most limiting first, the facts it reports beside them, what --quick skipped, and what
+ * couldn't be checked. `--quick` needs neither `run` nor `gh`.
+ */
+export function readiness(dir, { quick, run, gh }) {
   const findings = [];
   const facts = [];
   const skipped = [];
@@ -112,6 +116,7 @@ function readiness(dir, { quick, run, gh }) {
 
   const tools = externalTools(dir);
   facts.push(`external tools: ${tools.length ? tools.join(', ') : 'none configured'}`);
+  findings.sort((a, b) => RANKS.indexOf(a.id) - RANKS.indexOf(b.id));
   return { findings, facts, skipped, unknown };
 }
 
@@ -262,11 +267,3 @@ function runCommand(command, dir) {
   const { status } = spawnSync('sh', ['-c', command], { cwd: dir, stdio: 'ignore' });
   return { status: status ?? 1, ms: Date.now() - start };
 }
-
-/** gh in `cwd`: its stdout, throwing when it exits non-zero. */
-const ghIn = (cwd) => (args) => {
-  const { status, stdout, stderr, error } = spawnSync('gh', args, { cwd, encoding: 'utf8' });
-  if (error) throw error;
-  if (status) throw Object.assign(new Error(`gh exited ${status}`), { stderr });
-  return stdout;
-};

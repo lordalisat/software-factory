@@ -1,28 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gate, record, trial } from '../scripts/agent-trial.js';
+import { record, trial, verdict } from '../scripts/agent-trial.js';
 
 const notes = (lines) => `# Release notes\n\n## v0.2.0\n\n### Agent trial\n\n${lines.join('\n')}\n\n## v0.1.0\n\n- pi: fail — old\n`;
 const all = ['claude-code', 'codex', 'opencode', 'pi'];
 
-test('a release passes the gate when its notes record a pass for every supported agent', () => {
+test('a release passes the trial verdict when its notes record a pass for every supported agent', () => {
   const text = notes(all.map((agent) => `- ${agent}: pass — https://github.com/o/scratch/pull/1`));
-  assert.deepEqual(gate(text, '0.2.0', all), []);
+  assert.deepEqual(verdict(text, '0.2.0', all), []);
 });
 
 test('a supported agent that failed its trial, or has no result, blocks the release', () => {
   const text = notes(['- claude-code: pass — pr', '- codex: fail — open-pr stopped: no sub-agents', '- opencode: pass — pr']);
-  assert.deepEqual(gate(text, '0.2.0', all), [
+  assert.deepEqual(verdict(text, '0.2.0', all), [
     'codex failed its trial (open-pr stopped: no sub-agents): fix it and run its trial again, or take it off the supported list with a note',
     'pi has no trial result for v0.2.0: run its trial',
   ]);
-  assert.deepEqual(gate(text, '0.3.0', all), ['RELEASE-NOTES.md has no ## v0.3.0 section: run the agent trial']);
+  assert.deepEqual(verdict(text, '0.3.0', all), ['RELEASE-NOTES.md has no ## v0.3.0 section: run the agent trial']);
 });
 
 test('an agent that failed may leave the supported list, but only with a note saying why', () => {
   const left = ['claude-code', 'codex', 'opencode'];
-  assert.deepEqual(gate(notes([...left.map((a) => `- ${a}: pass — pr`), '- pi: fail — skills from .agents/ not loaded; left the supported list']), '0.2.0', left), []);
-  assert.deepEqual(gate(notes([...left.map((a) => `- ${a}: pass — pr`), '- pi: fail']), '0.2.0', left), [
+  assert.deepEqual(verdict(notes([...left.map((a) => `- ${a}: pass — pr`), '- pi: fail — skills from .agents/ not loaded; left the supported list']), '0.2.0', left), []);
+  assert.deepEqual(verdict(notes([...left.map((a) => `- ${a}: pass — pr`), '- pi: fail']), '0.2.0', left), [
     'pi failed its trial and left the supported list without a note: say why in its line',
   ]);
 });
@@ -78,9 +78,9 @@ test("record writes an agent's result into its release's section of the notes, r
   assert.equal(added, '# Release notes\n\n## v0.2.0\n\n### Agent trial\n\n- pi: pass — v0.2.0-rc.2, pr\n- codex: pass — v0.2.0-rc.2, pr\n\n## v0.1.0\n\n- pi: pass — old\n');
 });
 
-test("record replaces an agent's pending line, and the gate counts pending as no result", () => {
+test("record replaces an agent's pending line, and the verdict counts pending as no result", () => {
   const pending = '# Release notes\n\n## v0.1.0\n\n### Agent trial\n\n- codex: pending\n- pi: pending\n';
-  assert.deepEqual(gate(pending, '0.1.0', ['codex']), ['codex has no trial result for v0.1.0: run its trial']);
+  assert.deepEqual(verdict(pending, '0.1.0', ['codex']), ['codex has no trial result for v0.1.0: run its trial']);
   assert.equal(
     record(pending, '0.1.0', { agent: 'codex', result: 'pass', note: 'v0.1.0-rc.1, pr' }),
     '# Release notes\n\n## v0.1.0\n\n### Agent trial\n\n- codex: pass — v0.1.0-rc.1, pr\n- pi: pending\n',
