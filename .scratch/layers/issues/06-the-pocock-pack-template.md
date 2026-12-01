@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 (Upstream pins and the lock rule).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] The doctor's "pack setup" rule runs the pack template's setup check and reports its fix
 - [ ] A project missing the Pocock tracker docs fails that rule; after the setup step it passes

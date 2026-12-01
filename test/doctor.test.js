@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { doctor } from '../src/doctor.js';
-import { project, validManifest, ruleResult } from './fixtures.js';
+import { doctor, project, validManifest, ruleResult } from './fixtures.js';
 
 test('a conforming project passes every rule, one result per rule', () => {
   const results = doctor(project());
@@ -14,7 +13,12 @@ test('a conforming project passes every rule, one result per rule', () => {
       ['run contract', 'pass'],
       ['skills lock', 'pass'],
       ['installed skills', 'pass'],
+      ['skills mirror', 'pass'],
+      ['pack roles', 'pass'],
+      ['pack setup', 'pass'],
+      ['CI workflow', 'pass'],
       ['accepted exceptions', 'pass'],
+      ['shadowing', 'pass'],
     ],
   );
 });

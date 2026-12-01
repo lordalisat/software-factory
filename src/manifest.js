@@ -1,6 +1,11 @@
 // The manifest's schema, and validation against it.
 // Each key says what it holds, so a failure can tell the reader how to fix it.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { packNames } from './packs.js';
+
 export const MANIFEST = 'factory.yaml';
 
 const string = (about) => ({ type: 'string', about });
@@ -12,7 +17,7 @@ const oneOf = (about, values) => ({ type: 'string', about, values });
 const shaped = (schema, is, test) => ({ ...schema, shape: { is, test } });
 
 const AGENTS = ['claude-code', 'codex', 'opencode', 'pi'];
-const PACKS = ['pocock'];
+const PACKS = packNames();
 
 const schema = object('the manifest', {
   factory: shaped(string('the release this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
@@ -51,6 +56,25 @@ export const COMMAND_ROLES = Object.entries(schema.keys.run.keys)
 /** What the manifest key `key` (like `run.seed`) holds, as the schema describes it. */
 export function about(key) {
   return key.split('.').reduce((node, name) => node.keys[name], schema).about;
+}
+
+/**
+ * The manifest of the project at `dir`, parsed but not validated: `{ manifest }`,
+ * or `{ problem }` when it's missing or isn't YAML.
+ */
+export function readManifest(dir) {
+  let text;
+  try {
+    text = readFileSync(join(dir, MANIFEST), 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return { problem: { key: MANIFEST, message: `${MANIFEST} is missing`, fix: `add ${MANIFEST} at the project's root` } };
+  }
+  try {
+    return { manifest: parse(text) };
+  } catch (error) {
+    return { problem: { key: MANIFEST, message: `${MANIFEST} is not valid YAML: ${error.message}`, fix: `fix the YAML syntax in ${MANIFEST}` } };
+  }
 }
 
 /** Problems with `manifest` against the schema: `{ key, message, fix }` each. */

@@ -27,15 +27,87 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **manifest**: `factory.yaml` exists and is valid YAML.
 - **manifest schema**: it matches the manifest's schema.
 - **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
-- **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name.
+- **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name. It also holds the release's owned skills and the pack's, from this repo at the release's tag, each with the content hash of the release's own folder.
 - **installed skills**: each skill installed under `.agents/skills/` matches its hash in the lock. A skill not installed yet passes; `npx skills install` restores it.
+- **skills mirror**: when the manifest lists `claude-code`, each skill in the lock that's installed under `.agents/skills/` is also in `.claude/skills/` with the same content, and none is only there, so Claude Code sees the same skills as Codex, OpenCode and Pi. The skills CLI mirrors them as links with `--agent claude-code`.
+- **pack roles**: the pack template of the manifest's pack names a skill for each role (next batch, implement, close, and optionally spec check), and each is one the release pins or the pack owns, for that pack.
+- **pack setup**: the pack template's setup check passes on the project, such as the Pocock pack's issue tracker and triage label docs. The doctor reports the check's own problems and fixes.
+- **CI workflow**: `.github/workflows/factory.yml` is the release's workflow template (`templates/factory.yml`), byte for byte.
 - **accepted exceptions**: each exception names a rule a project can be excused from, and none is new compared with the default branch (`origin/HEAD`, else `origin/main` or `origin/master`). Outside a git repo with that remote there's nothing to compare with, so CI needs the default branch fetched.
+- **shadowing**: no personal skills folder has a skill with the name of one in the lock: `~/.claude/skills`, `~/.agents/skills` (Codex, OpenCode, Pi), `~/.config/opencode/skills` and `~/.pi/agent/skills`. Some agents prefer a personal skill over the project's, silently. It only warns (`!`), never fails, and can't be excused; in CI there are no personal folders.
 
 A rule listed as an accepted exception prints as excused, with its reason, instead of running.
 
+`factory shadowed <skill>...` asks the same about the skills given: it names each one a personal folder shadows, with the fix, and exits 1 if any is. `build` and `open-pr` use it to refuse while a skill they use is shadowed.
+
+`factory roles` prints the skill that fills each of the factory's roles (`next-batch`, `implement`, `close`, and `spec-check` when the pack names one), one `<role>: <skill>` line each, from this release's template of the manifest's pack. `build` reads its roles there, never from a pack's own files.
+
+`factory before-pr` keeps the before-PR checkpoint's results against the commit they ran on, in `.factory/before-pr/<commit>.md` at the repo's root (the folder ignores itself with its own `.gitignore`):
+
+- `record <results-file>` records a cycle's results for HEAD, passed or failed. The file starts with `before-pr: pass | fail` and a `spec:` line, and has a `## Check`, `## Standards`, `## Spec`, `## Experience` and `## Security` section. It refuses over uncommitted changes, since the checkpoint didn't run on a commit.
+- `show` prints HEAD's results, and exits 1 when there are none for HEAD (naming the latest commit that has some) or they failed. `open-pr` opens a PR only after it exits 0.
+- `carry <path>...` carries the latest passing results to HEAD when every commit since changes only the given paths: the files the pack's close role changed. It refuses otherwise, so any other change runs the checkpoint again.
+
+`factory review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]` runs one review in a fresh headless agent session, for an agent without sub-agents and for CI. The session starts from only the axis's brief, the diff (`git diff <base>...HEAD`, base `origin/HEAD` by default) and the spec when given. The axes are the names the review skills give their fallback, and their briefs come from those skills, shipped with the release:
+
+- `spec-review <spec-path>`: the spec-ready checkpoint, from `skills/spec-review/REVIEW.md`; it reads the spec, not the diff;
+- `security`: from the brief at the end of `skills/security-review/SKILL.md`;
+- `experience-review [<spec-path>]`: from `skills/experience-review/REVIEW.md`. It serves the app and drives a browser, so it runs only locally (CI skips it), and Claude Code gets `Write` and any command (`--allowedTools Read,Grep,Glob,Write,Bash`) and Codex `--sandbox workspace-write` with network access.
+- `code-review [<spec-path>]`: from the brief at the end of `skills/code-review/SKILL.md`, which follows the project's installed `upstream-code-review`; without a spec, only its Standards axis runs.
+
+Locally it runs the person's own agent, from `--agent` or `agent:` in `~/.config/factory/config.yaml`: `claude -p` (limited to reading files and `git diff`, `log` and `show`), `codex exec --sandbox read-only`, `opencode run` or `pi -p`. It exits with the agent's exit code.
+
+In CI (`GITHUB_ACTIONS=true`) it runs the agent listed first under `agents` in `factory.yaml`, takes the spec from the PR body's `Spec:` line when none is given, diffs against the PR's base branch, and posts the report as a PR comment with `gh`. Without the agent's API key (`ANTHROPIC_API_KEY` for `claude-code`, `OPENAI_API_KEY` for `codex`, either for `opencode` and `pi`) it prints that the review is skipped and exits 0, as it does for `spec-review` on a PR without a `Spec:` line. A verdict of fail still exits 0: the review is advisory. The agent reads a diff anyone with push access wrote, so it gets only the API key it runs on, never `FACTORY_TOKEN` or the GitHub token, and any of the job's secrets in its report is redacted before it's printed or posted.
+
+## Session hooks
+
+Where an agent has session hooks, its adapter runs `factory doctor --session-start` at the start of a session, at the release `factory.yaml` pins. That prints nothing when every rule passes; otherwise it prints the failing and warning lines as JSON (`systemMessage` for the person, `hookSpecificOutput.additionalContext` for the agent) and still exits 0, so the session always starts. CI is the enforcement. The adapters live in `adapters/<agent>/`, outside the skill lint's folders, and `factory init` copies them into a project; `example/` holds the copies:
+
+- **Claude Code**: `adapters/claude-code/settings.json`, a `SessionStart` hook in the project's shared `.claude/settings.json`.
+- **Codex**: `adapters/codex/hooks.json`, a `SessionStart` hook in `.codex/hooks.json`. Codex runs it only once each person has trusted it with `/hooks`, and again after it changes.
+- **OpenCode**: `adapters/opencode/factory-doctor.ts`, a plugin in `.opencode/plugins/` that shows the lines as a toast when a session is created.
+- **Pi**: `adapters/pi/factory-doctor.ts`, an extension in `.pi/extensions/` that shows them as a notification at session start. Pi loads it only once the person trusts the project.
+
+## CI
+
+Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its required job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor`, restores the skills with `npx skills@1.9.0 install --frozen-lockfile` (which fails when a restored skill differs from its hash in the lock), and runs the run contract's `check`. The token also lets the restore fetch the factory's owned skills from this repo. It needs no agent and no API key.
+
+Its second job, `review`, is advisory: on a pull request it installs the manifest's first agent, restores the skills the same way, and runs `factory review security` and `factory review code-review`, each posting its report as a PR comment. It runs on the repo secret `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and skips the reviews without the one its agent needs. The ruleset doesn't require it, and a failing verdict doesn't fail it, so it never blocks a merge. The agent CLI it installs isn't pinned yet.
+
+To set it up in a project:
+
+1. Create a fine-grained token with read-only Contents access to this repo, and store it as the repo secret `FACTORY_TOKEN`.
+2. Add a ruleset on the default branch that requires the `factory` status check and requires branches to be up to date before merging, with no bypass list. Then no PR merges around it, whoever wrote it.
+
+`example/` holds a copy, for the sandbox repo.
+
 ## Pinned skills
 
-`pins.yaml` lists every upstream skill this release pins, with its part (`backbone`, `factory` or a pack), source and commit. An override's upstream copy has the override's `upstream-` name and the upstream `skill` it comes from ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). Moving a pin is a release.
+`pins.yaml` lists the upstream skills this release pins for the backbone and the factory, and each pack template lists its own; each pin has a part (`backbone`, `factory` or the pack's name), source and commit. An override's upstream copy has the override's `upstream-` name and the upstream `skill` it comes from ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). Moving a pin is a release.
+
+The owned skills (`skills/` and each pack's `skills/`) are pinned too: a project locks them from this repo at the release's tag (`lordalisat/software-factory@v0.1.0`), and the doctor checks each lock entry's hash against the release's own folder. Changing an owned skill changes `example/skills-lock.json`'s hash for it, so `./check` fails until the example's lock is updated: `node scripts/lock-owned.js` rewrites the example's owned entries from the release's folders, new owned skills included.
+
+A project doesn't commit its installed skills: `.agents/skills/` and `.claude/skills/` are gitignored, and the skills CLI (pinned at 1.9.0, since `install` is still experimental) restores them from the lock. The devcontainer's post-create step runs `npx --yes skills@1.9.0 install --frozen-lockfile --agent <the manifest's agents>`, so opening it is enough; CI runs the same restore, frozen.
+
+## Pack templates
+
+Each pack lives under `packs/<name>/` ([ADR 0005](docs/adr/0005-packs-fill-the-factorys-roles.md)). Its `pack.yaml` is all the backbone reads: the pack's pins, the skill that fills each role (`next-batch`, `implement`, `close`, optional `spec-check`), and its `setup` step and `setup-check` as commands relative to the pack's folder, run from the project's root. The setup check exits non-zero on failure and prints each problem on a line, with its fix on the next line after `fix:`. Skills the pack owns are the folders under its `skills/`. No backbone code imports from `packs/` or names a pack.
+
+The **Pocock pack** (`packs/pocock/`) fills next batch with its own `batch`, implement with the pinned `implement`, and close with its own `close-batch`, which marks markdown tickets `resolved` and returns their paths, or returns `Closes #N` for GitHub issues without changing files. Its setup step, `setup.js [--tracker markdown|github]`, writes `docs/agents/issue-tracker.md` (with the wayfinding operations) and `docs/agents/triage-labels.md`, keeping any the project already has; its setup check checks they're there.
+
+## Owned skills
+
+The backbone's and the factory's own skills live in `skills/<name>/`, one folder each, written for any agent. Packs keep theirs under `packs/<name>/`.
+
+- **`spec-review`**: the spec-ready checkpoint. Given a spec's path, a reviewer in a fresh context judges whether it's ready to build from: testable acceptance criteria, no open questions, nothing against the glossary or the ADRs. It answers pass or fail with findings. The reviewer's brief is `REVIEW.md`, so it starts from only the spec and its rules.
+- **`security-review`**: the before-PR checkpoint's review of a branch's diff for injection, leaked secrets, broken access and unsafe handling, each finding at a file and line.
+- **`code-review`**: an override ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It takes the spec's path and runs `upstream-code-review` with it, so the Spec axis reviews against the spec it's given. Without a spec only the Standards axis runs. The brief for `factory review code-review` is the quoted section at the end of its `SKILL.md`.
+- **`experience-review`**: the before-PR checkpoint's review of a UI change in the running app. A reviewer in a fresh context serves the app with `run.serve`, seeds each state with `run.seed`, and walks the screens the diff touches at every width in `run.ui` against a UX baseline, with screenshots and a colour-contrast check. Its brief is `REVIEW.md`. A project whose `run.ui` is `[]` has nothing to review.
+- **`clean-up`**: leaves the workspace as the session found it: stops the app with `run.serve-stop` and removes the temporary files the session made, keeping the change.
+- **`build`** (the factory's): takes a batch from a ready spec to the point of opening its PR. It reads the roles with `factory roles` and refuses while a skill it uses is shadowed. It asks the pack's next-batch role for a batch and goes on once the person agrees (or takes a batch it's handed), runs the spec check if there is one and `spec-review`, and stops before any code when the spec isn't ready. It runs the pack's implement role, passing its questions to the person, then the before-PR checkpoint (the check, `code-review`, `experience-review` when the diff touches a UI, `security-review`), fixing and rerunning until it's clean and recording each cycle with `factory before-pr record`. It runs the close role, carries the results over close's commit, and finishes with `open-pr`.
+- **`open-pr`** (the factory's): the one way finished work becomes a PR. It refuses while a skill it uses is shadowed or the doctor fails, and requires passing results from `factory before-pr show` for HEAD, running the checkpoint again when the branch changed since. It writes the body from the repo's PR template (`templates/pull_request_template.md`, which init copies to `.github/pull_request_template.md`); its `open.js` fills `## Evidence` with the results and `## Batch` with a `Spec:` line and close's closing lines, copied as they are, then opens the PR with `gh`. It never rebases or brings the branch up to date, and hands on to `babysit`.
+- **`babysit`** (the factory's): watches one PR until it's merged, closed or idle. Its `pr.js status` lists what a pass must handle: failing checks (CI's and external tools' such as SonarQube alike), how far the branch is behind its base, and every comment or review nobody has handled (people's and review tools' such as CodeRabbit alike), then says act, wait or stop. A pass merges the base branch in when it's behind (never rebasing), fixes failing checks and the changes comments ask for concretely, reruns the before-PR checkpoint, pushes, and updates the PR's evidence with `open-pr`'s `open.js --edit`. It replies to each comment it handled with `pr.js reply`, whose mark keeps later passes from handling it again. It asks the person before acting on a comment about the design, the spec or the scope, or one it disagrees with. It never merges, force-pushes, resolves someone else's thread or dismisses a review. It loops where the agent can wait, and otherwise, or when told, makes one pass and exits, which is how `factory run` starts it per event.
+- **`retro`**: the override of the upstream `retro` ([ADR 0001](docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It runs `upstream-retro`, then names each finding's part and where it goes: the project's own standards, checks or scripts, or, for the pack, the factory or the backbone, a `needs-triage` issue on this repo ([`CONTRIBUTING.md`](CONTRIBUTING.md)). Its `finding.js` opens that issue with `gh`, or prints it ready to paste where `gh` can't.
 
 ## The manifest
 
@@ -67,11 +139,11 @@ The **run contract** names one command per role, so no factory skill or command 
 
 ## Working on this repo
 
-The **skill lint** (`scripts/lint-skills.js`) reads every Markdown file in `skills/`, `packs/` and `example/.agents/skills/`. It fails an owned skill that names one agent's tools (`AskUserQuestion`, "the Agent tool"), environment variables (`$CLAUDE_*`) or folders (`.claude/`), and prints the line and a neutral wording. On an upstream skill (one `pins.yaml` names) it only warns. Files under an `adapters/` folder are exempt.
+The **skill lint** (`scripts/lint-skills.js`) reads every Markdown file in `skills/`, `packs/` and `example/.agents/skills/`. It fails an owned skill that names one agent's tools (`AskUserQuestion`, "the Agent tool"), environment variables (`$CLAUDE_*`) or folders (`.claude/`), and prints the line and a neutral wording. On an upstream skill (one the release pins) it only warns. Files under an `adapters/` folder are exempt.
 
 `./check` runs the lint (oxlint), the skill lint, the tests (`node:test`), then the doctor and the check on `example/`. It's what CI runs on every PR.
 
-`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`) and one page. Later work builds and tests against it.
+`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`), the Pocock pack's tracker docs, its skills lock, a devcontainer that restores the skills, and one page. Later work builds and tests against it.
 
 ```sh
 npm ci

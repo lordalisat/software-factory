@@ -4,7 +4,7 @@
 
 **Blocked by:** 17 (`build`).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A sandbox batch goes from `open-pr` to a PR with the checkpoint's findings for its head commit, a `Spec:` line and close's lines (A15)
 - [ ] A commit after the checkpoint makes it run again before opening
@@ -15,3 +15,4 @@
 ## Comments
 
 - 2026-11-26: Re-cut after ADR 0005. `open-pr` copies close's lines instead of knowing the ticket format.
+- 2026-11-27: Built `skills/open-pr/` (owned, factory): `SKILL.md` (shadowed -> doctor -> `factory before-pr show`, rerunning build's step 5 when HEAD has no results, stopping on failed ones -> body from the PR template -> `git push -u origin HEAD` -> `open.js` -> `babysit`) and `open.js`, which refuses results not for HEAD or not passed, fills `## Evidence` (the results) and `## Batch` (`Spec:` line, close's lines copied) and runs `gh pr create`. PR template: `templates/pull_request_template.md`, copied to `example/.github/`. `example/AGENTS.md` ("finish with `open-pr`") and the one-line `example/CLAUDE.md` added. Tested with `git` and `gh` stubbed on PATH, and tried against this repo's real HEAD with `gh` stubbed. Left for the user: the A15 sandbox criterion, a real batch through `open-pr` to a PR on the sandbox repo. Not built here: the doctor rule that `AGENTS.md` points at the manifest and `open-pr` (decision 12; no ticket names it yet), and `babysit` itself (19).

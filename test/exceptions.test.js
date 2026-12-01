@@ -3,8 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { doctor } from '../src/doctor.js';
-import { project, validManifest, ruleResult } from './fixtures.js';
+import { doctor, project, validManifest, ruleResult } from './fixtures.js';
 
 const withExceptions = (...lines) => `${validManifest}exceptions:\n${lines.join('\n')}\n`;
 const excusingRunContract = withExceptions('  - rule: run contract', '    reason: the client owns the scripts');
@@ -44,7 +43,7 @@ test('an exception naming no rule a project can be excused from fails', () => {
   assert.deepEqual(result.problems[0], {
     key: 'exceptions[0].rule',
     message: 'exceptions[0].rule is accepted exceptions, not a rule a project can be excused from',
-    fix: 'set exceptions[0].rule in factory.yaml to one of run contract, skills lock, installed skills, or remove the exception',
+    fix: 'set exceptions[0].rule in factory.yaml to one of run contract, skills lock, installed skills, skills mirror, pack roles, pack setup, CI workflow, or remove the exception',
   });
 });
 

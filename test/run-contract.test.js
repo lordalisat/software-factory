@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import { chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { doctor } from '../src/doctor.js';
-import { project, validManifest, ruleResult } from './fixtures.js';
+import { doctor, project, validManifest, ruleResult } from './fixtures.js';
 
 
 test("a run contract command that doesn't exist fails, naming the role and the command", () => {

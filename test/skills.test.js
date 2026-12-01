@@ -67,7 +67,7 @@ test('an override installed without its upstream rename fails, with a fix that r
 
 test("the lock holds only the project's pack, not another pack's skills", () => {
   const dir = project();
-  writeLock(dir, lockFor(pins()));
+  writeLock(dir, lockFor([...pins(), ...pinsFor('pocock').filter((pin) => pin.ref)]));
 
   assert.equal(lockResult(dir).status, 'pass');
 });
@@ -115,3 +115,46 @@ test('the content hash matches the skills CLI for a known folder', () => {
   assert.equal(folderHash(join(dir, '.agents', 'skills', 'tdd')), EXPECTED);
 });
 const EXPECTED = '82816de4a087798f02090c61c0afd66415f14265a6c245fbcf584d4146407fd1';
+
+test('the release lists its owned skills, by part, and the pack\'s, locked from this repo at the release tag', () => {
+  const owned = pinsFor('pocock').filter((pin) => !pin.commit);
+
+  assert.deepEqual(
+    owned.map((pin) => [pin.name, pin.part, pin.source, pin.ref, pin.path]),
+    [
+      ['clean-up', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/clean-up'],
+      ['code-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/code-review'],
+      ['experience-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/experience-review'],
+      ['retro', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/retro'],
+      ['security-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/security-review'],
+      ['spec-review', 'backbone', 'lordalisat/software-factory', 'v0.1.0', 'skills/spec-review'],
+      ['babysit', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/babysit'],
+      ['build', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/build'],
+      ['open-pr', 'factory', 'lordalisat/software-factory', 'v0.1.0', 'skills/open-pr'],
+      ['batch', 'pocock', 'lordalisat/software-factory', 'v0.1.0', 'packs/pocock/skills/batch'],
+      ['close-batch', 'pocock', 'lordalisat/software-factory', 'v0.1.0', 'packs/pocock/skills/close-batch'],
+    ],
+  );
+  for (const pin of owned) assert.equal(pin.hash, folderHash(new URL(`../${pin.path}`, import.meta.url).pathname));
+});
+
+test('an owned skill missing, at another tag, or with other content than the release fails, naming it', () => {
+  const dir = project();
+  const skills = lockFor(pinsFor('pocock'));
+  delete skills.batch;
+  skills['spec-review'].ref = 'v0.0.9';
+  skills['close-batch'].computedHash = 'edited';
+  writeLock(dir, skills);
+
+  const result = lockResult(dir);
+
+  assert.deepEqual(
+    result.problems.map((p) => p.message),
+    [
+      'batch is pinned by the release but not in skills-lock.json',
+      'spec-review is locked at lordalisat/software-factory@v0.0.9, not lordalisat/software-factory@v0.1.0 as the release pins',
+      "close-batch is locked with other content than the release's packs/pocock/skills/close-batch",
+    ],
+  );
+  assert.equal(result.problems[0].fix, 'install it with npx skills add lordalisat/software-factory@v0.1.0 --skill batch --full-depth');
+});

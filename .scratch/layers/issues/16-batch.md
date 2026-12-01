@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 (The Pocock pack template), 09 (The skill lint).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Given a ticket graph, it proposes only unblocked, unresolved tickets, and says why they belong in one PR
 - [ ] It returns the spec's path, the tickets and a description, and starts no work itself

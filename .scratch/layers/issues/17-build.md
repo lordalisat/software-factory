@@ -4,7 +4,7 @@
 
 **Blocked by:** 08 (The shadowing rule), 10 (`spec-review`), 11 (`security-review`), 12 (The `code-review` override), 13 (`experience-review` and `clean-up`), 14 (`factory review`), 16 (`batch`).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A spec `spec-review` fails stops `build` before any code, saying what's missing (A6)
 - [ ] A batch ends with before-PR results recorded for its head commit
@@ -17,3 +17,4 @@
 
 - 2026-11-26: Re-cut after ADR 0005. Was `implement` with its checkpoints. The factory no longer overrides Pocock's `implement`; `build` calls it as the pack's implement role.
 - 2026-11-27: File renamed from `17-implement-with-checkpoints.md` to match its title. Headless `build` (a question ends it, rather than waiting) is ticket 31.
+- 2026-11-27: Built `skills/build/SKILL.md` (factory-owned; locked like the other `skills/*`, whose lock part is still `backbone`), `factory roles` (the roles from the pinned release's template of the manifest's pack) and `factory before-pr record | show | carry` (`src/before-pr.js`). Decision: before-PR results live in `.factory/before-pr/<commit>.md` at the repo's root, one file per commit the checkpoint ran on, failed cycles included; `.factory/` ignores itself with its own `.gitignore`, so no project needs an ignore line. Close commits after the checkpoint, so `carry` moves the passing results to close's commit only when that commit changes nothing but the files close changed. Neither command is in decision 15's list, like `factory shadowed`. Left for the user: the criteria are covered by tests on the skill's text and the CLI; nothing ran `build` end to end with an agent (the release trial, ticket 24).

@@ -4,7 +4,7 @@
 
 **Blocked by:** 05 (Upstream pins and the lock rule).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Each personal folder (Claude Code, the shared agents folder, OpenCode, Pi) is scanned
 - [ ] A shadowing skill produces a warning naming the skill, the folder and the fix

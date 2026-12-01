@@ -50,7 +50,7 @@ This repo makes both portable, shared and separate:
    |---|---|---|
    | Spec ready | before building | `spec-review`: an agent judges whether the spec has what's needed to build from |
    | Before-PR | in `build`, after the pack's implement | the check, `code-review`, `experience-review` when the diff touches a UI, and `security-review` |
-   | CI | before merge | the doctor, the frozen skills restore and the check, for every PR from anyone (decision 13) |
+   | CI | before merge | the frozen skills restore, the doctor and the check, for every PR from anyone (decision 13) |
 
    The spec's path is passed in at each checkpoint, and `open-pr` records it as a `Spec:` line in the PR body. CI's advisory reviews read it from there. A PR without a `Spec:` line gets the Standards axis only.
 
@@ -139,7 +139,7 @@ This repo makes both portable, shared and separate:
     Agents settle a name clash differently. In Claude Code, a personal skill beats a project one, silently. Pi keeps the first one it finds, with a warning. Codex doesn't merge them. So `open-pr` and `build` refuse to run while a skill they use is shadowed, and name the skill and the folder. Skills this repo now provides leave the author's personal folders on migration, including `pr`.
 
 13. **CI enforces it, for every PR, from anyone** ([ADR 0002](../../docs/adr/0002-ci-from-a-copied-workflow-template.md)).
-    - `factory init` copies a workflow template into the project. It fetches the release named in the manifest with a read-only token stored as a repo secret, using `npx --allow-git=root`, since npm 12 doesn't fetch from git by default. It then runs `factory doctor`, `npx skills install --frozen-lockfile` and the run contract's `check`.
+    - `factory init` copies a workflow template into the project. It fetches the release named in the manifest with a read-only token stored as a repo secret, using `npx --allow-git=root`, since npm 12 doesn't fetch from git by default. It then runs `npx skills install --frozen-lockfile`, `factory doctor` (after the restore, so it sees the installed skills) and the run contract's `check`.
     - _Not a reusable workflow_: GitHub shares a private repo's reusable workflow only with private repos of the same owner.
     - The project's ruleset requires that job on the default branch, and requires branches to be up to date, so no PR merges around it, whether a person or an agent wrote it.
 
@@ -150,6 +150,7 @@ This repo makes both portable, shared and separate:
 
 15. **The `factory` CLI is the same tool for people, agents and CI.**
     - Commands: `doctor`, `review`, `init`, `upgrade`, `readiness`, `run`, `answer`, `retro`.
+    - Helper commands the owned skills call: `roles`, `before-pr`, `shadowed`, and `doctor --session-start` for the session hooks. Added 2026-11-30: the mechanical parts of `build`, `open-pr` and `babysit` (reading the roles, recording before-PR results, finding shadowed skills) are tested CLI code, and they're the same in every agent, which decision 19's fallbacks need.
     - It's plain Node, run with `npx` from a tag of this repo, so it needs no install and is pinned like the skills. While the repo is private, that needs read access to it.
     - _Not logic inside skills_: a person without an agent, and CI, couldn't run it.
 
