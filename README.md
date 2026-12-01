@@ -95,7 +95,7 @@ Upgrades are PRs. `factory upgrade`, run from the newer release (`npx --package=
 
 Each project also copies `templates/factory-upgrade.yml`, the scheduled workflow. Each weekday it compares the newest `vX.Y.Z` tag of this repo with the one `factory.yaml` pins; when they differ and no `factory-upgrade/<tag>` branch exists, it runs `factory upgrade` from that tag and opens the change as a PR with that body. An upstream pin bump is a release, so it arrives the same way. It needs `FACTORY_TOKEN`, and a `FACTORY_UPGRADE_TOKEN` secret (Contents and Pull requests, read and write, on the project) so the PR it opens starts the required checks; without one it opens the PR with GitHub's own token and asks a person to close and reopen it.
 
-Releases follow semver. `UPGRADING.md` has a section for every major version, and for any other release a project must change something for.
+Releases follow semver. `UPGRADING.md` has a section for every major version, and for any other release a project must change something for. Before a release, each supported agent takes one small change through `build` and `open-pr` to a PR in a scratch repo, and `RELEASE-NOTES.md` records the result per agent; a supported agent that failed blocks the release, or leaves the list with a note. `RELEASING.md` says how, with `scripts/agent-trial.js`. A project may pin a release candidate (`X.Y.Z-rc.N`), as the trial's scratch repo does; it comes after the release before it and before its own.
 
 ## Pinned skills
 

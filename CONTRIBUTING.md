@@ -24,4 +24,4 @@ Triage in this repo turns an accepted issue into a ticket in `.scratch/` and clo
 
 ## Working on this repo
 
-Run `npm ci`, then `./check` (the lint and the tests). It's what CI runs on every PR. Tickets live in `.scratch/`; see `docs/agents/issue-tracker.md`.
+Run `npm ci`, then `./check` (the lint and the tests). It's what CI runs on every PR. Tickets live in `.scratch/`; see `docs/agents/issue-tracker.md`. Releasing, with the agent trial, is in `RELEASING.md`.
