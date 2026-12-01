@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Seed the database ./serve started with one state a screen can show: ./seed <state>.
+# Each state is a SQL file, seeds/<state>.sql, run on the database as it is. ./seed alone lists the states.
+set -euo pipefail
+cd "$(dirname "$0")"
+state=.factory/serve
+
+states() { if [ -d seeds ]; then find seeds -maxdepth 1 -name '*.sql' | sed 's|seeds/||; s|\.sql$||' | sort; fi; }
+
+if [ -z "${1:-}" ]; then
+  echo "usage: ./seed <state>; the states:"
+  listed="$(states)"
+  echo "${listed:-none yet: add one as seeds/<state>.sql}"
+  exit 0
+fi
+sql="seeds/$1.sql"
+[ -f "$sql" ] || { echo "no state $1: the states are $(states | tr '\n' ' ')" >&2; exit 2; }
+[ -f "$state/database" ] || { echo "nothing is serving: run ./serve first" >&2; exit 1; }
+{ read -r database; read -r container; read -r connection_string; } < "$state/database"
+
+case "$database" in
+  postgres) docker exec -i "$container" psql -v ON_ERROR_STOP=1 -U postgres -d app < "$sql" ;;
+  sqlserver) docker exec -i "$container" /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P "Factory-serve-1" -d app < "$sql" ;;
+  sqlite) sqlite3 "${connection_string#Data Source=}" < "$sql" ;;
+  none) echo "the app has no database to seed" >&2; exit 1 ;;
+esac
+echo "seeded $1"

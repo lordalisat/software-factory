@@ -1,0 +1,135 @@
+// The .NET + React stack template's scripts, run as init scaffolds them, with fake dotnet, npm and docker on PATH
+// that log each call. Nothing here can listen on a port, so serve is tested up to the app answering.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { thisRelease } from '../src/release.js';
+import { STACK_SCRIPTS, stackScript } from '../src/stacks.js';
+
+const blanks = { solution: 'Chores.sln', api: 'src/Chores.Api', web: 'src/chores-web', database: 'postgres', connection: 'Chores' };
+
+/** A project with the template's scripts filled with `blanks`, and fake tools; `failing` names a tool call that exits 1. */
+function scaffolded(overrides = {}, { failing = '' } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'factory-stack-'));
+  const stack = { name: 'dotnet-react', blanks: { ...blanks, ...overrides } };
+  for (const script of STACK_SCRIPTS) writeFileSync(join(dir, script), stackScript(thisRelease().root, stack, script), { mode: 0o755 });
+  mkdirSync(join(dir, 'src/chores-web/node_modules'), { recursive: true });
+  const bin = join(dir, '.fake-bin');
+  mkdirSync(bin);
+  for (const tool of ['dotnet', 'npm', 'docker', 'sqlite3']) {
+    writeFileSync(
+      join(bin, tool),
+      `#!/bin/sh
+echo "${tool} $* [$(basename "$PWD")]\${ConnectionStrings__Chores:+ db=$ConnectionStrings__Chores}" >> "${dir}/calls"
+[ -t 0 ] || [ "${tool}" = npm ] || [ "${tool}" = dotnet ] || cat >> "${dir}/stdin"
+case "${tool} $*" in "${failing}"*) [ -n "${failing}" ] && exit 1 ;; esac
+case "$*" in run\\ --project*|*run\\ dev*) exec sleep 30 ;; esac
+exit 0
+`,
+      { mode: 0o755 },
+    );
+  }
+  const run = (script, ...args) => {
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SERVE_WAIT: '1', API_PORT: '5981', WEB_PORT: '5982', DB_PORT: '5983' };
+    const { status, stdout, stderr } = spawnSync(join(dir, script), args, { cwd: dir, env, encoding: 'utf8' });
+    return { status, stdout, stderr, calls: existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : [] };
+  };
+  return { dir, run };
+}
+
+test('check builds, formats and tests the solution, then installs, lints, builds and tests the web app', () => {
+  const { run } = scaffolded();
+
+  const { status, calls } = run('check');
+
+  assert.equal(status, 0);
+  const commands = calls.map((c) => c.replace(/ \[.*$/, ''));
+  assert.deepEqual(commands, [
+    'dotnet restore Chores.sln',
+    'dotnet format Chores.sln --verify-no-changes --no-restore',
+    'dotnet build Chores.sln --no-restore -warnaserror',
+    'dotnet test Chores.sln --no-build',
+    'npm ci',
+    'npm run lint --if-present',
+    'npm run build',
+    'npm test --if-present',
+  ]);
+  assert.ok(calls.slice(4).every((c) => c.endsWith('[chores-web]')), 'the web steps run in the web app');
+});
+
+test('check fails on the first failing step', () => {
+  const { run } = scaffolded({}, { failing: 'dotnet build' });
+
+  const { status, calls } = run('check');
+
+  assert.notEqual(status, 0);
+  assert.equal(calls.at(-1).replace(/ \[.*$/, ''), 'dotnet build Chores.sln --no-restore -warnaserror');
+});
+
+test('check --one runs a .NET test by filter, or a web test file in the web app', () => {
+  const dotnet = scaffolded().run('check', '--one', 'Chores.Tests.ChoreTests');
+  const web = scaffolded().run('check', '--one', 'src/chores-web/src/App.test.tsx');
+
+  assert.deepEqual(dotnet.calls.map((c) => c.replace(/ \[.*$/, '')), ['dotnet test Chores.sln --filter Chores.Tests.ChoreTests']);
+  assert.deepEqual(web.calls, ['npm test -- src/App.test.tsx [chores-web]']);
+});
+
+test('serve starts a throwaway Postgres, runs the API against it and the web app, and stops them when the app never answers', () => {
+  const { dir, run } = scaffolded();
+
+  const { status, stderr, calls } = run('serve');
+
+  assert.equal(status, 1);
+  assert.match(stderr, /timed out waiting for: answers 5981; the end of \.factory\/serve\/api\.log/);
+  const db = 'Host=127.0.0.1;Port=5983;Database=app;Username=postgres;Password=Factory-serve-1';
+  assert.ok(calls.some((c) => /^docker run -d --name factory-serve-\S+ -p 127\.0\.0\.1:5983:5432 .*POSTGRES_DB=app postgres:17/.test(c)), calls.join('\n'));
+  assert.ok(calls.some((c) => c.startsWith('docker exec') && c.includes('pg_isready')));
+  assert.ok(calls.includes(`dotnet run --project src/Chores.Api --no-launch-profile [${dir.split('/').pop()}] db=${db}`), calls.join('\n'));
+  assert.ok(calls.some((c) => c.startsWith('npm --prefix src/chores-web run dev -- --host 127.0.0.1 --port 5982 --strictPort')));
+  assert.ok(calls.at(-1).startsWith('docker rm -f factory-serve-'), 'it removes the database');
+  assert.ok(!existsSync(join(dir, '.factory/serve/api.pid')) && !existsSync(join(dir, '.factory/serve/web.pid')));
+  const alive = spawnSync('pgrep', ['-f', `${dir}/.fake-bin`], { encoding: 'utf8' }).stdout.trim();
+  assert.equal(alive, '', 'the API and the web app were stopped');
+});
+
+test('serve on SQLite keeps its database in .factory/serve, and needs no container', () => {
+  const { run } = scaffolded({ database: 'sqlite' });
+
+  const { calls } = run('serve');
+
+  assert.ok(calls.some((c) => c.startsWith('dotnet run') && c.endsWith('/.factory/serve/app.db')), calls.join('\n'));
+  assert.ok(!calls.some((c) => c.startsWith('docker run')));
+});
+
+test('serve stop is safe when nothing is serving', () => {
+  const { run } = scaffolded({ database: 'none' });
+
+  assert.equal(run('serve', 'stop').status, 0);
+});
+
+test('seed lists its states, and runs one on the database serve started', () => {
+  const { dir, run } = scaffolded();
+  mkdirSync(join(dir, 'seeds'));
+  writeFileSync(join(dir, 'seeds/many.sql'), 'insert into chores values (1);\n');
+  writeFileSync(join(dir, 'seeds/empty.sql'), 'delete from chores;\n');
+
+  assert.match(run('seed').stdout, /usage: \.\/seed <state>; the states:\nempty\nmany\n/);
+  assert.match(run('seed', 'many').stderr, /nothing is serving: run \.\/serve first/);
+
+  mkdirSync(join(dir, '.factory/serve'), { recursive: true });
+  writeFileSync(join(dir, '.factory/serve/database'), 'postgres\nfactory-serve-x\nHost=127.0.0.1\n');
+  const { status, stdout, calls } = run('seed', 'many');
+
+  assert.equal(status, 0);
+  assert.match(stdout, /seeded many/);
+  assert.match(calls.at(-1), /^docker exec -i factory-serve-x psql -v ON_ERROR_STOP=1 -U postgres -d app /);
+  assert.equal(readFileSync(join(dir, 'stdin'), 'utf8'), 'insert into chores values (1);\n');
+  assert.match(run('seed', 'some').stderr, /no state some: the states are empty many/);
+});
+
+test('seed with no states yet says how to add one', () => {
+  assert.match(scaffolded().run('seed').stdout, /none yet: add one as seeds\/<state>\.sql/);
+});

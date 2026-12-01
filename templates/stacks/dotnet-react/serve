@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Serve the app on a throwaway database: ./serve, or ./serve stop. Prints its URL, login and ports.
+# Ports: API_PORT (5080), WEB_PORT (5173) and DB_PORT (5433); SERVE_WAIT, the seconds each may take to answer (120).
+# State and logs: .factory/serve/.
+set -euo pipefail
+cd "$(dirname "$0")"
+# The ASP.NET Core project's folder.
+api="{{api}}"
+# The React app's folder.
+web="{{web}}"
+# The database: postgres, sqlserver, sqlite or none.
+database="{{database}}"
+# The connection string's name in appsettings.json.
+connection="{{connection}}"
+# What to sign in with, when the app has sign-in.
+login="none"
+api_port="${API_PORT:-5080}"
+web_port="${WEB_PORT:-5173}"
+db_port="${DB_PORT:-5433}"
+state=.factory/serve
+container="factory-serve-$(basename "$PWD" | tr -c 'a-zA-Z0-9_.\n-' -)"
+password="Factory-serve-1"
+
+stop() {
+  for pidfile in "$state"/*.pid; do
+    [ -f "$pidfile" ] || continue
+    kill -TERM -- "-$(cat "$pidfile")" 2>/dev/null || kill -TERM "$(cat "$pidfile")" 2>/dev/null || true
+    rm -f "$pidfile"
+  done
+  if command -v docker >/dev/null; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
+  rm -f "$state/app.db"
+}
+
+answers() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+# Wait up to SERVE_WAIT seconds for command $1 to succeed, or show log $2 and stop everything.
+await() {
+  for _ in $(seq $((${SERVE_WAIT:-120} * 2))); do
+    eval "$1" >/dev/null 2>&1 && return 0
+    sleep 0.5
+  done
+  echo "timed out waiting for: $1; the end of $2:" >&2
+  tail -n 30 "$2" >&2 || true
+  stop
+  exit 1
+}
+
+if [ "${1:-}" = stop ]; then
+  stop
+  exit 0
+fi
+
+stop
+ports="$api_port $web_port"
+case "$database" in postgres | sqlserver) ports="$ports $db_port" ;; esac
+for port in $ports; do
+  if answers "$port"; then
+    echo "port $port is already in use: stop what holds it, or set API_PORT, WEB_PORT or DB_PORT" >&2
+    exit 1
+  fi
+done
+
+mkdir -p "$state"
+case "$database" in
+  postgres)
+    docker run -d --name "$container" -p "127.0.0.1:$db_port:5432" -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=app \
+      postgres:17 > "$state/database.log"
+    await "docker exec $container pg_isready -U postgres -d app" "$state/database.log"
+    connection_string="Host=127.0.0.1;Port=$db_port;Database=app;Username=postgres;Password=$password"
+    ;;
+  sqlserver)
+    docker run -d --name "$container" -p "127.0.0.1:$db_port:1433" -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$password" \
+      mcr.microsoft.com/mssql/server:2022-latest > "$state/database.log"
+    await "docker exec $container /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P $password -Q 'SELECT 1'" "$state/database.log"
+    connection_string="Server=127.0.0.1,$db_port;Database=app;User Id=sa;Password=$password;TrustServerCertificate=true"
+    ;;
+  sqlite) connection_string="Data Source=$PWD/$state/app.db" ;;
+  none) connection_string="" ;;
+esac
+printf '%s\n%s\n%s\n' "$database" "$container" "$connection_string" > "$state/database"
+
+export ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="http://127.0.0.1:$api_port"
+[ -n "$connection_string" ] && export "ConnectionStrings__$connection=$connection_string"
+# EF Core migrations, when the project has the dotnet-ef tool; otherwise the app makes its own schema.
+if grep -qs '"dotnet-ef"' .config/dotnet-tools.json; then
+  dotnet tool restore >/dev/null
+  dotnet ef database update --project "$api" > "$state/migrations.log" 2>&1 || { tail -n 30 "$state/migrations.log" >&2; stop; exit 1; }
+fi
+
+# Each app runs in a process group of its own, so stop ends it with its children.
+set -m
+nohup dotnet run --project "$api" --no-launch-profile > "$state/api.log" 2>&1 &
+echo $! > "$state/api.pid"
+[ -d "$web/node_modules" ] || npm --prefix "$web" ci > "$state/web.log" 2>&1
+VITE_API_URL="$ASPNETCORE_URLS" nohup npm --prefix "$web" run dev -- --host 127.0.0.1 --port "$web_port" --strictPort \
+  > "$state/web.log" 2>&1 &
+echo $! > "$state/web.pid"
+set +m
+
+await "answers $api_port" "$state/api.log"
+await "answers $web_port" "$state/web.log"
+echo "http://127.0.0.1:$web_port (login: $login)"
+case "$database" in
+  postgres | sqlserver) echo "ports: web $web_port, api $api_port, database $db_port ($database)" ;;
+  *) echo "ports: web $web_port, api $api_port" ;;
+esac
