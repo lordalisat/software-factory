@@ -44,7 +44,7 @@ export function prompt(axis, { base, spec }) {
 export const specLine = (body) => body?.match(/^Spec:[ \t]*`?([^`\s]+)`?[ \t]*$/m)?.[1];
 
 /** The agent the person chose in their config, `agent:` in ~/.config/factory/config.yaml. */
-function configuredAgent(env) {
+export function configuredAgent(env) {
   const dir = env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config');
   try {
     return parse(readFileSync(join(dir, 'factory', 'config.yaml'), 'utf8'))?.agent;
