@@ -147,6 +147,18 @@ test('the Pocock setup step writes the GitHub tracker on request, and never over
   assert.match(readFileSync(join(dir, 'docs/agents/issue-tracker.md'), 'utf8'), /# Issue tracker: GitHub/);
 });
 
+test("the Pocock setup step points AGENTS.md at the tracker and triage label docs, once", () => {
+  const dir = project();
+  writeFileSync(join(dir, 'AGENTS.md'), '# Agents\n\nOurs.\n');
+  setupStep(pocock, dir);
+  setupStep(pocock, dir);
+
+  assert.equal(
+    readFileSync(join(dir, 'AGENTS.md'), 'utf8'),
+    '# Agents\n\nOurs.\n\n## Agent skills\n\n- **Issue tracker**: see `docs/agents/issue-tracker.md`.\n- **Triage labels**: see `docs/agents/triage-labels.md`.\n',
+  );
+});
+
 test('a tracker doc without wayfinding operations fails the Pocock setup check', () => {
   const dir = project();
   writeFileSync(join(dir, 'docs/agents/issue-tracker.md'), '# Issue tracker\n');

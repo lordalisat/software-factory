@@ -2,6 +2,7 @@
 // The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`, or a promise of one.
 import { beforePr } from '../src/before-pr.js';
 import { doctorCommand } from '../src/doctor.js';
+import { init } from '../src/init.js';
 import { AXES, reviewCommand } from '../src/review.js';
 import { roles } from '../src/roles.js';
 import { run } from '../src/run.js';
@@ -13,6 +14,10 @@ commands:
   doctor [--session-start]
                      verify this project's structure against its pinned release, one line per conformance rule;
                      --session-start prints only failures and warnings, as session hook JSON, and always exits 0
+  init [--pack <pack>] [--agents <agent>,…] [-- <setup step arguments>]
+                     prepare this project: the manifest, the pinned skills and the pack (with its setup step), each
+                     agent's adapter, the CI workflow, the PR template and the devcontainer restore; it proposes the
+                     ruleset and the token secret, and ends with the doctor
   roles              print the skill filling each of the factory's roles, from this release's template of the manifest's pack
   before-pr record <results-file> | show [--json] | carry <path>…
                      record the before-PR checkpoint's results for HEAD; show HEAD's, exiting 1 unless they passed
@@ -26,7 +31,7 @@ commands:
                      build one batch to a PR with no one at the keyboard: build, headless in Claude Code, in a fresh
                      container from the project's devcontainer; needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN`;
 
-const COMMANDS = { doctor: doctorCommand, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run };
+const COMMANDS = { doctor: doctorCommand, init, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run };
 
 const [command, ...args] = process.argv.slice(2);
 const io = { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) };
