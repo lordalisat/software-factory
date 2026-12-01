@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`.
+// The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`, or a promise of one.
 import { beforePr } from '../src/before-pr.js';
 import { doctorCommand } from '../src/doctor.js';
 import { AXES, reviewCommand } from '../src/review.js';
 import { roles } from '../src/roles.js';
+import { run } from '../src/run.js';
 import { findShadowed } from '../src/shadowing.js';
 
 const USAGE = `usage: factory <command>
@@ -20,15 +21,18 @@ commands:
   find-shadowed <skill>…
                      name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
-                     run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session`;
+                     run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session
+  run <spec-path> <item>…
+                     build one batch to a PR with no one at the keyboard: build, headless in Claude Code, in a fresh
+                     container from the project's devcontainer; needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN`;
 
-const COMMANDS = { doctor: doctorCommand, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand };
+const COMMANDS = { doctor: doctorCommand, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run };
 
 const [command, ...args] = process.argv.slice(2);
 const io = { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) };
 
 if (Object.hasOwn(COMMANDS, command)) {
-  process.exitCode = COMMANDS[command](args, io);
+  process.exitCode = await COMMANDS[command](args, io);
 } else if (!command || ['help', '-h', '--help'].includes(command)) {
   console.log(USAGE);
 } else {
