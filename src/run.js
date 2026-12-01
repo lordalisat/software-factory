@@ -6,7 +6,7 @@
 // derived from each session's event stream: the agent never writes it.
 
 import { spawn as spawnAsync, spawnSync } from 'node:child_process';
-import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -86,34 +86,14 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
     now = () => new Date(),
   } = deps;
 
-  const top = git(['rev-parse', '--show-toplevel']).trim();
-  // The project may sit below the checkout's root, as example/ does here: it holds the manifest and the devcontainer.
-  const problems = preconditions(cwd, { env, doctor, exec });
-  if (problems.length) return fail(err, `factory run can't start:\n${problems.map((p) => `- ${p}`).join('\n')}`);
-
-  const runtime = ['podman', 'docker'].find((program) => !exec(program, ['--version'], { env }).error);
-  const image = `factory-devcontainer-${basename(cwd).toLowerCase().replace(/[^a-z0-9_.-]/g, '-')}`;
-  const built = exec('npx', ['--yes', DEVCONTAINER_CLI, 'build', '--workspace-folder', cwd, '--image-name', image, '--docker-path', runtime], { cwd, env });
-  if (built.error || built.status !== 0) {
-    return fail(err, `factory run can't start: the devcontainer doesn't build; fix .devcontainer/ until \`npx ${DEVCONTAINER_CLI} build --workspace-folder .\` passes\n${built.stderr ?? built.error?.code ?? ''}`);
-  }
-  const devcontainer = readDevcontainer(cwd);
+  const box = prepare({ cwd, env, git, doctor, exec, spawn });
+  if (box.error) return fail(err, `factory run can't start${box.error}`);
 
   // The run folder, ignored like every folder under .factory/.
-  const runDir = join(top, '.factory', 'runs', now().toISOString().slice(0, 19).replaceAll(':', '-'));
+  const runDir = join(box.top, '.factory', 'runs', now().toISOString().slice(0, 19).replaceAll(':', '-'));
   mkdirSync(runDir, { recursive: true });
-  writeFileSync(join(top, '.factory', '.gitignore'), '*\n');
-
-  // The cache volume starts root-owned; every container user may write it.
-  const caches = Object.values(CACHE.env).join(' ');
-  exec(runtime, ['run', '--rm', '--user', 'root', '-v', `${CACHE.volume}:${CACHE.mount}`, image, 'sh', '-c', `mkdir -p ${caches} && chmod 1777 ${CACHE.mount} ${caches}`], { env });
-
-  const box = {
-    git, exec, spawn, env, top, cwd, runtime, image, devcontainer,
-    run: basename(runDir),
-    objects: join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'objects'),
-    secrets: { GH_TOKEN: env.FACTORY_GITHUB_TOKEN, CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN },
-  };
+  writeFileSync(join(box.top, '.factory', '.gitignore'), '*\n');
+  box.run = basename(runDir);
 
   // The plan: the batch handed on the command line, which whoever typed it agreed to, or the next-batch role's, approved once.
   let batches = [{ items, description: 'the batch handed to factory run' }];
@@ -136,6 +116,78 @@ export async function run(args, { cwd, env, out, err }, deps = {}) {
 
   const unfinished = states.filter((s) => s.get().stage !== 'done');
   return unfinished.length ? 1 : 0;
+}
+
+const ANSWER_USAGE = `usage: factory answer <batch> [<answer>…]
+  <batch> is <run>/<place>, as the run reported it, or a place in the latest run;
+  without an answer, it shows the question and asks you for one`;
+
+/**
+ * Run `factory answer <batch> [<answer>…]` in the checkout at `cwd`: resume a batch blocked on a question in a fresh
+ * container, from its code as it was left, its journal, and the answer. Resolves to 0 when the batch is done, else 1.
+ * `deps` as for `run`.
+ */
+export async function answer(args, { cwd, env, out, err }, deps = {}) {
+  const [which, ...words] = args;
+  if (!which || which.startsWith('-')) return fail(err, ANSWER_USAGE, 2);
+  const {
+    git = gitIn(cwd),
+    doctor = (dir) => runDoctor(dir, { home: env.HOME || homedir(), git }),
+    exec = (program, argv, options) => spawnSync(program, argv, { encoding: 'utf8', ...options }),
+    spawn = spawnAsync,
+    ask = askTerminal,
+  } = deps;
+
+  const runs = join(git(['rev-parse', '--show-toplevel']).trim(), '.factory', 'runs');
+  const [runName, place] = which.includes('/') ? which.split('/') : [(existsSync(runs) ? readdirSync(runs).sort() : []).at(-1), which];
+  const dir = runName && join(runs, runName, place);
+  if (!dir || !existsSync(join(dir, 'state.json'))) return fail(err, `no batch ${which}: name it as <run>/<place>, as factory run reported it, from the runs in ${runs}`);
+  const batch = reopen(dir);
+  const { question, stage } = batch.get();
+  if (!question) return fail(err, `batch ${which} has no question waiting; it's ${stage}`);
+
+  const reply = words.length ? words.join(' ') : (await ask(`batch ${which} asks: ${question}\nyour answer: `)).trim();
+  if (!reply) return fail(err, 'no answer given; the batch stays blocked');
+
+  const box = prepare({ cwd, env, git, doctor, exec, spawn });
+  if (box.error) return fail(err, `factory answer can't resume the batch${box.error}`);
+  box.run = runName;
+
+  const state = batch.get();
+  const name = `answer-${(state.answers ?? 0) + 1}`;
+  const prompt = answerPrompt(state, { dir, question, answer: reply });
+  batch.update('answered', { stage: state.stopped ?? 'building', question: undefined, answers: (state.answers ?? 0) + 1, answer: reply });
+  await buildBatch(box, batch, { out, err, name, prompt });
+  return batch.get().stage === 'done' ? 0 : 1;
+}
+
+/**
+ * What every batch's container needs, once the project can run: the checkout, the runtime, the devcontainer image and
+ * the shared cache. `{ error }`, starting with `:` and saying what to fix, when it can't.
+ */
+function prepare({ cwd, env, git, doctor, exec, spawn }) {
+  const top = git(['rev-parse', '--show-toplevel']).trim();
+  // The project may sit below the checkout's root, as example/ does here: it holds the manifest and the devcontainer.
+  const problems = preconditions(cwd, { env, doctor, exec });
+  if (problems.length) return { error: `:\n${problems.map((p) => `- ${p}`).join('\n')}` };
+
+  const runtime = ['podman', 'docker'].find((program) => !exec(program, ['--version'], { env }).error);
+  const image = `factory-devcontainer-${basename(cwd).toLowerCase().replace(/[^a-z0-9_.-]/g, '-')}`;
+  const built = exec('npx', ['--yes', DEVCONTAINER_CLI, 'build', '--workspace-folder', cwd, '--image-name', image, '--docker-path', runtime], { cwd, env });
+  if (built.error || built.status !== 0) {
+    return { error: `: the devcontainer doesn't build; fix .devcontainer/ until \`npx ${DEVCONTAINER_CLI} build --workspace-folder .\` passes\n${built.stderr ?? built.error?.code ?? ''}` };
+  }
+
+  // The cache volume starts root-owned; every container user may write it.
+  const caches = Object.values(CACHE.env).join(' ');
+  exec(runtime, ['run', '--rm', '--user', 'root', '-v', `${CACHE.volume}:${CACHE.mount}`, image, 'sh', '-c', `mkdir -p ${caches} && chmod 1777 ${CACHE.mount} ${caches}`], { env });
+
+  return {
+    git, exec, spawn, env, top, cwd, runtime, image,
+    devcontainer: readDevcontainer(cwd),
+    objects: join(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'objects'),
+    secrets: { GH_TOKEN: env.FACTORY_GITHUB_TOKEN, CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN },
+  };
 }
 
 /**
@@ -185,11 +237,15 @@ function parseProposal(text) {
 /** A batch's state, kept in `<dir>/state.json`, with every change appended to `<dir>/journal.jsonl`. */
 function queue(dir, batch) {
   mkdirSync(dir, { recursive: true });
-  const state = { ...batch, stage: 'queued', cycle: 0, findings: {} };
+  const state = reopen(dir, { ...batch, stage: 'queued', cycle: 0, findings: {} });
+  state.update('queued', { items: batch.items });
+  return state;
+}
+
+/** The batch whose state is `state`, already in `<dir>`. */
+function reopen(dir, state = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))) {
   const save = () => writeFileSync(join(dir, 'state.json'), `${JSON.stringify(state, null, 2)}\n`);
   const journal = (event, fields = {}) => appendFileSync(join(dir, 'journal.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), event, ...fields })}\n`);
-  save();
-  journal('queued', { items: batch.items });
   return {
     dir,
     get: () => state,
@@ -215,14 +271,14 @@ async function pool(items, size, work) {
  * Build one batch: `build` headless in its own container. Its stage follows the skills the session invokes, and its
  * cycle the before-PR results it records; after five unclean cycles its container is stopped and it's blocked.
  */
-async function buildBatch(box, batch, { out, err }) {
-  const { place, spec, items } = batch.get();
+async function buildBatch(box, batch, { out, err, name = 'build', prompt = buildPrompt(batch.get().spec, batch.get().items) }) {
+  const { place } = batch.get();
   const container = `factory-${box.run}-${place}`.toLowerCase();
-  const transcript = join(batch.dir, 'build.jsonl');
-  batch.update('started', { stage: 'building' });
+  const transcript = join(batch.dir, `${name}.jsonl`);
+  if (name === 'build') batch.update('started', { stage: 'building' });
   out(`batch ${place}: building in ${box.runtime}; its transcript: ${transcript}\n`);
   let pr;
-  const status = await session(box, { dir: batch.dir, name: 'build', prompt: buildPrompt(spec, items), container, onEvent: (event) => {
+  const status = await session(box, { dir: batch.dir, name, prompt, container, onEvent: (event) => {
     const state = batch.get();
     if (state.stage === 'blocked') return;
     for (const use of toolUses(event)) {
@@ -239,14 +295,20 @@ async function buildBatch(box, batch, { out, err }) {
         box.exec(box.runtime, ['stop', container], { env: box.env });
       }
     }
-    if (event.type === 'result') pr = `${event.result ?? ''}`.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0];
+    if (event.type !== 'result') return;
+    pr = `${event.result ?? ''}`.match(/https:\/\/github\.com\/\S+\/pull\/\d+/)?.[0];
+    const question = `${event.result ?? ''}`.match(/^question:\s*([\s\S]+)/m)?.[1].trim();
+    if (question && !pr) batch.update('blocked', { stage: 'blocked', stopped: batch.get().stage, reason: 'it asked a question', question });
   } });
 
   const state = batch.get();
+  if (state.question) {
+    return void err(`batch ${place}: blocked on a question: ${state.question}\n  answer it: factory answer ${box.run}/${place} "<your answer>"\n`);
+  }
   if (state.stage === 'blocked') return void err(`batch ${place}: blocked: ${state.reason}\n`);
   if (status !== 0) {
     batch.update('failed', { stage: 'failed', status });
-    return void err(`batch ${place} exited ${status}; read its transcript, ${transcript}, and ${join(batch.dir, 'build.log')}\n`);
+    return void err(`batch ${place} exited ${status}; read its transcript, ${transcript}, and ${join(batch.dir, `${name}.log`)}\n`);
   }
   batch.update('done', { stage: 'done', ...(pr ? { pr } : {}) });
   out(`batch ${place}: done${pr ? `, ${pr}` : ''}\n`);
@@ -339,7 +401,24 @@ const buildPrompt = (spec, items) => `Run the build skill, handed this batch. Th
 - Spec: ${spec}
 - Batch: ${items.join(', ')}
 
-Take it through build's steps, and finish with open-pr. Nobody can answer a question: when you need the person, stop and end with the question.
+Take it through build's steps, and finish with open-pr. Nobody can answer a question: when you need the person, stop, leave your work as it is, and end with a last line "question: " and the question. The batch waits for their answer.
+`;
+
+/** The prompt a blocked batch resumes from: build, from where it stopped, with the person's answer to its question. */
+const answerPrompt = ({ spec, items, stopped, cycle }, { dir, question, answer }) => `Run the build skill, resuming this batch where it stopped. The person agreed to it, and isn't at the keyboard.
+
+- Spec: ${spec}
+- Batch: ${items.join(', ')}
+- It stopped in: ${stopped ?? 'building'}, after ${cycle} before-PR cycle(s)
+- Its journal: ${join(dir, 'journal.jsonl')}
+
+Its branch and work are as it left them. Don't redo a step that's done: the journal and the branch show what is. It stopped on this question:
+
+${question}
+
+The person's answer: ${answer}
+
+Go on from there through build's steps, and finish with open-pr. Nobody can answer another question: when you need the person, stop, leave your work as it is, and end with a last line "question: " and the question.
 `;
 
 /** The prompt a planning session starts from: the next-batch role, with the run's plan so far counted as built. */

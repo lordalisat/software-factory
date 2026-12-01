@@ -4,7 +4,7 @@ import { spawn as realSpawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { run } from '../src/run.js';
+import { answer as factoryAnswer, run } from '../src/run.js';
 
 // `factory run` with one batch. No test starts a container or an agent: git, the container runtime and the
 // devcontainer CLI are recorded fakes, and the batch's container is a node process printing a canned event stream.
@@ -97,6 +97,11 @@ function harness({ top = checkout(), cwd = top, env = CREDENTIALS, doctor = pass
     git,
     asked,
     go: async (args = ['specs/shop.md', '.scratch/shop/issues/01-cart.md']) => ({ status: await run(args, io, deps), out, err }),
+    answer: async (args) => {
+      out = '';
+      err = '';
+      return { status: await factoryAnswer(args, io, deps), out, err };
+    },
   };
 }
 
@@ -480,4 +485,86 @@ test("a next-batch session that fails stops the run before any batch, pointing a
   assert.equal(status, 1);
   assert.match(err, /next-batch.*next-batch-1\.jsonl/s);
   assert.equal(h.asked.length, 0);
+});
+
+// A question blocks only its batch; `factory answer` resumes it (decision 26)
+
+const QUESTION = result('The cart needs a decision.\n\nquestion: should an empty cart show the totals row?');
+
+test('a question from the pack\'s implement blocks only its batch, and the run reports the question (A18)', async () => {
+  const build = (prompt) =>
+    prompt.includes('01-cart') ? { lines: [tool('Skill', { skill: 'implement' }), QUESTION] } : { lines: [result('opened https://github.com/acme/shop/pull/8')] };
+  const h = harness({ spawn: planner(TWO, build) });
+  const { status, out, err } = await h.go(['specs/shop.md']);
+
+  assert.equal(status, 1);
+  const blocked = JSON.parse(readFileSync(join(runDir(h.top), '1', 'state.json'), 'utf8'));
+  assert.equal(blocked.stage, 'blocked');
+  assert.equal(blocked.question, 'should an empty cart show the totals row?');
+  assert.match(err, /batch 1: blocked.*should an empty cart show the totals row\?/s);
+  assert.match(err, /factory answer 2026-12-01T09-30-00\/1/);
+  assert.ok(!h.exec.calls.some((c) => c.args[0] === 'stop'), 'its container exited on its own');
+  assert.match(out, /batch 2: done/);
+  const journal = readFileSync(join(runDir(h.top), '1', 'journal.jsonl'), 'utf8');
+  assert.match(journal, /"event":"blocked".*totals row/);
+});
+
+/** Builds where batch 1 asks its question until it's answered, and every other session opens a PR. */
+const askingFirst = (prompt) =>
+  prompt.includes('01-cart') && !prompt.includes('resuming') ? { lines: [tool('Skill', { skill: 'implement' }), QUESTION] } : { lines: [result('opened https://github.com/acme/shop/pull/9')] };
+
+test('after factory answer, the batch goes on from where it stopped in a fresh container, and reaches a PR', async () => {
+  const h = harness({ spawn: planner(TWO, askingFirst) });
+  await h.go(['specs/shop.md']);
+  const clones = h.git.calls.filter((a) => a[0] === 'clone').length;
+  const { status, out } = await h.answer(['2026-12-01T09-30-00/1', 'yes,', 'show', 'it']);
+
+  assert.equal(status, 0);
+  const resumed = h.spawn.calls.at(-1);
+  const dir = join(runDir(h.top), '1');
+  assert.match(resumed.prompt, /should an empty cart show the totals row\?/);
+  assert.match(resumed.prompt, /yes, show it/);
+  assert.match(resumed.prompt, new RegExp(`${join(dir, 'journal.jsonl')}`));
+  assert.match(resumed.prompt, /implement/, 'the stage it stopped in');
+  assert.ok(resumed.args.includes(`${dir}:${dir}`), 'on the same batch folder');
+  assert.equal(h.git.calls.filter((a) => a[0] === 'clone').length, clones, 'its code as it left it, not a new clone');
+  const state = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
+  assert.equal(state.stage, 'done');
+  assert.equal(state.pr, 'https://github.com/acme/shop/pull/9');
+  assert.equal(state.question, undefined);
+  assert.ok(existsSync(join(dir, 'answer-1.jsonl')), 'its own transcript, next to the first');
+  const events = readFileSync(join(dir, 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(events.slice(-3).map((e) => e.event), ['blocked', 'answered', 'done']);
+  assert.equal(events.at(-2).answer, 'yes, show it');
+  assert.match(out, /batch 1: done, https:\/\/github\.com\/acme\/shop\/pull\/9/);
+});
+
+test('factory answer with only a place answers that batch of the latest run, asking the person for the answer', async () => {
+  const h = harness({ spawn: fakeSpawn(askingFirst), answer: 'no' });
+  await h.go();
+  const { status } = await h.answer(['1']);
+
+  assert.equal(status, 0);
+  const { question } = h.asked.at(-1);
+  assert.match(question, /should an empty cart show the totals row\?/);
+  assert.match(h.spawn.calls.at(-1).prompt, /answer: no/i);
+});
+
+test('factory answer refuses a batch that has no question waiting', async () => {
+  const h = harness({ spawn: planner([TWO[0]]) });
+  await h.go(['specs/shop.md']);
+  const spawned = h.spawn.calls.length;
+  const { status, err } = await h.answer(['2026-12-01T09-30-00/1', 'yes']);
+
+  assert.equal(status, 1);
+  assert.match(err, /no question/);
+  assert.equal(h.spawn.calls.length, spawned);
+});
+
+test('factory answer names the batches it can answer when the batch is not found', async () => {
+  const h = harness();
+  const { status, err } = await h.answer(['7', 'yes']);
+
+  assert.equal(status, 1);
+  assert.match(err, /no batch 7/);
 });
