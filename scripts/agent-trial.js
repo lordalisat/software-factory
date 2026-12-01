@@ -5,7 +5,7 @@
 //
 //   node scripts/agent-trial.js run --repo <scratch checkout> [--base <ref>] [<agent>…]
 //       try each agent (every supported one by default) and record its result in RELEASE-NOTES.md
-//   node scripts/agent-trial.js gate
+//   node scripts/agent-trial.js verdict
 //       exit 1, naming why, unless RELEASE-NOTES.md shows this release may go out
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -28,7 +28,7 @@ function results(text, version) {
  * Why release `version` can't go out, given release notes `text` and the `supported` agents: one line per problem,
  * none when every supported agent passed its trial and any agent that failed has left the list with a note.
  */
-export function gate(text, version, supported) {
+export function verdict(text, version, supported) {
   const recorded = results(text, version);
   if (!recorded) return [`${NOTES} has no ## v${version} section: run the agent trial`];
   const problems = supported.map((agent) => {
@@ -116,14 +116,14 @@ function main([command, ...argv]) {
   const notes = `${root}${NOTES}`;
   const version = JSON.parse(readFileSync(`${root}package.json`, 'utf8')).version;
   const release = version.replace(/-rc\.\d+$/, '');
-  if (command === 'gate') {
-    const problems = gate(readFileSync(notes, 'utf8'), release, AGENT_NAMES);
+  if (command === 'verdict') {
+    const problems = verdict(readFileSync(notes, 'utf8'), release, AGENT_NAMES);
     for (const problem of problems) console.error(`✗ ${problem}`);
     if (!problems.length) console.log(`✓ every supported agent passed its trial for v${release}`);
     return problems.length ? 1 : 0;
   }
   if (command !== 'run') {
-    console.error('usage: agent-trial.js run --repo <scratch checkout> [--base <ref>] [<agent>…] | gate');
+    console.error('usage: agent-trial.js run --repo <scratch checkout> [--base <ref>] [<agent>…] | verdict');
     return 2;
   }
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { repo: { type: 'string' }, base: { type: 'string', default: 'origin/HEAD' } } });
