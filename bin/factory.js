@@ -28,9 +28,11 @@ commands:
                      name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
                      run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session
-  run <spec-path> <item>…
-                     build one batch to a PR with no one at the keyboard: build, headless in Claude Code, in a fresh
-                     container from the project's devcontainer; needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN
+  run <spec-path> [<item>…] [--parallel N]
+                     build batches to PRs with no one at the keyboard: the pack's next-batch role plans the run, you
+                     approve it once, then each batch runs build headless in Claude Code in a fresh container from the
+                     project's devcontainer, N at a time (2 by default); with items, they are the one batch to build;
+                     needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN
   readiness [--quick]
                      report what this project lacks for agents to build good code, most limiting first, and exit 0;
                      it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
