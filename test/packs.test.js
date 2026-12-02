@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { doctor } from '../src/doctor.js';
-import { roleProblems, setupStep } from '../src/packs.js';
+import { questionProblems, roleProblems, setupStep } from '../src/packs.js';
 import { loadRelease, thisRelease } from '../src/release.js';
 import { validate } from '../src/manifest.js';
 import { project } from './fixtures.js';
@@ -31,6 +31,41 @@ test('no backbone code imports from packs/ or names a pack (A7)', () => {
 test("every pack's roles name a skill the release pins or the pack owns, for that pack", () => {
   assert.ok(packNames().length);
   for (const [name, pack] of Object.entries(thisRelease().packs)) assert.deepEqual(roleProblems(pack), [], name);
+});
+
+test("every pack's setup questions are well formed, and the Pocock pack asks for its tracker", () => {
+  for (const [name, pack] of Object.entries(thisRelease().packs)) assert.deepEqual(questionProblems(pack), [], name);
+  assert.deepEqual(pocock.questions.map(({ flag, choices, default: fallback }) => ({ flag, choices, fallback })), [
+    { flag: 'tracker', choices: ['markdown', 'github'], fallback: 'markdown' },
+  ]);
+});
+
+test('malformed setup questions fail the doctor, each naming what is wrong', () => {
+  const release = releaseWith({
+    ...stripped(),
+    questions: [
+      { flag: 'tracker', about: 'where issues live', choices: ['markdown', 'github'], default: 'jira' },
+      { flag: '--Size', about: 'how big', choices: ['s'], default: 's' },
+      { flag: 'tracker', choices: [], default: 'x' },
+      'colour',
+    ],
+  }, { 'setup.sh': '#!/bin/sh\n', 'check.sh': '#!/bin/sh\n' });
+  const result = doctor(project(), { release }).find((r) => r.rule === 'pack roles');
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(
+    result.problems.filter((p) => p.key === 'pocock pack: questions').map((p) => p.message),
+    [
+      "the pocock pack's tracker question defaults to jira, which isn't one of its choices",
+      "the pocock pack's question 2 has flag --Size, which isn't a flag name: lowercase letters, digits and dashes",
+      "the pocock pack's tracker question has no about, the line that says what it asks",
+      "the pocock pack's tracker question has no choices",
+      "the pocock pack's tracker question defaults to x, which isn't one of its choices",
+      "the pocock pack asks for --tracker twice",
+      "the pocock pack's question 4 isn't a map of flag, about, choices and default",
+    ],
+  );
+  assert.match(result.problems[0].fix, /pocock pack template/);
 });
 
 test('the Pocock pack fills next batch with batch, implement with implement, and close, with no spec check', () => {
@@ -68,6 +103,14 @@ function releaseWith(template, files = {}, name = 'pocock') {
   for (const [path, body] of Object.entries(files)) writeFileSync(join(dir, path), body, { mode: 0o755 });
   return loadRelease(root);
 }
+
+/** The Pocock pack's template, with its pins and roles only, and the fixture's setup commands. */
+const stripped = () => ({
+  pins: pocock.pins.map(({ name, source, commit }) => ({ name, source, commit })),
+  roles: pocock.roles,
+  setup: 'setup.sh',
+  'setup-check': 'check.sh',
+});
 
 const fixturePack = (roles, files, name) =>
   releaseWith(

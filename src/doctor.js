@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { gitIn } from './git.js';
 import { programOf, whyNotRunnable } from './commands.js';
-import { roleProblems, setupProblems } from './packs.js';
+import { questionProblems, roleProblems, setupProblems } from './packs.js';
 import { thisRelease } from './release.js';
 import { shadowingProblems } from './shadowing.js';
 import { hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock } from './skills.js';
@@ -90,7 +90,11 @@ const RULES = [
     problems: (agents, dir) =>
       needsMirror(agents) ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
   },
-  { rule: 'pack roles', needs: 'pack', problems: (pack, _, { release }) => roleProblems(release.packs[pack]) },
+  {
+    rule: 'pack roles',
+    needs: 'pack',
+    problems: (pack, _, { release }) => [...roleProblems(release.packs[pack]), ...questionProblems(release.packs[pack])],
+  },
   { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { release }) => setupProblems(release.packs[pack], dir) },
   { rule: 'CI workflow', needs: 'factory', problems: (version, dir, { release }) => workflowProblems(version, dir, release) },
   { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir, { git }) => acceptedExceptions(exceptions, dir, git) },

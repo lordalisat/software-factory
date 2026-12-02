@@ -20,8 +20,9 @@ export const packNames = (root) =>
     .sort();
 
 /**
- * Pack `name`'s template, from the packs folder `root`: `{ name, dir, pins, roles, setup, setupCheck, owned }`,
- * its pins with the pack's name as their part, and `owned` the skills under its skills/ folder.
+ * Pack `name`'s template, from the packs folder `root`: `{ name, dir, pins, roles, questions, setup, setupCheck, owned }`,
+ * its pins with the pack's name as their part, `questions` what init asks for its setup step (`[]` without any),
+ * and `owned` the skills under its skills/ folder.
  * Read it through a release (release.js) rather than calling this.
  */
 export function packTemplate(name, root) {
@@ -33,6 +34,7 @@ export function packTemplate(name, root) {
     dir,
     pins: (template.pins ?? []).map((pin) => ({ ...pin, part: name })),
     roles: template.roles ?? {},
+    questions: template.questions ?? [],
     setup: template.setup,
     setupCheck: template['setup-check'],
     owned: existsSync(skills)
@@ -66,6 +68,40 @@ export function roleProblems({ name, pins, roles, owned }) {
     .filter((role) => !ROLES.includes(role))
     .map((role) => problem(role, `the ${name} pack names ${role}, which isn't a role; the roles are ${ROLES.join(', ')}`));
   return [...missing, ...unfilled, ...unknown];
+}
+
+/**
+ * Problems with the questions a pack's template asks for its setup step: a list of `{ flag, about, choices, default }`,
+ * each flag a name its setup step takes as `--<flag>`, asked once, with a line saying what it asks, and a default among its choices.
+ */
+export function questionProblems({ name, questions }) {
+  const problem = (message) => ({
+    key: `${name} pack: questions`,
+    message,
+    fix: `fix the ${name} pack template in this factory release, or move to a release where it's fixed`,
+  });
+  if (!Array.isArray(questions)) return [problem(`the ${name} pack's questions aren't a list`)];
+  const problems = [];
+  const seen = new Set();
+  questions.forEach((question, i) => {
+    if (!question || typeof question !== 'object' || Array.isArray(question)) {
+      problems.push(problem(`the ${name} pack's question ${i + 1} isn't a map of flag, about, choices and default`));
+      return;
+    }
+    const { flag, about, choices, default: fallback } = question;
+    if (typeof flag !== 'string' || !/^[a-z][a-z0-9-]*$/.test(flag)) {
+      problems.push(problem(`the ${name} pack's question ${i + 1} has flag ${flag}, which isn't a flag name: lowercase letters, digits and dashes`));
+      return;
+    }
+    const which = `the ${name} pack's ${flag} question`;
+    if (typeof about !== 'string' || !about.trim()) problems.push(problem(`${which} has no about, the line that says what it asks`));
+    const valid = Array.isArray(choices) && choices.length && choices.every((c) => typeof c === 'string' && /^\S+$/.test(c));
+    if (!valid) problems.push(problem(`${which} has no choices`));
+    if (!valid || !choices.includes(fallback)) problems.push(problem(`${which} defaults to ${fallback}, which isn't one of its choices`));
+    if (seen.has(flag)) problems.push(problem(`the ${name} pack asks for --${flag} twice`));
+    seen.add(flag);
+  });
+  return problems;
 }
 
 /** Run the setup step of `pack`, a pack template, in the project at `dir`, with `args`. */

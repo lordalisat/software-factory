@@ -43,6 +43,14 @@ roles:
   implement: implement
   close: close-batch
 
+# What factory init asks the person, at a terminal, for the setup step: each fills one of its flags, `--<flag> <value>`,
+# with one of `choices` (`default` when they press Enter). init asks only for flags not already given after `--`.
+questions:
+  - flag: tracker
+    about: where the pack keeps its specs and tickets, as markdown files in the repo or as GitHub issues
+    choices: [markdown, github]
+    default: markdown
+
 # Commands relative to this folder, run from the project's root.
 # The setup step writes the issue tracker docs (with their wayfinding operations) and the triage label docs:
 # setup.js [--tracker markdown|github], markdown by default. It never overwrites a doc the project has.
