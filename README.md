@@ -20,7 +20,7 @@ flowchart TD
     ready -- not yet --> spec
     ready -- yes --> batch["Next batch<br/>a few tickets that belong together"]
 
-    subgraph build ["build: implement and review until clean"]
+    subgraph iar ["implement-and-review: until the checkpoint is clean"]
         implement["Implement, test-first<br/>the pack's implement role"]
         checkpoint{"Before-PR checkpoint<br/>check · code-review · security-review<br/>· experience-review for a UI"}
         implement --> checkpoint
@@ -38,7 +38,7 @@ flowchart TD
     merged -. retro .-> findings["Findings to the project,<br/>or as issues on this repo"]
 ```
 
-The heart of it is the loop in the middle: implement, then review, until the before-PR checkpoint is clean. A batch's tickets close with its PR: markdown tickets are marked resolved on the branch, GitHub issues by `Closes #N` in the PR. `babysit` watches the PR until it merges, sending each fix back through the same loop.
+The heart of it is the loop in the middle, the `implement-and-review` skill: implement, then review, until the before-PR checkpoint is clean. `build` agrees the batch, checks the spec and hands the batch to it, then to `open-pr`. A batch's tickets close with its PR: `open-pr` runs the pack's close role, so markdown tickets are marked resolved on the branch, GitHub issues by `Closes #N` in the PR. `babysit` watches the PR until it merges, sending each fix back through `implement-and-review`.
 
 You can run the loop two ways:
 
@@ -91,7 +91,7 @@ Or run init once and ask your agent to set up the factory: init installs the `se
 
 | Part | Skills |
 |---|---|
-| Factory | `build`, `open-pr`, `babysit` |
+| Factory | `build`, `implement-and-review`, `open-pr`, `babysit` |
 | Backbone | `spec-review`, `code-review`, `security-review`, `experience-review`, `clean-up`, `retro`, `setup-factory`; pinned: `tdd`, `grilling`, `domain-modeling`, `codebase-design`, `writing-for-agents` |
 | Pocock pack | `batch`, `implement`, `close-batch`; pinned: `to-spec`, `to-tickets`, `upstream-implement`, `triage`, `wayfinder`, `research`, `prototype`, `grill-with-docs`, `to-questionnaire` |
 

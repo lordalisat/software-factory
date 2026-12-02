@@ -90,8 +90,11 @@ The role that makes a batch's closing changes in its PR, such as marking tickets
 An optional role: a mechanical check of a spec that runs before spec ready.
 
 **Build**:
-The factory skill that takes a batch from next batch to an open PR, calling the pack's roles around the checkpoints.
+The factory skill that takes a batch from next batch to an open PR: it agrees the batch and checks the spec, then hands the batch to implement-and-review and open-pr.
 _Avoid_: ship
+
+**Implement and review**:
+The factory skill that runs the implement role on a batch or a list of fixes, then the before-PR checkpoint, sending its findings back to the implement role until it's clean. `build` and babysitting both go through it.
 
 **Babysitting**:
 Watching an open PR until it's merged, closed or idle, fixing failing checks and answering review comments. It's done in **passes**: one look at the PR that handles what's new on it, then reports.
