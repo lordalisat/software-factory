@@ -347,8 +347,9 @@ function mergeHooks(mine, theirs) {
 
 /**
  * The file that runs `restore` in the project's devcontainer post-create step, with it added: `{ path, text }`.
- * That's devcontainer.json, or the script in the repo its post-create step runs. It's `{ problem }` when it can't
- * be added safely (JSON with comments, or a post-create step that isn't one command).
+ * That's devcontainer.json, or the script in the repo its post-create step runs. It's `{ problem }`, saying why,
+ * when it can't be added safely: devcontainer.json init can't read, a post-create step that isn't one command, or
+ * an inline one in a devcontainer.json with comments, which rewriting would drop.
  */
 function withRestore(cwd, restore) {
   const path = '.devcontainer/devcontainer.json';
@@ -357,25 +358,43 @@ function withRestore(cwd, restore) {
     const container = { name: 'factory', image: 'mcr.microsoft.com/devcontainers/javascript-node:24', postCreateCommand: restore };
     return { path, text: `${JSON.stringify(container, null, 2)}\n` };
   }
-  const manual = { problem: `! add the skills restore to .devcontainer/devcontainer.json's postCreateCommand by hand: ${restore}` };
+  const manual = (why, where = `${path}'s postCreateCommand`) => ({ problem: `! add the skills restore to ${where} by hand: ${restore}: ${why}` });
+  const raw = readFileSync(file, 'utf8');
+  const plain = withoutComments(raw);
   let container;
   try {
-    container = JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    return manual;
+    container = JSON.parse(plain);
+  } catch (error) {
+    const step = /"postCreateCommand"\s*:\s*"([\w./-]+)"/.exec(plain)?.[1];
+    const script = step && scriptIn(cwd, step);
+    return manual(`${path} isn't JSON init can read (${error.message})`, script ?? undefined);
   }
   const step = container.postCreateCommand;
-  if (step !== undefined && typeof step !== 'string') return manual;
-  const script = step?.trim().replace(/^\.\//, '');
-  if (script && /^[\w./-]+$/.test(script) && existsSync(join(cwd, script)) && statSync(join(cwd, script)).isFile()) {
+  if (step !== undefined && typeof step !== 'string') return manual('its postCreateCommand is more than one command');
+  const script = step && scriptIn(cwd, step);
+  if (script) {
     const text = readFileSync(join(cwd, script), 'utf8');
     if (text.includes(`${SKILLS_CLI} install`)) return { path: script, text: text.replace(RESTORE_LINE, restore) };
     return { path: script, text: `${text}${text && !text.endsWith('\n') ? '\n' : ''}${restore}\n` };
   }
+  if (plain !== raw) return manual("init won't rewrite it, since that would drop its comments");
   if (step?.includes(`${SKILLS_CLI} install`)) {
     container.postCreateCommand = step.replace(RESTORE_LINE, restore);
   } else container.postCreateCommand = step ? `${step} && ${restore}` : restore;
   return { path, text: `${JSON.stringify(container, null, 2)}\n` };
+}
+
+/** The script in the repo at `cwd` that post-create step `step` runs, as a path from the repo's root; undefined when it's not one. */
+function scriptIn(cwd, step) {
+  const script = step.trim().replace(/^\.\//, '');
+  return /^[\w./-]+$/.test(script) && existsSync(join(cwd, script)) && statSync(join(cwd, script)).isFile() ? script : undefined;
+}
+
+/** JSONC `text` as plain JSON: without its comments and trailing commas, leaving strings as they are. */
+function withoutComments(text) {
+  return text
+    .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (match, string) => string ?? '')
+    .replace(/("(?:\\.|[^"\\])*")|,(\s*[}\]])/g, (match, string, close) => string ?? close);
 }
 
 /** The skills restore in a post-create step or script, up to the end of its command. */

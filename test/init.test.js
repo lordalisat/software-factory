@@ -297,6 +297,35 @@ test("init adds the restore to the script a devcontainer's post-create step runs
   assert.equal(read(dir, '.devcontainer/post-create.sh'), '#!/bin/sh\nset -e\nnpm ci\nnpx --yes skills@1.9.0 install --frozen-lockfile --agent codex\n');
 });
 
+test("init reads a devcontainer.json with comments and trailing commas, adding the restore to the script its post-create step runs", async () => {
+  const container = '{\n  // The image.\n  "image": "x", /* the toolchain */\n  "postCreateCommand": "./.devcontainer/post-create.sh",\n}\n';
+  const dir = fresh({ '.devcontainer/devcontainer.json': container, '.devcontainer/post-create.sh': '#!/bin/sh\nnpm ci\n' });
+
+  const { out } = await runInit(dir, ['--agents', 'codex']);
+
+  assert.doesNotMatch(out, /by hand/);
+  assert.equal(read(dir, '.devcontainer/devcontainer.json'), container);
+  assert.equal(read(dir, '.devcontainer/post-create.sh'), '#!/bin/sh\nnpm ci\nnpx --yes skills@1.9.0 install --frozen-lockfile --agent codex\n');
+});
+
+test("init leaves a devcontainer.json with comments and an inline post-create step to the person, saying why", async () => {
+  const container = '{\n  // The image.\n  "image": "x",\n  "postCreateCommand": "npm ci",\n}\n';
+  const dir = fresh({ '.devcontainer/devcontainer.json': container });
+
+  const { out } = await runInit(dir, ['--agents', 'codex']);
+
+  assert.match(out, /! add the skills restore to \.devcontainer\/devcontainer\.json's postCreateCommand by hand: npx --yes skills@1\.9\.0 install .*: init won't rewrite it, since that would drop its comments/);
+  assert.equal(read(dir, '.devcontainer/devcontainer.json'), container);
+});
+
+test("init names why it can't read a devcontainer.json, and the script its post-create step runs as the place for the restore", async () => {
+  const dir = fresh({ '.devcontainer/devcontainer.json': '{ "image": "x" "postCreateCommand": ".devcontainer/post-create.sh" }', '.devcontainer/post-create.sh': 'npm ci\n' });
+
+  const { out } = await runInit(dir, ['--agents', 'codex']);
+
+  assert.match(out, /! add the skills restore to \.devcontainer\/post-create\.sh by hand: npx --yes skills@1\.9\.0 install [^\n]*: \.devcontainer\/devcontainer\.json isn't JSON init can read \(/);
+});
+
 /** The .gitignore block that ignores each skill the release pins for the Pocock pack, by name. */
 const pinnedBlock = () =>
   [
