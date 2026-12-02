@@ -7,7 +7,7 @@ import { thisRelease } from '../src/release.js';
 
 const pins = () => thisRelease().pins;
 const { ref } = thisRelease();
-import { lockFor, project, ruleResult, writeLock } from './fixtures.js';
+import { lockFor, project, ruleResult, validManifest, writeLock } from './fixtures.js';
 
 test('the release lists each pinned skill with its source, commit, install name and part', () => {
   for (const pin of pins()) {
@@ -76,9 +76,9 @@ test("the lock holds only the project's pack, not another pack's skills", () => 
   assert.equal(lockResult(dir).status, 'pass');
 });
 
-/** Install `name` under .agents/skills with `files`, and lock it at the hash of `locked` files. */
-function install(dir, name, files, locked = files) {
-  const folder = join(dir, '.agents', 'skills', name);
+/** Install `name` under `root` (.agents/skills by default) with `files`, and lock it at the hash of `locked` files. */
+function install(dir, name, files, locked = files, root = join('.agents', 'skills')) {
+  const folder = join(dir, root, name);
   const write = (content) => {
     rmSync(folder, { recursive: true, force: true });
     mkdirSync(folder, { recursive: true });
@@ -102,6 +102,25 @@ test('an installed skill whose content differs from the lock hash fails', () => 
 
   assert.equal(result.status, 'fail');
   assert.deepEqual(result.problems.map((p) => p.key), ['.agents/skills/tdd']);
+});
+
+const claudeOnly = () => project(validManifest.replace('agents: [claude-code, codex, opencode, pi]', 'agents: [claude-code]'));
+
+test('with Claude Code the only agent, a skill installed in .claude/skills whose content differs from the lock hash fails', () => {
+  const dir = claudeOnly();
+  install(dir, 'tdd', { 'SKILL.md': 'edited locally' }, { 'SKILL.md': 'upstream' }, join('.claude', 'skills'));
+
+  const result = ruleResult(dir, 'installed skills');
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(result.problems.map((p) => p.key), ['.claude/skills/tdd']);
+});
+
+test('with Claude Code the only agent, a skill installed in .claude/skills matching its lock hash passes', () => {
+  const dir = claudeOnly();
+  install(dir, 'tdd', { 'SKILL.md': 'upstream' }, { 'SKILL.md': 'upstream' }, join('.claude', 'skills'));
+
+  assert.equal(ruleResult(dir, 'installed skills').status, 'pass');
 });
 
 test('an installed skill matching its lock hash passes, ignoring metadata.json and CRLF line endings', () => {

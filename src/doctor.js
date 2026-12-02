@@ -6,7 +6,7 @@ import { programOf, whyNotRunnable } from './commands.js';
 import { roleProblems, setupProblems } from './packs.js';
 import { thisRelease } from './release.js';
 import { shadowingProblems } from './shadowing.js';
-import { hashProblems, lockProblems, mirrorProblems, pinsFor, readLock } from './skills.js';
+import { hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock } from './skills.js';
 import { COMMAND_KEYS, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
@@ -79,12 +79,16 @@ const RULES = [
     needs: 'pack',
     problems: (pack, dir, { release }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, release))),
   },
-  { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
+  {
+    rule: 'installed skills',
+    needs: 'agents',
+    problems: (agents, dir) => withLock(dir, (skills) => hashProblems(skills, dir, installedIn(agents)), []),
+  },
   {
     rule: 'skills mirror',
     needs: 'agents',
     problems: (agents, dir) =>
-      agents.includes('claude-code') ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
+      needsMirror(agents) ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
   },
   { rule: 'pack roles', needs: 'pack', problems: (pack, _, { release }) => roleProblems(release.packs[pack]) },
   { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { release }) => setupProblems(release.packs[pack], dir) },

@@ -66,6 +66,21 @@ test('a mirror that differs from .agents/skills fails, naming the skill', () => 
   assert.equal(result.problems[2].fix, 'remove .claude/skills/tdd and mirror it with npx skills install --agent claude-code');
 });
 
+test('a project whose only agent is Claude Code needs no mirror: .claude/skills is the install itself', () => {
+  const dir = project(validManifest.replace('agents: [claude-code, codex, opencode, pi]', 'agents: [claude-code]'));
+  mkdirSync(join(dir, '.claude', 'skills', 'tdd'), { recursive: true });
+  writeFileSync(join(dir, '.claude', 'skills', 'tdd', 'SKILL.md'), '---\nname: tdd\n---\n');
+
+  assert.equal(mirrorResult(dir).status, 'pass');
+});
+
+test('Claude Code with one agent that uses .agents/skills needs the mirror', () => {
+  const dir = project(validManifest.replace('agents: [claude-code, codex, opencode, pi]', 'agents: [claude-code, pi]'));
+  install(dir, 'tdd');
+
+  assert.equal(mirrorResult(dir).status, 'fail');
+});
+
 test('a project that doesn\'t list Claude Code needs no mirror', () => {
   const dir = project(validManifest.replace('claude-code, ', ''));
   install(dir, 'tdd');
