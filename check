@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# The factory's CI job runs this straight after checkout.
+[ -x node_modules/.bin/oxlint ] || npm ci
+
 echo "lint"
 node_modules/.bin/oxlint --deny-warnings
 echo "skill lint"

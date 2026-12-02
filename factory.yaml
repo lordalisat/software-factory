@@ -1,0 +1,7 @@
+factory: 0.2.0-rc.2
+pack: pocock
+run:
+  check: ./check
+  test-one: node --test
+  ui: []
+agents: [claude-code]
