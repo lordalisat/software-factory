@@ -5,7 +5,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { programOf } from './commands.js';
 import { ghIn } from './gh.js';
 import { MANIFEST, readManifest, sectionValid, validate } from './manifest.js';
@@ -124,7 +124,7 @@ export function readiness(dir, { quick, run, gh }) {
   return { findings, facts, skipped, unknown };
 }
 
-/** Time check and test one, each run once; test one runs the first test file. */
+/** Time check and test one, each run once; test one runs the first test it can take, when its argument is known. */
 function timeCommands(contract, dir, tests, run, { find, facts }) {
   const check = run(contract.check, dir);
   facts.push(`check: ${seconds(check.ms)}${check.status ? `, failing with exit ${check.status}` : ''}`);
@@ -132,10 +132,38 @@ function timeCommands(contract, dir, tests, run, { find, facts }) {
   if (check.ms > SLOW_CHECK_MS) find('check slow', `check takes ${seconds(check.ms)}`, `make ${contract.check} take under ${seconds(SLOW_CHECK_MS)}, as agents run it before each PR`);
 
   if (!tests.length) return;
-  const command = `${contract['test-one']} ${tests[0].path}`;
+  const argument = testOneArgument(contract['test-one'], dir, tests);
+  if (!argument) {
+    facts.push("test one: not timed: test-one's argument isn't known");
+    return;
+  }
+  const command = `${contract['test-one']} ${argument}`;
   const one = run(command, dir);
   facts.push(`test one: ${seconds(one.ms)} (${command})${one.status ? `, failing with exit ${one.status}` : ''}`);
   if (one.ms > SLOW_TEST_ONE_MS) find('test one slow', `test one takes ${seconds(one.ms)}`, `make a single test file run in under ${seconds(SLOW_TEST_ONE_MS)}, as agents run it after each change`);
+}
+
+/** Test runners whose arguments are test files. */
+const FILE_RUNNERS = /^(?:node --test|(?:npx |bunx )?(?:vitest|jest|mocha|pytest|rspec)|python3? -m pytest|bun test|deno test)\b/;
+
+/**
+ * What to pass `testOne` to run one of `tests`: a test file, or for the .NET + React stack template's check a .NET
+ * test filter (the test class) or a test file under its web app. Undefined when nothing says what it takes: a file
+ * only when it's a runner that takes files or its script's usage says so, as running it to ask could run every test.
+ */
+function testOneArgument(testOne, dir, tests) {
+  const program = programOf(testOne);
+  const script = program.includes('/') ? read(join(dir, program)) : '';
+  const web = script.includes('--one <test name filter | $web/<test file>>') && script.match(/^web="(.+)"$/m)?.[1];
+  if (web) {
+    for (const { path } of tests) {
+      if (path.endsWith('.cs')) return basename(path, '.cs');
+      if (path.startsWith(`${web}/`)) return path;
+    }
+    return undefined;
+  }
+  if (FILE_RUNNERS.test(testOne) || /^.*\b(?:usage|one test)\b.*\bfile\b/im.test(script)) return tests[0].path;
+  return undefined;
 }
 
 /** Run the coverage command once and read the line coverage from its report. */

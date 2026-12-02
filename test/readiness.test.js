@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { project, validManifest } from './fixtures.js';
 import { readinessCommand } from '../src/readiness.js';
+import { thisRelease } from '../src/release.js';
+import { stackScript } from '../src/stacks.js';
 
 /** A fake runner that records each command it's given and returns `result` for it: a passing run in a second. */
 const runner = (result = () => ({ status: 0, ms: 1000 })) => {
@@ -87,7 +89,7 @@ test('findings are ranked most limiting first: no tests before no devcontainer b
 });
 
 test('it times check and test one once each, and a slow test one or a failing check is a finding', () => {
-  const dir = project(undefined, { 'test/a.test.js': "test('a', () => {})" });
+  const dir = project(undefined, { check: '# usage: ./check, or ./check --one <test file>', 'test/a.test.js': "test('a', () => {})" });
   const { run, calls } = runner((command) => (command === './check' ? { status: 2, ms: 3000 } : { status: 0, ms: 45_000 }));
 
   const { out, findings } = readiness(dir, [], { run });
@@ -97,6 +99,32 @@ test('it times check and test one once each, and a slow test one or a failing ch
   assert.match(out, /^test one: 45\.0s \(\.\/check --one test\/a\.test\.js\)$/m);
   assert.ok(findings.some((f) => /check fails \(exit 2\); fix: make \.\/check pass/.test(f)), findings.join('\n'));
   assert.ok(findings.some((f) => /test one takes 45\.0s; fix:/.test(f)), findings.join('\n'));
+});
+
+test("test one isn't timed when nothing says what test-one's argument is", () => {
+  const dir = project(undefined, { 'test/a.test.js': "test('a', () => {})" });
+  const { run, calls } = runner();
+
+  const { out } = readiness(dir, [], { run });
+
+  assert.deepEqual(calls, ['./check']);
+  assert.match(out, /^test one: not timed: test-one's argument isn't known$/m);
+});
+
+test("with the .NET + React stack template's check, test one takes a .NET test filter, or a test file under the web app", () => {
+  const stack = { name: 'dotnet-react', blanks: { solution: 'App.sln', api: 'src/Api', web: 'web', database: 'none', connection: 'Default' } };
+  const check = stackScript(thisRelease().root, stack, 'check').replace(/^#!.*\n/, '');
+  const dotnet = project(undefined, { check, 'tests/Api.Tests/ApiTests.cs': '[Fact] public void A() {}' });
+  const web = project(undefined, { check, 'web/src/App.test.tsx': "test('a', () => {})" });
+
+  const ran = (dir) => {
+    const { run, calls } = runner();
+    readiness(dir, [], { run });
+    return calls[1];
+  };
+
+  assert.equal(ran(dotnet), './check --one ApiTests');
+  assert.equal(ran(web), './check --one web/src/App.test.tsx');
 });
 
 test('tests are counted by kind, from their paths', () => {
