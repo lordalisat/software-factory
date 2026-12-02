@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { doctor as runDoctor } from '../src/doctor.js';
 import { folderHash, lockEntry, pinsFor } from '../src/skills.js';
 import { setupStep } from '../src/packs.js';
-import { thisRelease, WORKFLOWS } from '../src/release.js';
+import { AGENT_FILES, thisRelease, WORKFLOWS } from '../src/release.js';
 import { beforePr } from '../src/before-pr.js';
 import { dirname, join } from 'node:path';
 
@@ -39,6 +39,10 @@ export function project(manifest = validManifest, scripts = {}) {
   setupStep(thisRelease().packs.pocock, dir);
   mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
   for (const [path, template] of Object.entries(WORKFLOWS)) copyFileSync(new URL(`../${template}`, import.meta.url), join(dir, path));
+  for (const [path, source] of Object.entries(AGENT_FILES['claude-code'])) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    copyFileSync(new URL(`../${source}`, import.meta.url), join(dir, path));
+  }
   for (const [path, body] of Object.entries({ ...validScripts, ...scripts })) {
     if (body === null) continue;
     mkdirSync(dirname(join(dir, path)), { recursive: true });

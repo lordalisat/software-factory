@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { doctorCommand } from './doctor.js';
 import { fail } from './fail.js';
 import { gitIn } from './git.js';
-import { ignoredPins, install, skillsCli, spawnRun, writeIn } from './init.js';
+import { ignoredPins, install, ownAgentFiles, skillsCli, spawnRun, writeIn } from './init.js';
 import { MANIFEST, readManifest, VERSION } from './manifest.js';
 import { setupStep } from './packs.js';
 import { atCommit, COMMIT, pinOf, thisRelease } from './release.js';
@@ -36,6 +36,8 @@ export function upgrade(args, { cwd, env, out, err, git = gitIn(cwd), run = spaw
   }
   if (VERSION.test(from) && VERSION.test(to) && compare(from, to) > 0) return fail(err, `${MANIFEST} pins factory ${from}, which is newer than ${to}; run factory upgrade from a newer release`);
   const { pack, agents } = manifest;
+  const own = ownAgentFiles(cwd, agents, release);
+  if (own) return fail(err, `upgrade stopped, having written nothing: ${own}, then run factory upgrade again`);
 
   // The old release's pins are the names its .gitignore block lists. A release before the block allowed no other
   // lock entries, so then they are all of them. A project's own entry was never a pin, so it stays.

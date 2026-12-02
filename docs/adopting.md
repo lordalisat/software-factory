@@ -63,7 +63,7 @@ It writes, and keeps any of these the project already has:
 - `.github/workflows/factory.yml` and `.github/workflows/factory-upgrade.yml`, copies of the release's workflow templates, never to be edited;
 - `.github/pull_request_template.md`;
 - the skills restore in `.devcontainer/devcontainer.json`'s `postCreateCommand`, creating the file if there's none, or at the end of the script it runs when the step is a script in the repo, such as `.devcontainer/post-create.sh`;
-- the pack's own docs: for Pocock, `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md`.
+- the pack's own docs: for Pocock, `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md` and `docs/agents/domain.md`.
 
 It then prints the commands for the upgrade token secret and the ruleset, without running them, and ends with the doctor. It's safe to run again.
 

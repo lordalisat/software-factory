@@ -72,7 +72,7 @@ factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-r
    factory init
    ```
 
-   It asks which agents you use (ticking those it finds installed) and where the pack keeps its issues (`markdown` files in the repo, or `github` issues), shows your choices with the command that makes them without asking, and goes on when you say so. To script it, pass the choices as flags, and it asks nothing: `factory init --agents claude-code -- --tracker markdown`. It ends with the doctor. Fix what it names and run init again until it passes, then check the `run` section of `factory.yaml`.
+   It asks which agents you use (ticking those it finds installed) and where the pack keeps its issues (`markdown` files in the repo, or `github` issues) and whether its domain docs are `single`- or `multi`-context, shows your choices with the command that makes them without asking, and goes on when you say so. To script it, pass the choices as flags, and it asks nothing: `factory init --agents claude-code -- --tracker markdown`. It ends with the doctor. Fix what it names and run init again until it passes, then check the `run` section of `factory.yaml`.
 3. Commit, push and open a PR. Once its `factory` check has passed, run the two commands init printed: the ruleset that requires that check, and the secret for the scheduled upgrade PR.
 4. Write a spec with `/to-spec`, then ask your agent to `build` it.
 

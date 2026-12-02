@@ -45,7 +45,7 @@ jobs:
       - name: check, from the run contract, in the project's devcontainer
         # The devcontainer has the toolchain check needs, as factory run builds each batch in it; nothing is pushed.
         if: ${{ !cancelled() && steps.contract.outputs.devcontainer == 'true' }}
-        uses: devcontainers/ci@v0.3.1900000417
+        uses: devcontainers/ci@v0.3.1900000450
         with:
           runCmd: ${{ steps.contract.outputs.check }}
           push: never

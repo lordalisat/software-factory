@@ -14,6 +14,17 @@ export const WORKFLOWS = {
 };
 
 /**
+ * The files an agent's adapter copies into a project whole, which the doctor checks against the release byte for byte:
+ * by agent, the path in the project → the file in the release. The first line of each says the factory writes it.
+ */
+export const AGENT_FILES = {
+  'claude-code': { '.claude/agents/reviewer.md': 'adapters/claude-code/agents/reviewer.md' },
+};
+
+/** What each of AGENT_FILES says, by which init and upgrade tell an earlier release's copy from the project's own file. */
+export const FACTORY_WRITES = 'factory init and upgrade write this file';
+
+/**
  * The release in folder `root`: `{ root, ref, packs, pins, skills, workflows, notes }`.
  * `ref` is its tag, such as v0.1.0, from package.json (`atCommit` makes it a commit instead); `packs` its pack templates by name, as `packTemplate`
  * reads them; `pins` the upstream skills it pins, `{ name, part, source, commit, skill? }` each, from

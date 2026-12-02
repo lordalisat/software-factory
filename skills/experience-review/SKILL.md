@@ -17,7 +17,7 @@ The spec's path is passed in by whoever runs the checkpoint. It's optional: it s
 
 ## 3. Hand the review to a fresh context
 
-The reviewer starts from only the diff command, the commit list, the spec's path when given, and [`REVIEW.md`](REVIEW.md): a sub-agent where the agent has them, otherwise `factory review experience-review`, with the spec's path after it when given, which runs it in a fresh headless session. A session that `factory review` started is already that fresh context: follow `REVIEW.md` there.
+The reviewer starts from only the diff command, the commit list, the spec's path when given, and [`REVIEW.md`](REVIEW.md): a sub-agent where the agent has them, otherwise `factory review experience-review`, with the spec's path after it when given, which runs it in a fresh headless session. Start the sub-agent as the `reviewer` agent where your agent supports agent types: it reads and runs, and can't edit. A session that `factory review` started is already that fresh context: follow `REVIEW.md` there.
 
 Give the reviewer this brief, with the inputs filled in: "Review the UI change in `git diff <fixed-point>...HEAD` (commits: `git log <fixed-point>..HEAD --oneline`) by following `REVIEW.md` in the `experience-review` skill's folder. The spec is `<spec-path>`. Return its report and nothing else."
 

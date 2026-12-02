@@ -14,6 +14,8 @@ The backbone, the factory and the Pocock pack: `factory init`, `upgrade`, `readi
 - `factory dev <command>…` runs a command in the project's devcontainer, from the main checkout or a worktree (in the main checkout's container, in the worktree's folder), handling rootless Podman. The .NET + React stack template ships `./dev`, and its `./check`, `./serve` and `./seed` run through it on the host. The AGENTS.md template says to run toolchain commands through it.
 - The `factory` CI job runs the run contract's `check` in the project's devcontainer (`devcontainers/ci`), so it has the toolchain `check` needs; only a project with no devcontainer runs it on the bare runner, and `factory readiness` says so.
 - `factory init` and `upgrade` gitignore `.claude/worktrees/`, where Claude Code makes worktrees, when `claude-code` is listed.
+- The Pocock pack's setup step also writes `docs/agents/domain.md`, how the engineering skills read `GLOSSARY.md`, `GLOSSARY-MAP.md` and `docs/adr/`, use the glossary's vocabulary and flag ADR conflicts: single-context by default, or `--domain multi`, which init asks about. It keeps one the project has, and adds a "Domain docs" pointer under `## Agent skills` in AGENTS.md when it lacks one. Its setup check requires the doc.
+- The Claude Code adapter adds `.claude/agents/reviewer.md`, a lean `reviewer` agent: it reads and runs (Read, Grep, Glob, Bash) and can't edit. The review skills start their sub-agents as it where the agent supports agent types, instead of as general-purpose agents. init and upgrade stop on a project's own file of that name unless it's identical; the doctor's new **agent files** rule checks it's the release's.
 
 ### Agent trial
 

@@ -13,7 +13,7 @@ The fixed point is the one you were given; with none, it's the default branch (`
 
 ### 2. Run the brief in a fresh context
 
-The reviewer starts from only the diff command, the commit list and **the brief** below, pasted in full: a sub-agent where the agent has them, otherwise `factory review security`. A session that `factory review` started is already that fresh context: run the brief there.
+The reviewer starts from only the diff command, the commit list and **the brief** below, pasted in full: a sub-agent where the agent has them, otherwise `factory review security`. Start the sub-agent as the `reviewer` agent where your agent supports agent types: it reads and runs, and can't edit. A session that `factory review` started is already that fresh context: run the brief there.
 
 In CI, `factory review security` runs the same brief headless and posts its report as a PR comment. It's advisory and never blocks a merge.
 
