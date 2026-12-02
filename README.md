@@ -14,7 +14,7 @@ Status: v1 in progress. The design is the spec, [`.scratch/layers/spec.md`](.scr
 
 ## The `factory` CLI
 
-Plain Node (22 or later), run with `npx` from a tag of this repo, with nothing to install. While the repo is private, this needs read access to it.
+Plain Node (22 or later), run with `npx` from a tag of this repo, with nothing to install.
 
 ```sh
 npx -y --allow-git=root 'github:lordalisat/software-factory#v0.1.0' doctor
@@ -57,7 +57,7 @@ A rule listed as an accepted exception prints as excused, with its reason, inste
 
 Locally it runs the person's own agent, from `--agent` or `agent:` in `~/.config/factory/config.yaml`: `claude -p` (limited to reading files and `git diff`, `log` and `show`), `codex exec --sandbox read-only`, `opencode run` or `pi -p`. It exits with the agent's exit code.
 
-In CI (`GITHUB_ACTIONS=true`) it runs the agent listed first under `agents` in `factory.yaml`, takes the spec from the PR body's `Spec:` line when none is given, diffs against the PR's base branch, and posts the report as a PR comment with `gh`. Without the agent's API key (`ANTHROPIC_API_KEY` for `claude-code`, `OPENAI_API_KEY` for `codex`, either for `opencode` and `pi`) it prints that the review is skipped and exits 0, as it does for `spec-review` on a PR without a `Spec:` line. A verdict of fail still exits 0: the review is advisory. The agent reads a diff anyone with push access wrote, so it gets only the API key it runs on, never `FACTORY_TOKEN` or the GitHub token, and any of the job's secrets in its report is redacted before it's printed or posted.
+In CI (`GITHUB_ACTIONS=true`) it runs the agent listed first under `agents` in `factory.yaml`, takes the spec from the PR body's `Spec:` line when none is given, diffs against the PR's base branch, and posts the report as a PR comment with `gh`. Without the agent's API key (`ANTHROPIC_API_KEY` for `claude-code`, `OPENAI_API_KEY` for `codex`, either for `opencode` and `pi`) it prints that the review is skipped and exits 0, as it does for `spec-review` on a PR without a `Spec:` line. A verdict of fail still exits 0: the review is advisory. The agent reads a diff anyone with push access wrote, so it gets only the API key it runs on, never the GitHub token, and any of the job's secrets in its report is redacted before it's printed or posted.
 
 `factory run <spec-path> [<item>...] [--parallel N]` builds batches to PRs with no one at the keyboard ([ADR 0006](docs/adr/0006-unattended-runs-in-containers.md)). Run it on your machine, outside any sandbox, from the checkout:
 
@@ -86,14 +86,13 @@ Where an agent has session hooks, its adapter runs `factory doctor --session-sta
 
 ## CI
 
-Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its required job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root` and a read-only token, then runs `factory doctor`, restores the skills with `npx skills@1.9.0 install --frozen-lockfile` (which fails when a restored skill differs from its hash in the lock), and runs the run contract's `check`. The token also lets the restore fetch the factory's owned skills from this repo. It needs no agent and no API key.
+Each project copies the workflow template, `templates/factory.yml`, to `.github/workflows/factory.yml` and never edits it ([ADR 0002](docs/adr/0002-ci-from-a-copied-workflow-template.md)). Its required job, `factory`, fetches this repo at the release `factory.yaml` pins, with `npx --allow-git=root`, then runs `factory doctor`, restores the skills with `npx skills@1.9.0 install --frozen-lockfile` (which fails when a restored skill differs from its hash in the lock), and runs the run contract's `check`. It needs no agent, no API key and no secret.
 
 Its second job, `review`, is advisory: on a pull request it installs the manifest's first agent, restores the skills the same way, and runs `factory review security` and `factory review code-review`, each posting its report as a PR comment. It runs on the repo secret `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and skips the reviews without the one its agent needs. The ruleset doesn't require it, and a failing verdict doesn't fail it, so it never blocks a merge. The agent CLI it installs isn't pinned yet.
 
 To set it up in a project:
 
-1. Create a fine-grained token with read-only Contents access to this repo, and store it as the repo secret `FACTORY_TOKEN`.
-2. Add a ruleset on the default branch that requires the `factory` status check and requires branches to be up to date before merging, with no bypass list. Then no PR merges around it, whoever wrote it.
+Add a ruleset on the default branch that requires the `factory` status check and requires branches to be up to date before merging, with no bypass list. Then no PR merges around it, whoever wrote it.
 
 `example/` holds a copy, for the sandbox repo.
 
@@ -101,7 +100,7 @@ To set it up in a project:
 
 Upgrades are PRs. `factory upgrade`, run from the newer release (`npx --package=git+https://github.com/lordalisat/software-factory.git#v<version> factory upgrade`), moves the manifest's `factory:` release, the skills lock and both workflow copies together: it removes skills the new release no longer pins, installs every pin again with the skills CLI, rewrites each listed agent's adapter and the devcontainer restore, runs the pack's setup step, and ends with the doctor. It writes the PR's body to `.factory/upgrade-pr.md`: the move, the section of `UPGRADING.md` for each release it crosses, and the doctor's failures when there are any. It refuses to move a project to an older release.
 
-Each project also copies `templates/factory-upgrade.yml`, the scheduled workflow. Each weekday it compares the newest `vX.Y.Z` tag of this repo with the one `factory.yaml` pins; when they differ and no `factory-upgrade/<tag>` branch exists, it runs `factory upgrade` from that tag and opens the change as a PR with that body. An upstream pin bump is a release, so it arrives the same way. It needs `FACTORY_TOKEN`, and a `FACTORY_UPGRADE_TOKEN` secret (Contents and Pull requests, read and write, on the project) so the PR it opens starts the required checks; without one it opens the PR with GitHub's own token and asks a person to close and reopen it.
+Each project also copies `templates/factory-upgrade.yml`, the scheduled workflow. Each weekday it compares the newest `vX.Y.Z` tag of this repo with the one `factory.yaml` pins; when they differ and no `factory-upgrade/<tag>` branch exists, it runs `factory upgrade` from that tag and opens the change as a PR with that body. An upstream pin bump is a release, so it arrives the same way. It needs a `FACTORY_UPGRADE_TOKEN` secret (Contents and Pull requests, read and write, on the project) so the PR it opens starts the required checks; without one it opens the PR with GitHub's own token and asks a person to close and reopen it.
 
 Releases follow semver. `UPGRADING.md` has a section for every major version, and for any other release a project must change something for. Before a release, each supported agent takes one small change through `build` and `open-pr` to a PR in a scratch repo, and `RELEASE-NOTES.md` records the result per agent; a supported agent that failed blocks the release, or leaves the list with a note. `RELEASING.md` says how, with `scripts/agent-trial.js`. A project may pin a release candidate (`X.Y.Z-rc.N`), as the trial's scratch repo does; it comes after the release before it and before its own.
 

@@ -1,6 +1,6 @@
 ---
 name: setup-factory
-description: "Prepare a project for the factory: run factory init with the person's choices of release, pack, agents and issue tracker, fit the run contract to the project, propose the ruleset and the token secret, and leave the doctor passing. Use when the user wants to set up, adopt or install the factory in a repo."
+description: "Prepare a project for the factory: run factory init with the person's choices of release, pack, agents and issue tracker, fit the run contract to the project, propose the ruleset and the upgrade token secret, and leave the doctor passing. Use when the user wants to set up, adopt or install the factory in a repo."
 ---
 
 # Set up the factory
@@ -35,9 +35,9 @@ The manifest's `run` section names one command per role: `check`, `serve` and `s
 
 Done when the doctor's `run contract` rule passes.
 
-## 4. Propose the ruleset and the token secret
+## 4. Propose the ruleset and the upgrade token secret
 
-`init` printed commands it didn't run: setting the `FACTORY_TOKEN` secret, which CI fetches the factory with; creating a ruleset that requires the `factory` job on the default branch, with branches up to date; and setting the `FACTORY_UPGRADE_TOKEN` secret, which lets the scheduled upgrade PR start its checks. Show the person each and what it does. Run each only when the person says yes, and only they can make the token. Never apply either without asking.
+`init` printed commands it didn't run: creating a ruleset that requires the `factory` job on the default branch, with branches up to date, and setting the `FACTORY_UPGRADE_TOKEN` secret, which lets the scheduled upgrade PR start its checks. Show the person each and what it does. Run each only when the person says yes, and only they can make the token. Never apply either without asking.
 
 Done when the person has applied each, or said they will.
 

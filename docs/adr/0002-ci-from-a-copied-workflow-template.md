@@ -12,3 +12,7 @@ The factory stays private under a personal account for now, and GitHub shares a 
 - Each project needs the token secret, and each collaborator needs read access to the factory repo.
 - When the factory goes public, the token becomes unnecessary. The copied template can stay as it is or give way to a reusable workflow.
 - An Azure Pipelines template for client repos (later) follows the same copy-and-check pattern.
+
+## Update, 2026-12-02
+
+The factory repo is now public. CI fetches the factory and its owned skills without a token, so projects no longer need the `FACTORY_TOKEN` secret or read access to the factory repo, and the template no longer mentions either. The copied template stays.

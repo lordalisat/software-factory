@@ -18,11 +18,10 @@ const JOB = {
   PATH: '/usr/bin',
   ANTHROPIC_API_KEY: 'sk-ant',
   OPENAI_API_KEY: 'sk-openai',
-  FACTORY_TOKEN: 'ghp_factory',
   GH_TOKEN: 'ghs_job',
   GITHUB_TOKEN: 'ghs_github',
   GIT_CONFIG_COUNT: '1',
-  GIT_CONFIG_KEY_0: 'url.https://x-access-token:ghp_factory@github.com/.insteadOf',
+  GIT_CONFIG_KEY_0: 'url.https://x-access-token:ghs_github@github.com/.insteadOf',
 };
 const secrets = (env) => Object.keys(env).filter((k) => k in JOB && k !== 'PATH').sort();
 
@@ -54,7 +53,7 @@ test('locally the session gets the whole environment and the terminal', () => {
   assert.equal(run.report, undefined);
 });
 
-test('in CI each agent gets only the keys it runs on: no GitHub or factory token, and no git config', () => {
+test('in CI each agent gets only the keys it runs on: no GitHub token, and no git config', () => {
   const expected = {
     'claude-code': ['ANTHROPIC_API_KEY'],
     codex: ['OPENAI_API_KEY'],
@@ -80,10 +79,10 @@ test('in CI Codex gets its key as CODEX_API_KEY too, the name it reads in headle
 });
 
 test("in CI the report has every secret the job holds redacted, even the agent's own key", () => {
-  const r = recorder({ stdout: 'found ghp_factory, ghs_job, ghs_github, sk-ant and sk-openai\n', status: 1 });
+  const r = recorder({ stdout: 'found ghs_job, ghs_github, sk-ant and sk-openai\n', status: 1 });
   const run = runHeadless('claude-code', 'p', { cwd: '/p', env: JOB, ci: true, spawn: r.spawn });
 
-  assert.equal(run.report, 'found [redacted], [redacted], [redacted], [redacted] and [redacted]\n');
+  assert.equal(run.report, 'found [redacted], [redacted], [redacted] and [redacted]\n');
   assert.equal(run.status, 1);
 });
 

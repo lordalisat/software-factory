@@ -2,7 +2,7 @@
 
 ## Feeding findings back
 
-Projects use this repo's backbone, factory and pack. When working on one shows that something here should change, that finding comes back as a GitHub issue on this repo. Read access is enough to open one.
+Projects use this repo's backbone, factory and pack. When working on one shows that something here should change, that finding comes back as a GitHub issue on this repo.
 
 Usually `retro` opens it for you: it routes each finding to its part, and opens an issue for any that belong to the pack, the factory or the backbone. You can also open one by hand.
 

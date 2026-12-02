@@ -20,3 +20,4 @@
   3. Open a PR so the `factory` job runs once (a ruleset can only require a check GitHub has seen), and confirm it passes. If it fails at the `npx` step, the likely suspects are the `--allow-git` flag on the runner's npm and the token's access.
   4. Add a branch ruleset on the default branch: require status check `factory`, require branches to be up to date before merging, no bypass list, and block force pushes.
   5. A3: open a PR that makes `./check` fail (for example a failing assert in `test/page.test.js`) and confirm GitHub blocks the merge.
+- 2026-12-02: The factory repo is now public, so `FACTORY_TOKEN` and the `GIT_CONFIG_*` rewrite are gone from both workflow templates; CI fetches the factory and its owned skills without a token (ADR 0002 update).

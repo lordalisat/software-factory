@@ -20,7 +20,7 @@ commands:
   init [--pack <pack>] [--agents <agent>,…] [-- <setup step arguments>]
                      prepare this project: the manifest, the pinned skills and the pack (with its setup step), each
                      agent's adapter, the CI workflow, the PR template and the devcontainer restore; it proposes the
-                     ruleset and the token secret, and ends with the doctor
+                     ruleset and the upgrade token secret, and ends with the doctor
   upgrade            run from a newer release, move this project to it: the manifest's release, the skills lock and the
                      CI workflow copies together, and each agent's adapter; it writes the upgrade PR's body, with
                      the notes of each release it crosses, to .factory/upgrade-pr.md, and ends with the doctor

@@ -8,7 +8,7 @@ One small change goes through `build` and `open-pr` to a PR in a scratch repo, w
 
 ### Once: the scratch repo
 
-A private GitHub repo that `factory init --pack pocock --agents claude-code,codex,opencode,pi` set up, with `FACTORY_TOKEN` and the ruleset init proposes, and one ready spec under `.scratch/trial/`: a spec and one `ready-for-agent` ticket for a small change, such as a function and its test. Every trial branches from its default branch, so the ticket stays ready there.
+A private GitHub repo that `factory init --pack pocock --agents claude-code,codex,opencode,pi` set up, with the ruleset init proposes, and one ready spec under `.scratch/trial/`: a spec and one `ready-for-agent` ticket for a small change, such as a function and its test. Every trial branches from its default branch, so the ticket stays ready there.
 
 ### Each release
 

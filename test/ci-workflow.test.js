@@ -7,6 +7,7 @@ import { project, ruleResult } from './fixtures.js';
 
 const WORKFLOW = '.github/workflows/factory.yml';
 const template = readFileSync(new URL('../templates/factory.yml', import.meta.url), 'utf8');
+const upgradeTemplate = readFileSync(new URL('../templates/factory-upgrade.yml', import.meta.url), 'utf8');
 const ciResult = (dir) => ruleResult(dir, 'CI workflow');
 
 test('a workflow copy that matches the release template passes', () => {
@@ -43,8 +44,8 @@ test('a project without the workflow copy fails, with a fix', () => {
   ]);
 });
 
-test('the workflow fetches the factory at the pinned release with a token, then runs the doctor and the check', () => {
-  assert.match(template, /FACTORY_TOKEN: \$\{\{ secrets\.FACTORY_TOKEN \}\}/);
+test('the workflow fetches the public factory at the pinned release with no token, then runs the doctor and the check', () => {
+  assert.doesNotMatch(template + upgradeTemplate, /GIT_CONFIG/);
   assert.match(
     template,
     /npx --yes --allow-git=root --package="git\+https:\/\/github\.com\/lordalisat\/software-factory\.git#v\$\(yq '\.factory' factory\.yaml\)" factory doctor/,
@@ -54,9 +55,9 @@ test('the workflow fetches the factory at the pinned release with a token, then 
 
 const { jobs } = parse(template);
 
-test('the required factory job needs no agent and no API key', () => {
+test('the required factory job needs no agent, no API key and no secret', () => {
   const job = stringify(jobs.factory);
-  assert.deepEqual([...new Set(job.match(/secrets\.\w+/g))], ['secrets.FACTORY_TOKEN']);
+  assert.doesNotMatch(job, /secrets\./);
   assert.doesNotMatch(job, /claude|codex|opencode|anthropic|openai|api.key|review/i);
 });
 
@@ -74,15 +75,15 @@ test('the review job runs factory review security and code-review, advisory, pos
   assert.deepEqual(Object.keys(last.env), ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GH_TOKEN']);
 });
 
-test("the review job installs the factory at the release factory.yaml pins, and the reviews' step never holds the factory token", () => {
+test("the review job installs the factory at the release factory.yaml pins, and the reviews' step holds only its API keys and the job token", () => {
   const install = jobs.review.steps.find((step) => step.run?.includes('npm install --global --allow-git'));
   assert.match(
     install.run,
     /npm install --global --allow-git=root "git\+https:\/\/github\.com\/lordalisat\/software-factory\.git#v\$\(yq '\.factory' factory\.yaml\)"/,
   );
   const reviews = jobs.review.steps.find((step) => step.run?.includes('factory review'));
-  assert.ok(!('FACTORY_TOKEN' in reviews.env));
-  assert.doesNotMatch(reviews.run, /FACTORY_TOKEN|GIT_CONFIG/);
+  assert.deepEqual([...new Set(stringify(reviews).match(/secrets\.\w+/g))], ['secrets.ANTHROPIC_API_KEY', 'secrets.OPENAI_API_KEY']);
+  assert.doesNotMatch(reviews.run, /GIT_CONFIG/);
 });
 
 test("the review job restores the skills from the base branch's lock, so a PR can't change the brief its own review follows", () => {
@@ -112,7 +113,6 @@ test('the review job restores the skills before the reviews, so the code review 
 });
 
 const UPGRADE = '.github/workflows/factory-upgrade.yml';
-const upgradeTemplate = readFileSync(new URL('../templates/factory-upgrade.yml', import.meta.url), 'utf8');
 
 test('a project without the upgrade workflow copy fails, with a fix', () => {
   const dir = project();

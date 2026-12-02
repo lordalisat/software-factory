@@ -10,9 +10,8 @@ Terms are defined in [`GLOSSARY.md`](../GLOSSARY.md). The README describes each 
 
 You need:
 
-- **Read access to this repo**, `lordalisat/software-factory`, while it's private. The CLI is fetched from it with `npx`, so your git credentials must reach it.
-- **Node 22 or later**, and `gh` signed in with admin access to the project's repo, for the secrets and the ruleset.
-- **The token secret**: a fine-grained GitHub token with read-only Contents access to `lordalisat/software-factory`. CI fetches the factory and restores its skills with it, as the repo secret `FACTORY_TOKEN`. Make it now; you set it in step 5. Optionally a second one, for the scheduled upgrade PR (step 5).
+- **Node 22 or later**, and `gh` signed in with admin access to the project's repo, for the upgrade token secret and the ruleset.
+- **Optionally, the upgrade token**: a fine-grained GitHub token for the scheduled upgrade PR (step 5).
 - **The agents to list**: the supported agents people use on this project, from `claude-code`, `codex`, `opencode` and `pi`. List only agents whose trial passed for the release you pin, in that release's section of [`RELEASE-NOTES.md`](../RELEASE-NOTES.md). List `claude-code` if you want unattended runs (`factory run`), which are Claude Code only.
 
 Run the CLI at the release you pin. Every `factory` below means:
@@ -44,9 +43,9 @@ It writes, and keeps any of these the project already has:
 - the skills restore in `.devcontainer/devcontainer.json`'s `postCreateCommand`, creating the file if there's none;
 - the pack's own docs: for Pocock, `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md`.
 
-It then prints the commands for the token secrets and the ruleset, without running them, and ends with the doctor. It's safe to run again.
+It then prints the commands for the upgrade token secret and the ruleset, without running them, and ends with the doctor. It's safe to run again.
 
-Instead of running it yourself, you can let your agent do this and steps 3 to 5: init installs the `setup-factory` skill, so once it has run, ask the agent to set up the factory. The skill asks for the release, pack, agents and tracker, reruns init, fits the run contract with you, and applies the secrets and the ruleset only when you say yes.
+Instead of running it yourself, you can let your agent do this and steps 3 to 5: init installs the `setup-factory` skill, so once it has run, ask the agent to set up the factory. The skill asks for the release, pack, agents and tracker, reruns init, fits the run contract with you, and applies the secret and the ruleset only when you say yes.
 
 For example, Chores already keeps its specs and tickets as markdown under `.scratch/`, so it uses `--tracker markdown` and keeps its own `docs/agents/issue-tracker.md`. Its existing `AGENTS.md` listed the steps before a PR; after init, remove that checklist and leave the line saying to finish with `open-pr`.
 
@@ -101,21 +100,15 @@ The CI workflows are already in the branch (step 2). Their required job, `factor
 
 Apply what init printed, in this order:
 
-1. **The token secret**, before opening the setup PR, so its first run can fetch the factory:
-
-   ```sh
-   gh secret set FACTORY_TOKEN
-   ```
-
-2. **The upgrade token** (optional): a fine-grained token on this project with read and write access to Contents and Pull requests, so the scheduled upgrade PR starts its checks. Without it, allow GitHub Actions to create pull requests in the repo's settings, and close and reopen each upgrade PR.
+1. **The upgrade token** (optional): a fine-grained token on this project with read and write access to Contents and Pull requests, so the scheduled upgrade PR starts its checks. Without it, allow GitHub Actions to create pull requests in the repo's settings, and close and reopen each upgrade PR.
 
    ```sh
    gh secret set FACTORY_UPGRADE_TOKEN
    ```
 
-3. Commit the setup and open its PR the way the project opens PRs today (`open-pr` needs a batch, and setup isn't one). Wait for its `factory` job to pass.
+2. Commit the setup and open its PR the way the project opens PRs today (`open-pr` needs a batch, and setup isn't one). Wait for its `factory` job to pass.
 
-4. **The ruleset**, once the `factory` job has passed once, so a mistake in the setup can't lock the branch: run the `gh api --method POST repos/{owner}/{repo}/rulesets` command init printed. It requires the `factory` check on the default branch and branches up to date before merging, with no bypass list. Then merge the setup PR.
+3. **The ruleset**, once the `factory` job has passed once, so a mistake in the setup can't lock the branch: run the `gh api --method POST repos/{owner}/{repo}/rulesets` command init printed. It requires the `factory` check on the default branch and branches up to date before merging, with no bypass list. Then merge the setup PR.
 
 ## 6. Check the result
 

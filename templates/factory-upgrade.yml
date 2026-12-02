@@ -7,10 +7,9 @@
 # which moves the manifest, the lock and these workflow copies together, and opens that change as a PR whose body
 # carries the release's notes on what the project must change.
 #
-# It needs the FACTORY_TOKEN secret the factory workflow uses. PRs a workflow opens with GitHub's own token don't
-# start other workflows, so the required factory check wouldn't run on them: add a FACTORY_UPGRADE_TOKEN secret, a
-# fine-grained token for this repo with read and write access to Contents and Pull requests, and the PR is opened
-# with it. Without one it falls back to GitHub's token (the repo must allow Actions to create pull requests), and
+# PRs a workflow opens with GitHub's own token don't start other workflows, so the required factory check wouldn't
+# run on them: add a FACTORY_UPGRADE_TOKEN secret, a fine-grained token for this repo with read and write access to
+# Contents and Pull requests, and the PR is opened with it. Without one it falls back to GitHub's token (the repo must allow Actions to create pull requests), and
 # the PR asks a person to close and reopen it to start the checks.
 name: factory upgrade
 
@@ -36,16 +35,8 @@ jobs:
       - name: the newest release, unless the project pins it or its upgrade branch exists
         id: release
         env:
-          FACTORY_TOKEN: ${{ secrets.FACTORY_TOKEN }}
           GH_TOKEN: ${{ secrets.FACTORY_UPGRADE_TOKEN || github.token }}
         run: |
-          if [ -z "$FACTORY_TOKEN" ]; then
-            echo "::error::add a FACTORY_TOKEN secret: a token with read access to lordalisat/software-factory"
-            exit 1
-          fi
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="url.https://x-access-token:${FACTORY_TOKEN}@github.com/lordalisat/software-factory.insteadOf"
-          export GIT_CONFIG_VALUE_0="https://github.com/lordalisat/software-factory"
           newest=$(git ls-remote --tags --refs https://github.com/lordalisat/software-factory \
             | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           pinned="v$(yq '.factory' factory.yaml)"
@@ -65,13 +56,8 @@ jobs:
       - name: factory upgrade, from the newest release
         if: steps.release.outputs.newest
         env:
-          FACTORY_TOKEN: ${{ secrets.FACTORY_TOKEN }}
           NEWEST: ${{ steps.release.outputs.newest }}
         run: |
-          # The token reaches git, for the factory and its owned skills, through the environment only.
-          export GIT_CONFIG_COUNT=1
-          export GIT_CONFIG_KEY_0="url.https://x-access-token:${FACTORY_TOKEN}@github.com/lordalisat/software-factory.insteadOf"
-          export GIT_CONFIG_VALUE_0="https://github.com/lordalisat/software-factory"
           # A doctor failing at the new release still opens the PR: its body lists the failures to fix there.
           npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#$NEWEST" factory upgrade \
             || test -f .factory/upgrade-pr.md

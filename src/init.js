@@ -2,7 +2,7 @@
 // pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter,
 // adds the CI workflow, the PR template and the devcontainer restore, and gitignores `.factory/`. For a stack it has
 // a template for, it scaffolds the run contract's `./check`, `./serve` and `./seed` (stacks.js). It proposes
-// the ruleset and the token secret, and applies neither. It ends with the doctor.
+// the ruleset and the upgrade token secret, and applies neither. It ends with the doctor.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -27,7 +27,6 @@ export const ADAPTERS = {
 };
 
 const IGNORED = ['.factory/', '.agents/skills/', '.claude/skills/'];
-const OWNER_REPO = 'lordalisat/software-factory';
 
 /** The ruleset init proposes: the factory job required on the default branch, with branches up to date (spec decision 13). */
 const RULESET = {
@@ -244,22 +243,18 @@ function withRestore(cwd, restore) {
   return { text: `${JSON.stringify(container, null, 2)}\n` };
 }
 
-/** What init leaves to the person: the token secret and the ruleset, as commands to run. */
+/** What init leaves to the person: the ruleset and the upgrade token secret, as commands to run. */
 function proposal() {
   return `
 init doesn't apply these; run them once you agree (they need admin access to the repo):
 
-1. The token secret CI fetches the factory with: a fine-grained token with read-only Contents access to ${OWNER_REPO}.
-
-gh secret set FACTORY_TOKEN
-
-2. A ruleset that requires the factory job on the default branch, with branches up to date before merging:
+1. A ruleset that requires the factory job on the default branch, with branches up to date before merging:
 
 gh api --method POST repos/{owner}/{repo}/rulesets --input - <<'EOF'
 ${JSON.stringify(RULESET, null, 2)}
 EOF
 
-3. The scheduled upgrade workflow opens a PR for each new release. PRs opened with GitHub's own token start no
+2. The scheduled upgrade workflow opens a PR for each new release. PRs opened with GitHub's own token start no
    checks, so give it a fine-grained token for this repo with read and write access to Contents and Pull requests:
 
 gh secret set FACTORY_UPGRADE_TOKEN

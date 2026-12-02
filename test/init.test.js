@@ -185,12 +185,12 @@ test('init gitignores .factory/, where runs keep their state, and the installed 
   assert.equal(read(dir, '.gitignore'), 'node_modules/\n.factory/\n.agents/skills/\n.claude/skills/\n');
 });
 
-test('init proposes the ruleset and the token secret, and applies neither', () => {
+test('init proposes the ruleset and the upgrade token secret, and applies neither', () => {
   const dir = fresh();
 
   const { out, calls } = runInit(dir);
 
-  assert.match(out, /gh secret set FACTORY_TOKEN/);
+  assert.match(out, /gh secret set FACTORY_UPGRADE_TOKEN/);
   assert.match(out, /gh api --method POST repos\/\{owner\}\/\{repo\}\/rulesets/);
   assert.match(out, /"context": "factory"/);
   assert.match(out, /"strict_required_status_checks_policy": true/);
