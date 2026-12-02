@@ -5,20 +5,22 @@ description: "The Pocock pack's implement role: build a batch's tickets, or the 
 
 # Implement
 
-The Pocock pack's override of `upstream-implement`, the upstream implement skill ([ADR 0001](https://github.com/lordalisat/software-factory/blob/main/docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It changes one thing: it doesn't review its own work. `implement-and-review`, which runs this role for `build` and `babysit`, runs the whole before-PR checkpoint right after, and that checkpoint includes `code-review`.
+The Pocock pack's implement, with the upstream `implement` skill's steps carried here (credit: [mattpocock/skills](https://github.com/mattpocock/skills), `implement`, at 6f7f783). Upstream only a person may start it, so the factory can't wrap it ([ADR 0001](https://github.com/lordalisat/software-factory/blob/main/docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It changes one thing: it doesn't review its own work. `implement-and-review`, which runs this role for `build` and `babysit`, runs the whole before-PR checkpoint right after, and that checkpoint includes `code-review`.
 
 ## 1. Take the inputs
 
 - **What to build**: a batch's tickets, or a list of fixes: a before-PR checkpoint's findings, failing checks with their cause, or the changes review comments asked for.
 - **The spec's path**, when you're given one.
 
-## 2. Run the upstream skill
+For a ticket reference, fetch the ticket from the issue tracker (`docs/agents/issue-tracker.md`) and state its title before you start. When a reference is ambiguous, ask.
 
-Run the `upstream-implement` skill with them. Where it can only be started by a person, read its `SKILL.md` among the project's installed skills and follow it instead. One step of it changes:
+## 2. Build it
 
-- **Don't run `code-review`** when the work is done. The before-PR checkpoint reviews it next.
+1. Build test-first with the `tdd` skill where you can, at the seams you agreed.
+2. As you go, run the typecheck and single test files often (`run.test-one` in `factory.yaml`), and the whole check (`run.check`) once at the end.
+3. Commit the work to the current branch.
 
-Its other steps stand: test-first at the seams you agreed, the checks it runs as it goes, and committing to the current branch.
+Don't run `code-review` when the work is done: the before-PR checkpoint reviews it next.
 
 When the manifest, `factory.yaml`, has `run.seed` and the work adds a state a screen can show (a new kind of value, a new section, a new mark on a row), add data in that state to what `run.seed` seeds, in the same batch, so every later look at the app can open that state in one step.
 

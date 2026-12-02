@@ -14,14 +14,10 @@ reports/
 .claude/skills/tdd
 .agents/skills/upstream-code-review
 .claude/skills/upstream-code-review
-.agents/skills/upstream-retro
-.claude/skills/upstream-retro
 .agents/skills/to-tickets
 .claude/skills/to-tickets
 .agents/skills/triage
 .claude/skills/triage
-.agents/skills/upstream-implement
-.claude/skills/upstream-implement
 .agents/skills/research
 .claude/skills/research
 .agents/skills/prototype

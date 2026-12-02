@@ -100,7 +100,9 @@ factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-r
 |---|---|
 | Factory | `build`, `implement-and-review`, `open-pr`, `babysit` |
 | Backbone | `spec-review`, `code-review`, `security-review`, `experience-review`, `clean-up`, `retro`, `setup-factory`; pinned: `tdd`, `grilling`, `domain-modeling`, `codebase-design`, `writing-for-agents` |
-| Pocock pack | `batch`, `implement`, `close-batch`; pinned: `to-spec`, `to-tickets`, `upstream-implement`, `triage`, `wayfinder`, `research`, `prototype`, `grill-with-docs`, `to-questionnaire` |
+| Pocock pack | `batch`, `implement`, `close-batch`; pinned: `to-spec`, `to-tickets`, `triage`, `wayfinder`, `research`, `prototype`, `grill-with-docs`, `to-questionnaire` |
+
+Some pinned skills are yours to run, not an agent's: `to-spec`, `to-tickets`, `grill-with-docs`, `triage`, `wayfinder` and `to-questionnaire` can only be started by a person (type `/to-spec`), and an agent won't run them for you. No role of the factory uses one.
 
 ## Learn more
 

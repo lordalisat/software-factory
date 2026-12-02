@@ -2,6 +2,8 @@
 
 Projects install every upstream skill from its own source, at the commit the factory version pins, rather than from copies the factory re-publishes. When the factory needs to change one (`code-review` to find specs through the pack binding, `retro` to route findings to a layer), it ships an override: a skill that takes the canonical name and calls the upstream skill, which is installed under a prefixed name (`upstream-code-review`) with the skills CLI's `--rename`. We chose this so upstream improvements arrive by moving a pin, not by re-merging a fork, and so a reader of an override sees only the factory's difference.
 
+**2026-12-02**: an override can't wrap an upstream skill only a person may start (`disable-model-invocation: true`), since an agent may not follow it. `retro` and the Pocock pack's `implement` now carry the upstream steps themselves, crediting upstream, and `upstream-retro` and `upstream-implement` are no longer pinned. Pins only a person may start are marked `userOnly: true`, and the doctor fails a role naming one.
+
 ## Considered Options
 
 - **Re-publish upstream skills from the factory repo**: one source and one hash check per project, but the factory becomes a mirror to keep in sync, and the lock no longer shows where a skill really comes from.

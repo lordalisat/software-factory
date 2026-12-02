@@ -75,17 +75,17 @@ test('the Pocock pack fills next batch with batch, implement with implement, and
   assert.ok(owned.includes('batch') && owned.includes('close-batch'));
 });
 
-test("the Pocock pack's implement wraps upstream-implement, leaving the review to the before-PR checkpoint (ADR 0001)", () => {
+test("the Pocock pack's implement carries the upstream implement's steps, leaving the review to the before-PR checkpoint (ADR 0001)", () => {
   const { pins, owned } = pocock;
   assert.ok(owned.includes('implement'));
-  const upstream = pins.find((pin) => pin.name === 'upstream-implement');
-  assert.equal(upstream?.skill, 'implement');
-  assert.ok(!pins.some((pin) => pin.name === 'implement'), 'the upstream copy is pinned under its upstream- name only');
+  assert.ok(!pins.some((pin) => pin.skill === 'implement' || pin.name === 'implement'), 'upstream implement is no longer pinned');
 
   const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
   const front = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
   assert.match(front, /^name: implement$/m);
-  assert.match(text, /Run the `upstream-implement` skill/);
+  assert.doesNotMatch(text, /upstream-implement/);
+  assert.match(text, /mattpocock\/skills/);
+  for (const step of ['state its title', '`tdd`', '`run.test-one`', 'Commit the work']) assert.ok(text.includes(step), step);
   assert.match(text, /Don't run `code-review`/);
   assert.match(text, /before-PR checkpoint/);
 });
@@ -153,6 +153,31 @@ test("a role naming a skill the release doesn't pin or the pack doesn't own, for
     ],
   );
   assert.match(result.problems[0].fix, /pocock pack template/);
+});
+
+test('a role whose skill only a person may start fails the doctor: an owned one by its front matter, a pin by its userOnly flag', () => {
+  const root = mkdtempSync(join(tmpdir(), 'release-'));
+  for (const shared of ['package.json', 'pins.yaml', 'skills', 'templates', 'adapters']) symlinkSync(join(repo, shared), join(root, shared));
+  const dir = join(root, 'packs', 'pocock');
+  for (const [name, front] of [['own', ''], ['manual', 'disable-model-invocation: true\n']]) {
+    mkdirSync(join(dir, 'skills', name), { recursive: true });
+    writeFileSync(join(dir, 'skills', name, 'SKILL.md'), `---\nname: ${name}\n${front}---\n`);
+  }
+  const pins = [{ name: 'gated', source: 'a/b', commit: 'c'.repeat(40), userOnly: true }];
+  writeFileSync(join(dir, 'pack.yaml'), stringify({ pins, roles: { 'next-batch': 'own', implement: 'manual', close: 'gated' } }));
+  const problems = roleProblems(loadRelease(root).packs.pocock);
+
+  assert.deepEqual(problems.map((p) => p.message), [
+    "the pocock pack's implement role names manual, which only a person may start (disable-model-invocation), so no agent can run it",
+    "the pocock pack's close role names gated, which only a person may start (disable-model-invocation), so no agent can run it",
+  ]);
+});
+
+test('the pins mark each upstream skill only a person may start, and no pack role or override wraps one', () => {
+  const pins = thisRelease().pins;
+  const userOnly = pins.filter((pin) => pin.userOnly).map((pin) => pin.name).sort();
+  assert.deepEqual(userOnly, ['grill-with-docs', 'to-questionnaire', 'to-spec', 'to-tickets', 'triage', 'wayfinder']);
+  assert.ok(!pins.some((pin) => pin.skill && pin.userOnly), 'an override wraps a user-only skill');
 });
 
 test("the manifest's pack is checked against the release it's validated for, not only the one this code ships", () => {

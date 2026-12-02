@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { pinsFor } from '../src/skills.js';
 
-// The retro override (ADR 0001, spec decision 16): runs upstream-retro and routes each finding to its part.
+// The backbone's retro (ADR 0001, spec decision 16): carries the upstream retro's steps and routes each finding to its part.
 const SKILL = new URL('../skills/retro/', import.meta.url).pathname;
 const text = () => readFileSync(join(SKILL, 'SKILL.md'), 'utf8');
 const front = () => text().match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
@@ -20,15 +20,17 @@ test('the backbone owns retro, model-invoked by its name, so "run retro" reaches
   assert.equal(owned?.source, 'lordalisat/software-factory');
 });
 
-test('the example project locks the override beside its upstream copy', () => {
+test('the example project locks the owned retro, and no upstream copy, which only a person may start', () => {
   const { skills } = JSON.parse(readFileSync(new URL('../example/skills-lock.json', import.meta.url), 'utf8'));
   assert.equal(skills.retro?.source, 'lordalisat/software-factory');
-  assert.equal(skills['upstream-retro']?.skillName, 'retro');
+  assert.equal(skills['upstream-retro'], undefined);
 });
 
-test('retro calls upstream-retro and names a part and a destination for every finding (A9)', () => {
+test("retro carries the upstream retro's steps and names a part and a destination for every finding (A9)", () => {
   const body = text();
-  assert.match(body, /`upstream-retro`/);
+  assert.doesNotMatch(body, /upstream-retro/);
+  assert.match(body, /mattpocock\/skills/);
+  for (const category of ['Navigation', 'Automated checks', 'Coding standards', 'Tool economy', 'Information access']) assert.ok(body.includes(`**${category}**`), category);
   for (const part of ['project', 'pack', 'factory', 'backbone']) assert.match(body, new RegExp(`\\*\\*${part}\\*\\*`, 'i'));
   assert.match(body, /part:/);
   assert.match(body, /goes to:/);
