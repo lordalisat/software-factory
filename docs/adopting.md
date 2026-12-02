@@ -17,10 +17,10 @@ You need:
 Run the CLI at the release you pin. Every `factory` below means:
 
 ```sh
-factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.1.0' "$@"; }
+factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-rc.2' "$@"; }
 ```
 
-Replace `v0.1.0` with the latest release tag (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
+Replace `v0.2.0-rc.2` with the latest release tag (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
 
 ## 2. Run `factory init`
 

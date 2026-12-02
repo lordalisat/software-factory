@@ -6,18 +6,45 @@ A reusable, agent-driven development process, in three parts ([ADR 0003](docs/ad
 - the **factory** is the shared process from a ready spec to a merged PR: tickets, batches, implementing, opening the PR, and watching it until merged;
 - the **pack** is how a project writes its specs, chosen per repo. v1 has the Pocock pack.
 
-To adopt it in an existing project, follow [`docs/adopting.md`](docs/adopting.md). Findings from projects come back as issues on this repo; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Findings from projects come back as issues on this repo; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Each project pins a release in one machine-readable **manifest**, `factory.yaml`. The `factory` CLI checks it, and CI enforces it.
 
 Status: v1 in progress. The design is the spec, [`.scratch/layers/spec.md`](.scratch/layers/spec.md). Terms are defined in [`GLOSSARY.md`](GLOSSARY.md), and decisions with lasting trade-offs are in [`docs/adr/`](docs/adr/).
+
+## Getting started
+
+You need Node 22 or later, `gh` signed in, and an agent: Claude Code, Codex, OpenCode or Pi. Every `factory` below runs the CLI from a tag of this repo, with nothing to install:
+
+```sh
+factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-rc.2' "$@"; }
+```
+
+Use the newest tag (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
+
+**A new repo:**
+
+1. Add the scripts the run contract points at, at the repo's root: `./check`, which runs everything a PR must pass, as CI runs it; `./serve`, with `./serve stop`, when the project is an app or service; and `./seed` when it has screens to seed. A .NET + React repo gets these written by init.
+2. On a branch, run init with the agents you use and where the Pocock pack keeps its issues (`markdown` files in the repo, or `github` issues):
+
+   ```sh
+   factory init --agents claude-code -- --tracker markdown
+   ```
+
+   It writes `factory.yaml`, installs the skills and writes `skills-lock.json`, and adds `AGENTS.md`, each agent's session hook, the CI workflows, the PR template and the devcontainer's skills restore. It ends with the doctor; fix what it names and run init again until it passes. Then read the `run` section of `factory.yaml`: init's defaults are the scripts it found, and `test-one: ./check --one`, which you point at your test runner when `./check` has no `--one`.
+3. Commit, push and open a PR. Once its `factory` check has passed, run the two commands init printed: the ruleset that requires that check on the default branch, and the `FACTORY_UPGRADE_TOKEN` secret for the scheduled upgrade PR.
+4. Write a spec with `/to-spec`, then build it with `build` and finish with `open-pr`.
+
+Instead of steps 2 and 3, you can run init once and then ask your agent to set up the factory: init installs the `setup-factory` skill, which makes these choices with you.
+
+**An existing project:** follow [`docs/adopting.md`](docs/adopting.md). It adds mapping the project's own commands onto the run contract, acting on `factory readiness`, and moving personal skills out of the way.
 
 ## The `factory` CLI
 
 Plain Node (22 or later), run with `npx` from a tag of this repo, with nothing to install.
 
 ```sh
-npx -y --allow-git=root 'github:lordalisat/software-factory#v0.1.0' doctor
+npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-rc.2' doctor
 ```
 
 From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git=root` is needed. It allows only this repo's CLI to come from git, not its dependencies.
