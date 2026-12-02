@@ -89,7 +89,7 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
   const manifest = manifestFor(cwd, choices, release, stack);
   if (manifest.problem) return fail(err, manifest.problem, manifest.code);
   const { pack, agents } = manifest;
-  const clashes = ownSkillClashes(git, pinsFor(pack, release));
+  const clashes = ownSkillClashes(git, pinsFor(pack, release), cwd);
   if (clashes.length) {
     return fail(
       err,

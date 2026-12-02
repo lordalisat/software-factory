@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { folderHash, lockEntry, lockProblems, pinsFor } from '../src/skills.js';
@@ -248,3 +248,17 @@ test("a tracked skill folder named like a pin fails the lock, naming it, so a co
     },
   ]);
 });
+
+test("a tracked skill folder with the release's own content isn't a clash: it's the factory's copy, committed or staged; one that differs is", () => {
+  const dir = project();
+  const release = join(thisRelease().root, 'skills');
+  cpSync(join(release, 'setup-factory'), join(dir, '.agents/skills/setup-factory'), { recursive: true });
+  cpSync(join(release, 'clean-up'), join(dir, '.agents/skills/clean-up'), { recursive: true });
+  writeFileSync(join(dir, '.agents/skills/clean-up/SKILL.md'), '---\nname: clean-up\n---\nOurs.\n');
+  const git = tracking(['.agents/skills/setup-factory/SKILL.md', '.agents/skills/clean-up/SKILL.md']);
+
+  const result = runDoctor(dir, { home: home(), git }).find((r) => r.rule === 'skills lock');
+
+  assert.deepEqual(result.problems.map((p) => p.key), ['.agents/skills/clean-up']);
+});
+

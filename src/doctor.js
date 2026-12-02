@@ -81,7 +81,7 @@ const RULES = [
     needs: 'pack',
     problems: (pack, dir, { release, git }) => {
       const pins = pinsFor(pack, release);
-      return [...withLock(dir, (skills) => lockProblems(skills, pins)), ...clashProblems(git, pins)];
+      return [...withLock(dir, (skills) => lockProblems(skills, pins)), ...clashProblems(git, pins, dir)];
     },
   },
   {
