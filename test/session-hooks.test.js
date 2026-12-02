@@ -76,6 +76,15 @@ test('factory doctor --session-start shows a failing rule to the person and the 
   assert.equal(status, 0);
 });
 
+test('factory doctor --session-start says, in one line, when the session runs the factory from a commit rather than a release', () => {
+  const { status, stdout } = sessionStart(project(validManifest.replace('factory: 0.1.0', `factory: "${SHA}"`)));
+
+  const lines = JSON.parse(stdout).systemMessage.split('\n').filter((line) => line.includes('not a release'));
+  assert.deepEqual(lines, [`! pin: factory.yaml pins commit ${SHA}, so this session runs the factory from a commit, not a release`]);
+  assert.equal(status, 0);
+  assert.doesNotMatch(sessionStart(project()).stdout, /not a release/);
+});
+
 test('factory doctor --session-start shows warnings too', () => {
   const { stdout } = sessionStart(project(), home('.claude/skills/tdd'));
 
@@ -121,14 +130,28 @@ for (const [agent, extra] of [
     assert.deepEqual(call.args, ['-y', '--allow-git=root', 'github:lordalisat/software-factory#v0.1.0', 'doctor', '--session-start']);
   });
 
-  test(`the ${agent} SessionStart hook runs the doctor at the commit factory.yaml pins, when it pins one`, () => {
+  test(`the ${agent} SessionStart hook runs the doctor at the commit or release factory.yaml pins, quoted or not`, () => {
+    const [command] = sessionStartCommands(ADAPTERS[agent][0]);
+    for (const [pin, ref] of [[SHA, SHA], [`"${SHA}"`, SHA], [`'${SHA}'`, SHA], ['"0.1.0"', 'v0.1.0']]) {
+      const stub = npxStub();
+      const { env, cwd } = extra(failing(pin));
+
+      spawnSync('sh', ['-c', command], { cwd, encoding: 'utf8', env: hookEnv(stub, env) });
+
+      assert.equal(stub.calls()[0].args[2], `github:lordalisat/software-factory#${ref}`, pin);
+    }
+  });
+
+  test(`the ${agent} SessionStart hook says so when the factory CLI itself can't run`, () => {
     const stub = npxStub();
+    writeFileSync(join(stub.dir, 'npx'), '#!/bin/sh\necho "npm error could not resolve" >&2\nexit 1\n', { mode: 0o755 });
     const { env, cwd } = extra(failing(SHA));
     const [command] = sessionStartCommands(ADAPTERS[agent][0]);
 
-    spawnSync('sh', ['-c', command], { cwd, encoding: 'utf8', env: hookEnv(stub, env) });
+    const { status, stdout } = spawnSync('sh', ['-c', command], { cwd, encoding: 'utf8', env: hookEnv(stub, env) });
 
-    assert.equal(stub.calls()[0].args[2], `github:lordalisat/software-factory#${SHA}`);
+    assert.equal(status, 0);
+    assert.equal(JSON.parse(stdout).systemMessage, `factory doctor didn't run: npx github:lordalisat/software-factory#${SHA} failed, so nothing checked this project at session start`);
   });
 }
 
@@ -232,12 +255,12 @@ test('the opencode plugin and the pi extension run the doctor at the release or 
   const ctx = (cwd) => ({ cwd, hasUI: true, ui: { notify: () => {} } });
 
   const refs = await withStub(async (stub) => {
-    for (const pin of ['0.1.0', SHA]) {
+    for (const pin of ['0.1.0', SHA, `"${SHA}"`, "'0.1.0'"]) {
       await (await FactoryDoctor({ client, directory: failing(pin) })).event({ event: { type: 'session.created' } });
       await handler({ reason: 'startup' }, ctx(failing(pin)));
     }
     return stub.calls().map((call) => call.args[2].split('#')[1]);
   });
 
-  assert.deepEqual(refs, ['v0.1.0', 'v0.1.0', SHA, SHA]);
+  assert.deepEqual(refs, ['v0.1.0', 'v0.1.0', SHA, SHA, SHA, SHA, 'v0.1.0', 'v0.1.0']);
 });

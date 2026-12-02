@@ -151,9 +151,9 @@ test('on the host, check, serve and seed run themselves in the devcontainer thro
   assert.ok(!readFileSync(join(dir, 'calls'), 'utf8').includes('dotnet'), 'nothing ran on the host');
 });
 
-test('dev runs factory dev at the release factory.yaml pins: its tag for a version, the commit itself for a sha', () => {
+test('dev runs factory dev at the release factory.yaml pins, quoted or not: its tag for a version, the commit itself for a sha', () => {
   const sha = '0123456789abcdef0123456789abcdef01234567';
-  for (const [pin, ref] of [['0.2.0', 'v0.2.0'], [sha, sha]]) {
+  for (const [pin, ref] of [['0.2.0', 'v0.2.0'], [sha, sha], [`"${sha}"`, sha], ["'0.2.0'", 'v0.2.0']]) {
     const { dir, run } = scaffolded();
     writeFileSync(join(dir, 'factory.yaml'), `factory: ${pin}\npack: pocock\n`);
 

@@ -8,7 +8,8 @@ import { join } from 'node:path';
 /** The doctor's session-start report for the project in `dir`: `{ systemMessage }`, or null when all is well. */
 async function doctor(dir) {
   const manifest = await readFile(join(dir, 'factory.yaml'), 'utf8');
-  const pin = /^factory: *(\S+)/m.exec(manifest)?.[1];
+  // The pin may be quoted, as init writes a commit.
+  const pin = /^factory: *["']?([^\s"'#]+)/m.exec(manifest)?.[1];
   // A release's ref is its tag, v<version>; a commit pin, to try a fix before its release, is its own ref.
   const ref = pin?.includes('.') ? `v${pin}` : pin;
   const args = ['-y', '--allow-git=root', `github:lordalisat/software-factory#${ref}`, 'doctor', '--session-start'];

@@ -33,7 +33,9 @@ export function doctorCommand(args, { cwd, env, out, git, release }) {
     for (const line of lines) out(`${line}\n`);
     return failed ? 1 : 0;
   }
-  const report = lines.filter((line) => line.startsWith(MARKS.fail) || line.startsWith(MARKS.warn)).join('\n');
+  const pin = readManifest(cwd).manifest?.factory;
+  const fromCommit = COMMIT.test(pin) ? [`${MARKS.warn} pin: ${FILE} pins commit ${pin}, so this session runs the factory from a commit, not a release`] : [];
+  const report = [...lines.filter((line) => line.startsWith(MARKS.fail) || line.startsWith(MARKS.warn)), ...fromCommit].join('\n');
   if (report) {
     const summary = failed ? 'this project fails a conformance rule, so CI will too' : 'warnings';
     const output = {
