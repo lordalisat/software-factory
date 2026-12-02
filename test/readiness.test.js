@@ -139,6 +139,20 @@ test('tests are counted by kind, from their paths', () => {
   assert.match(out, /^tests: 2 unit, 1 integration, 1 end-to-end, in 3 files$/m);
 });
 
+test('.NET tests in a project that references Mvc.Testing, or that use WebApplicationFactory, count as integration', () => {
+  const dir = project(undefined, {
+    'tests/Api.Tests/Api.Tests.csproj': '<PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.0" />',
+    'tests/Api.Tests/ApiTests.cs': '[Fact] public void A() {} [Fact] public void B() {}',
+    'tests/Web.Tests/Web.Tests.csproj': '<PackageReference Include="xunit" Version="2.9.0" />',
+    'tests/Web.Tests/HostTests.cs': 'class HostTests(WebApplicationFactory<Program> app) { [Fact] public void C() {} }',
+    'tests/Web.Tests/ModelTests.cs': '[Fact] public void D() {}',
+  });
+
+  const { out } = readiness(dir, ['--quick']);
+
+  assert.match(out, /^tests: 1 unit, 3 integration, 0 end-to-end, in 3 files$/m);
+});
+
 test('line coverage comes from the coverage role, its report read as lcov or Cobertura', () => {
   const manifest = (report) =>
     validManifest.replace('  ui: [390, 1280]', `  ui: [390, 1280]\n  coverage: { command: ./coverage, report: ${report} }`);

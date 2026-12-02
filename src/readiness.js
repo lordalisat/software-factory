@@ -5,7 +5,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { programOf } from './commands.js';
 import { ghIn } from './gh.js';
 import { MANIFEST, readManifest, sectionValid, validate } from './manifest.js';
@@ -257,11 +257,25 @@ function testFiles(dir) {
       else if (TEST_FILE.test(entry.name)) files.push(relative(dir, path));
     }
   })(dir);
-  return files.sort().map((path) => ({
-    path,
-    kind: /e2e|end-to-end|playwright|cypress/i.test(path) ? 'end-to-end' : /integration/i.test(path) ? 'integration' : 'unit',
-    count: (readFileSync(join(dir, path), 'utf8').match(TEST_CASE) ?? []).length,
-  }));
+  return files.sort().map((path) => {
+    const text = readFileSync(join(dir, path), 'utf8');
+    const integration = /integration/i.test(path) || (path.endsWith('.cs') && (text.includes('WebApplicationFactory') || hostsTheApp(dir, path)));
+    return {
+      path,
+      kind: /e2e|end-to-end|playwright|cypress/i.test(path) ? 'end-to-end' : integration ? 'integration' : 'unit',
+      count: (text.match(TEST_CASE) ?? []).length,
+    };
+  });
+}
+
+/** Whether the .NET project a test file is in (the nearest .csproj above it) references Microsoft.AspNetCore.Mvc.Testing. */
+function hostsTheApp(dir, path) {
+  for (let folder = dirname(join(dir, path)); folder.startsWith(dir); folder = dirname(folder)) {
+    const project = readdirSync(folder).find((f) => f.endsWith('.csproj'));
+    if (project) return read(join(folder, project)).includes('Microsoft.AspNetCore.Mvc.Testing');
+    if (folder === dir) break;
+  }
+  return false;
 }
 
 /** Whether a CI config runs check: the factory's workflow, which runs the run contract's check, or one naming it. */
