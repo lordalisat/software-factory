@@ -40,7 +40,7 @@ function repo({ worktrees = [], branches = [], main = {}, manifest = validManife
       return [
         `worktree ${top}\nHEAD abc\nbranch refs/heads/${mainBranch}\n`,
         ...worktrees.map((w) =>
-          [`worktree ${at(w.branch)}`, 'HEAD def', `branch refs/heads/${w.branch}`, ...(w.locked ? [`locked ${w.locked}`] : []),
+          [`worktree ${at(w.branch)}`, 'HEAD def', `branch refs/heads/${w.branch}`, ...(w.locked === undefined ? [] : [w.locked ? `locked ${w.locked}` : 'locked']),
             ...(w.missing ? ['prunable gitdir file points to non-existent location'] : [])].join('\n') + '\n'),
       ].join('\n');
     }
@@ -98,4 +98,135 @@ test('a worktree whose branch is merged into the default branch is removed with 
   assert.deepEqual(r.ran, [`./serve stop (in ${r.at('feature')})`]);
   assert.deepEqual(r.changes, ['fetch --prune origin', `worktree remove ${r.at('feature')}`, 'branch -D feature', 'worktree prune', 'merge --ff-only origin/main']);
   assert.match(out, /^removed: worktree \.claude\/worktrees\/feature and branch feature \(merged into origin\/main\), after \.\/serve stop$/m);
+});
+
+test('a squash- or rebase-merged branch counts as merged through its merged PR, at the branch tip', () => {
+  const r = repo({ worktrees: [{ branch: 'squashed', merged: 'pr' }, { branch: 'more', merged: 'pr-then-more' }] });
+
+  const { out } = cleanUpIn(r);
+
+  assert.match(out, /^removed: worktree \.claude\/worktrees\/squashed and branch squashed \(PR #7 merged\), after \.\/serve stop$/m);
+  assert.match(out, /^kept: worktree \.claude\/worktrees\/more \(branch more\): PR #7 merged, but the branch has commits after it$/m);
+  assert.ok(!r.changes.some((c) => c.includes('more')), r.changes.join('\n'));
+});
+
+test('a merged worktree that is locked or has uncommitted changes is kept, with the reason, and nothing runs in it', () => {
+  const r = repo({ worktrees: [{ branch: 'live', merged: 'ancestor', locked: 'claude agent' }, { branch: 'dirty', merged: 'ancestor', dirty: true }, { branch: 'wip', merged: false }] });
+
+  const { status, out } = cleanUpIn(r);
+
+  assert.equal(status, 0, out);
+  assert.match(out, /^kept: worktree \.claude\/worktrees\/live \(branch live\): merged into origin\/main, but locked \(claude agent\), likely a running session$/m);
+  assert.match(out, /^kept: worktree \.claude\/worktrees\/dirty \(branch dirty\): merged into origin\/main, but has uncommitted changes$/m);
+  assert.match(out, /^kept: worktree \.claude\/worktrees\/wip \(branch wip\): not merged$/m);
+  assert.deepEqual(r.ran, []);
+  assert.deepEqual(r.changes, ['fetch --prune origin', 'worktree prune', 'merge --ff-only origin/main']);
+});
+
+test('the worktree clean-up runs from is kept, even when merged, and the sweep runs from any checkout', () => {
+  const r = repo({ worktrees: [{ branch: 'here', merged: 'ancestor' }] });
+
+  const { out } = cleanUpIn(r, [], r.at('here'));
+
+  assert.match(out, /^kept: worktree \.claude\/worktrees\/here \(branch here\): merged into origin\/main, but it's this checkout: leave it, then run factory clean-up from the main checkout$/m);
+  assert.ok(r.changes.includes('worktree prune'), 'it sweeps from the main checkout');
+});
+
+test('local branches gone on origin are deleted when merged, and kept when not', () => {
+  const r = repo({ branches: [{ name: 'old', gone: true, merged: 'pr' }, { name: 'lost', gone: true, merged: false }, { name: 'local', gone: false, merged: 'ancestor' }] });
+
+  const { out } = cleanUpIn(r);
+
+  assert.match(out, /^deleted: branch old \(gone on origin, PR #7 merged\)$/m);
+  assert.match(out, /^kept: branch lost: gone on origin, but not merged$/m);
+  assert.ok(r.changes.includes('branch -D old'));
+  assert.ok(!r.changes.some((c) => /lost|local/.test(c)), r.changes.join('\n'));
+});
+
+test('a worktree whose folder is gone is pruned and reported, as what it served may still run', () => {
+  const r = repo({ worktrees: [{ branch: 'gone', merged: 'ancestor', missing: true }] });
+
+  const { out } = cleanUpIn(r);
+
+  assert.match(out, /^pruned: worktree \.claude\/worktrees\/gone \(branch gone\), whose folder is gone; anything it served may still run/m);
+  assert.deepEqual(r.ran, []);
+});
+
+test('the default branch is fast-forwarded only when the main checkout is on it and clean; otherwise it says why', () => {
+  for (const [main, why] of [
+    [{ branch: 'other' }, 'the main checkout is on other, not main'],
+    [{ dirty: true }, 'main has uncommitted changes in the main checkout'],
+    [{ diverged: true }, 'fatal: Not possible to fast-forward, aborting.'],
+  ]) {
+    const r = repo({ main });
+    const { out } = cleanUpIn(r);
+    assert.ok(out.includes(`\nnot fast-forwarded: ${why}\n`), out);
+  }
+  assert.match(cleanUpIn(repo()).out, /^fast-forwarded: main to origin\/main$/m);
+});
+
+test('-n prints the plan and changes nothing', () => {
+  const r = repo({ worktrees: [{ branch: 'feature', merged: 'ancestor' }, { branch: 'live', merged: 'pr', locked: '' }], branches: [{ name: 'old', gone: true, merged: 'ancestor' }] });
+
+  const { status, out } = cleanUpIn(r, ['-n']);
+
+  assert.equal(status, 0, out);
+  assert.deepEqual(r.changes, []);
+  assert.deepEqual(r.ran, []);
+  assert.equal(out, `clean-up -n: ${r.top}
+not fetched: -n changes nothing, so this plan is against origin as last fetched
+would remove: worktree .claude/worktrees/feature and branch feature (merged into origin/main), after ./serve stop
+kept: worktree .claude/worktrees/live (branch live): PR #7 merged, but locked, likely a running session
+would delete: branch old (gone on origin, merged into origin/main)
+would fast-forward: main to origin/main
+`);
+});
+
+test('a worktree whose serve-stop fails is kept, and clean-up exits 1', () => {
+  const r = repo({ worktrees: [{ branch: 'feature', merged: 'ancestor' }] });
+  r.run = () => ({ status: 3, stderr: 'no such process group\n' });
+
+  const { status, out } = cleanUpIn(r);
+
+  assert.equal(status, 1);
+  assert.match(out, /^kept: worktree \.claude\/worktrees\/feature \(branch feature\): \.\/serve stop exited 3 \(no such process group\), so what it served may still run$/m);
+  assert.ok(!r.changes.some((c) => c.startsWith('worktree remove')));
+});
+
+test('a project that serves nothing removes merged worktrees without running anything', () => {
+  const r = repo({ worktrees: [{ branch: 'feature', merged: 'ancestor' }], manifest: validManifest.replace('  serve: ./serve\n  serve-stop: ./serve stop\n', '').replace('ui: [390, 1280]', 'ui: []') });
+
+  const { out } = cleanUpIn(r);
+
+  assert.deepEqual(r.ran, []);
+  assert.match(out, /^removed: worktree \.claude\/worktrees\/feature and branch feature \(merged into origin\/main\)$/m);
+});
+
+test('--session runs serve-stop in this checkout and leaves scratch files to the skill', () => {
+  const r = repo({ worktrees: [{ branch: 'feature', merged: false }] });
+
+  const { status, out } = cleanUpIn(r, ['--session'], r.at('feature'));
+
+  assert.equal(status, 0, out);
+  assert.deepEqual(r.ran, [`./serve stop (in ${r.at('feature')})`]);
+  assert.deepEqual(r.changes, []);
+  assert.match(out, /^stopped: \.\/serve stop$/m);
+  assert.match(out, /^scratch files: .*the clean-up skill removes/m);
+});
+
+test('--session with -n only says what it would run, and fails when serve-stop does', () => {
+  const r = repo();
+  assert.match(cleanUpIn(r, ['--session', '-n']).out, /^would run: \.\/serve stop$/m);
+  assert.deepEqual(r.ran, []);
+
+  r.run = () => ({ status: 1, stderr: '' });
+  const { status, out } = cleanUpIn(r, ['--session']);
+  assert.equal(status, 1);
+  assert.match(out, /\.\/serve stop exited 1; what serve started may still run/);
+});
+
+test('an unknown argument prints the usage and exits 2', () => {
+  const { status, out } = cleanUpIn(repo(), ['--force']);
+  assert.equal(status, 2);
+  assert.match(out, /usage: factory clean-up \[--session\] \[-n\]/);
 });
