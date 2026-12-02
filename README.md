@@ -28,7 +28,9 @@ flowchart TD
     end
 
     close --> openpr["open-pr<br/>evidence from the checkpoint"]
-    openpr --> babysit["babysit<br/>failing checks, conflicts, review comments"]
+    openpr --> babysit["babysit<br/>a failing check, the branch behind, a review comment"]
+    babysit -- "fix, rerun the before-PR checkpoint,<br/>push, update the evidence" --> babysit
+    babysit -- "a design, spec or scope question" --> you(["Asks you"])
     babysit --> merged(["Merged<br/>CI requires the doctor and check"])
     merged -. next batch .-> batch
     merged -. retro .-> findings["Findings to the project,<br/>or as issues on this repo"]
