@@ -281,12 +281,19 @@ function writeAgentsFile(cwd, template) {
   return true;
 }
 
-/** The project's hook JSON `mine` with each SessionStart hook group of the adapter's `theirs` it lacks. */
+/**
+ * The project's hook JSON `mine` with each SessionStart hook group of the adapter's `theirs` it lacks, in place of
+ * the groups an earlier release's adapter added: those that run the factory's doctor with another command.
+ */
 function mergeHooks(mine, theirs) {
   const settings = JSON.parse(mine);
   const commands = (groups) => (groups ?? []).flatMap((g) => g.hooks.map((h) => h.command));
+  const factory = (command) => command.includes('lordalisat/software-factory') && command.includes('doctor --session-start');
   settings.hooks ??= {};
   for (const [event, groups] of Object.entries(JSON.parse(theirs).hooks)) {
+    const shipped = commands(groups);
+    const earlier = (g) => commands([g]).some((c) => factory(c) && !shipped.includes(c));
+    if (settings.hooks[event]) settings.hooks[event] = settings.hooks[event].filter((g) => !earlier(g));
     const have = commands(settings.hooks[event]);
     const add = groups.filter((g) => !commands([g]).every((c) => have.includes(c)));
     if (add.length) settings.hooks[event] = [...(settings.hooks[event] ?? []), ...add];

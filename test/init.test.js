@@ -230,6 +230,17 @@ test("init merges its session hook into the project's own Claude Code settings, 
   assert.deepEqual(settings.hooks, JSON.parse(read(release.root, 'adapters/claude-code/settings.json')).hooks);
 });
 
+test("init replaces an earlier release's session hook in the project's settings, keeping the project's own hooks", async () => {
+  const hook = (command) => ({ hooks: [{ type: 'command', command }] });
+  const earlier = hook('cd "$CLAUDE_PROJECT_DIR" && npx -y --allow-git=root "github:lordalisat/software-factory#v$(sed -n \'s/^factory: *//p\' factory.yaml)" doctor --session-start');
+  const dir = fresh({ '.claude/settings.json': JSON.stringify({ hooks: { SessionStart: [hook('echo ours'), earlier] } }) });
+
+  await runInit(dir);
+
+  const shipped = JSON.parse(read(release.root, 'adapters/claude-code/settings.json')).hooks.SessionStart;
+  assert.deepEqual(JSON.parse(read(dir, '.claude/settings.json')).hooks.SessionStart, [hook('echo ours'), ...shipped]);
+});
+
 test("init adds the restore to a devcontainer's own post-create step", async () => {
   const dir = fresh({ '.devcontainer/devcontainer.json': JSON.stringify({ image: 'x', postCreateCommand: 'npm ci' }) });
 
