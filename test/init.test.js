@@ -105,6 +105,35 @@ test('init keeps a manifest the project has, and refuses one pinning another rel
   assert.deepEqual(calls, []);
 });
 
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+
+test('with --ref <sha>, init pins the factory to that commit: the manifest, and the owned skills locked at it, and the doctor passes', async () => {
+  const dir = fresh();
+
+  const { status, out, err, calls } = await runInit(dir, ['--ref', SHA]);
+
+  assert.equal(status, 0, out + err);
+  assert.match(read(dir, 'factory.yaml'), new RegExp(`^factory: ${SHA}\n`));
+  const lock = JSON.parse(read(dir, 'skills-lock.json')).skills;
+  assert.equal(lock.build.ref, SHA);
+  assert.ok(calls.some(({ args }) => args.includes(`lordalisat/software-factory@${SHA}`)));
+  assert.deepEqual(doctor(dir).filter((r) => !['pass', 'skip'].includes(r.status)), []);
+});
+
+test("init refuses a --ref that isn't a full commit sha, and keeps a manifest pinning that commit", async () => {
+  const short = await runInit(fresh(), ['--ref', 'main']);
+  assert.equal(short.status, 2);
+  assert.match(short.err, /--ref takes a full commit sha/);
+
+  const dir = fresh();
+  await runInit(dir, ['--ref', SHA]);
+  const again = await runInit(dir, ['--ref', SHA]);
+  assert.equal(again.status, 0, again.err);
+  const other = await runInit(dir);
+  assert.equal(other.status, 1);
+  assert.match(other.err, new RegExp(`factory\\.yaml pins factory ${SHA}, not ${release.ref.slice(1)}`));
+});
+
 test('init installs every skill the release pins for the pack, for each listed agent, with the skills CLI', async () => {
   const dir = fresh();
 

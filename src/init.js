@@ -12,11 +12,11 @@ import { gitIn } from './git.js';
 import { AGENT_NAMES, agentProgram } from './headless.js';
 import { MANIFEST, readManifest } from './manifest.js';
 import { questionProblems, setupStep } from './packs.js';
-import { thisRelease } from './release.js';
+import { atCommit, COMMIT, pinOf, thisRelease } from './release.js';
 import { pinsFor, SKILLS_CLI } from './skills.js';
 import { detectStack, STACK_SCRIPTS, stackScript } from './stacks.js';
 
-export const USAGE = `usage: factory init [--pack <pack>] [--agents <agent>,…] [-- <the pack's setup step's arguments>]`;
+export const USAGE = `usage: factory init [--pack <pack>] [--agents <agent>,…] [--ref <commit sha>] [-- <the pack's setup step's arguments>]`;
 
 /** Each agent's adapter files: `[source in the release, target in the project]`. JSON ones are merged into the project's own. */
 export const ADAPTERS = {
@@ -65,21 +65,24 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
   const [own, setupArgs] = split < 0 ? [args, []] : [args.slice(0, split), args.slice(split + 1)];
   const flags = {};
   for (let i = 0; i < own.length; i += 2) {
-    if (!['--pack', '--agents'].includes(own[i]) || own[i + 1] === undefined) return fail(err, USAGE, 2);
+    if (!['--pack', '--agents', '--ref'].includes(own[i]) || own[i + 1] === undefined) return fail(err, USAGE, 2);
     flags[own[i].slice(2)] = own[i + 1];
   }
+  const { ref, ...choices } = flags;
+  if (ref !== undefined && !COMMIT.test(ref)) return fail(err, `--ref takes a full commit sha of the factory, not ${ref}`, 2);
+  if (ref) release = atCommit(release, ref);
 
   let asked = 0;
   const prompt = interactive && ask ? (text) => (asked++, ask(text)) : undefined;
   const kept = existsSync(join(cwd, MANIFEST));
   if (prompt && !kept) {
     const packs = Object.keys(release.packs);
-    if (!flags.pack && packs.length > 1) flags.pack = await choose(prompt, out, { flag: 'pack', about: "the pack, the skills that write the project's specs and fill the factory's roles", choices: packs });
-    if (!flags.agents) flags.agents = (await chooseAgents(prompt, out, onPath)).join(',');
+    if (!choices.pack && packs.length > 1) choices.pack = await choose(prompt, out, { flag: 'pack', about: "the pack, the skills that write the project's specs and fill the factory's roles", choices: packs });
+    if (!choices.agents) choices.agents = (await chooseAgents(prompt, out, onPath)).join(',');
   }
 
   const stack = detectStack(cwd);
-  const manifest = manifestFor(cwd, flags, release, stack);
+  const manifest = manifestFor(cwd, choices, release, stack);
   if (manifest.problem) return fail(err, manifest.problem, manifest.code);
   const { pack, agents } = manifest;
   const clashes = ownSkillClashes(git, pinsFor(pack, release));
@@ -99,7 +102,7 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
     }
   }
   if (asked) {
-    out(summary({ pack, agents, kept, setupArgs, questions: release.packs[pack].questions }));
+    out(summary({ pack, agents, kept, ref, setupArgs, questions: release.packs[pack].questions }));
     if (!(await goOn(prompt))) return fail(err, 'init stopped; it wrote nothing');
   }
   const has = (path) => existsSync(join(cwd, path));
@@ -178,11 +181,11 @@ export function writeIn(cwd, path, text) {
 
 /**
  * The project's pack and agents, and the manifest's text when init writes it: `{ pack, agents, text? }`,
- * or `{ problem, code }`. A manifest the project has is kept, but must pin this release. A `stack` init scaffolds
+ * or `{ problem, code }`. A manifest the project has is kept, but must pin this release (or the commit init runs from). A `stack` init scaffolds
  * for brings a seed and a UI, reviewed at a phone's and a desktop's width.
  */
 function manifestFor(cwd, flags, release, stack) {
-  const version = release.ref.slice(1);
+  const version = pinOf(release);
   if (existsSync(join(cwd, MANIFEST))) {
     const { manifest, problem } = readManifest(cwd);
     if (problem) return { problem: `${problem.message}; ${problem.fix}`, code: 1 };
@@ -361,7 +364,7 @@ async function goOn(prompt) {
 }
 
 /** The choices init made, on one screen, with the command that makes them without asking. */
-function summary({ pack, agents, kept, setupArgs, questions }) {
+function summary({ pack, agents, kept, ref, setupArgs, questions }) {
   const value = (flag) => {
     const at = setupArgs.findIndex((arg) => arg === `--${flag}` || arg.startsWith(`--${flag}=`));
     return setupArgs[at].includes('=') ? setupArgs[at].split('=').slice(1).join('=') : setupArgs[at + 1];
@@ -369,7 +372,7 @@ function summary({ pack, agents, kept, setupArgs, questions }) {
   const rows = [['pack', pack], ['agents', agents.join(', ')], ...questions.map(({ flag }) => [flag, value(flag)])];
   const width = Math.max(...rows.map(([name]) => name.length));
   const quote = (arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`);
-  const command = ['factory', 'init', ...(kept ? [] : ['--pack', pack, '--agents', agents.join(',')]), ...(setupArgs.length ? ['--', ...setupArgs] : [])];
+  const command = ['factory', 'init', ...(kept ? [] : ['--pack', pack, '--agents', agents.join(',')]), ...(ref ? ['--ref', ref] : []), ...(setupArgs.length ? ['--', ...setupArgs] : [])];
   return `
 init will set this project up with:
 ${rows.map(([name, v]) => `  ${name.padEnd(width)}  ${v}\n`).join('')}${kept ? `  (the pack and agents are ${MANIFEST}'s)\n` : ''}

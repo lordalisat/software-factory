@@ -144,7 +144,9 @@ export function skillsCli({ status = 0, release = thisRelease() } = {}) {
         mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, 'SKILL.md'), `---\nname: ${pin.name}\n---\n`);
       }
-      lock.skills[pin.name] = { ...lockEntry(pin), computedHash: folderHash(folder) };
+      // An owned skill is locked at the ref it was added from, as `source@ref`.
+      const ref = pin.ref && args[3].split('@')[1];
+      lock.skills[pin.name] = { ...lockEntry(pin), ...(ref && { ref }), computedHash: folderHash(folder) };
       if (existsSync(join(cwd, '.claude')) && !existsSync(join(cwd, '.claude', 'skills', pin.name))) {
         mkdirSync(join(cwd, '.claude', 'skills'), { recursive: true });
         symlinkSync(join('..', '..', '.agents', 'skills', pin.name), join(cwd, '.claude', 'skills', pin.name));

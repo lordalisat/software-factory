@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { gitIn } from './git.js';
 import { programOf, whyNotRunnable } from './commands.js';
 import { questionProblems, roleProblems, setupProblems } from './packs.js';
-import { thisRelease } from './release.js';
+import { atCommit, COMMIT, refOf, thisRelease } from './release.js';
 import { shadowingProblems } from './shadowing.js';
 import { hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock } from './skills.js';
 import { COMMAND_KEYS, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
@@ -50,11 +50,13 @@ export function doctorCommand(args, { cwd, env, out, git, release }) {
  * each `{ rule, status: 'pass' | 'fail' | 'warn' | 'skip' | 'excused', problems }`.
  * A warning never fails the doctor. `home` is the home folder that holds the personal skills folders,
  * `release` is the release to verify against (release.js), and `git(args)` returns git's stdout in `dir`.
+ * A manifest that pins a commit runs the doctor from that commit, so the release's ref is that commit.
  */
 export function doctor(dir, { home = homedir(), release = thisRelease(), git = gitIn(dir) } = {}) {
   const { manifest, problem } = readManifest(dir);
   if (problem) return [result('manifest', [problem]), skip('manifest schema'), ...RULES.map(({ rule }) => skip(rule))];
 
+  if (COMMIT.test(manifest?.factory)) release = atCommit(release, manifest.factory);
   const schemaProblems = validate(manifest, release);
   const valid = (section) => sectionValid(schemaProblems, section);
   const own = valid('skills') ? (manifest.skills ?? []) : [];
@@ -174,7 +176,7 @@ function defaultBranchExceptions(dir, git) {
  * The doctor runs at the release the manifest pins, so the templates it ships are the pinned release's.
  */
 function workflowProblems(version, dir, release) {
-  const at = `the factory at v${version}`;
+  const at = `the factory at ${refOf(version)}`;
   return Object.entries(release.workflows).flatMap(([path, { template, text }]) => {
     let copy;
     try {
