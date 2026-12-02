@@ -76,6 +76,14 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
   const manifest = manifestFor(cwd, flags, release, stack);
   if (manifest.problem) return fail(err, manifest.problem, manifest.code);
   const { pack, agents } = manifest;
+  const clashes = ownSkillClashes(git, pinsFor(pack, release));
+  if (clashes.length) {
+    return fail(
+      err,
+      `init stopped, having written nothing: the project commits skills of its own named like ones the release pins, which installing would replace: ${clashes.join(', ')}. ` +
+        "For each, rename the project's skill, its folder and the name: in its SKILL.md, then run factory init again",
+    );
+  }
   const given = (flag) => setupArgs.some((arg) => arg === `--${flag}` || arg.startsWith(`--${flag}=`));
   if (prompt) {
     const [malformed] = questionProblems(release.packs[pack]);
@@ -212,6 +220,21 @@ function installs(pins) {
     }
   }
   return [...groups.values(), ...renamed];
+}
+
+/**
+ * The folders under .claude/skills and .agents/skills, of skills named like one of `pins`, that hold files git
+ * tracks: the project's own skills, which installing the pins would replace. Outside a git repo there are none.
+ */
+function ownSkillClashes(git, pins) {
+  const folders = pins.flatMap(({ name }) => [`.claude/skills/${name}`, `.agents/skills/${name}`]);
+  let tracked;
+  try {
+    tracked = git(['ls-files', '--', ...folders]).split('\n').filter(Boolean);
+  } catch {
+    return [];
+  }
+  return folders.filter((folder) => tracked.some((file) => file.startsWith(`${folder}/`)));
 }
 
 /** Add each of `lines` the project's .gitignore lacks. */

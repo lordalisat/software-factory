@@ -230,6 +230,24 @@ test('init stops when the skills CLI fails, naming the command', async () => {
   assert.match(err, /^npx --yes skills@1\.9\.0 add .* exited 1/m);
 });
 
+test("init stops, having written nothing, when the project commits a skill of its own named like one the release pins", async () => {
+  const dir = fresh({ '.claude/skills/clean-up/SKILL.md': '---\nname: clean-up\n---\nOurs.\n' });
+  const git = (args) => {
+    if (args[0] !== 'ls-files') return notARepo();
+    const tracked = ['.claude/skills/clean-up/SKILL.md', 'src/app.js'];
+    return tracked.filter((file) => args.slice(args.indexOf('--') + 1).some((path) => file.startsWith(`${path}/`))).map((f) => `${f}\n`).join('');
+  };
+
+  const { status, err, calls } = await runInit(dir, [], skillsCli(), { git });
+
+  assert.equal(status, 1);
+  assert.match(err, /\.claude\/skills\/clean-up/);
+  assert.match(err, /rename the project's skill, its folder and the name: in its SKILL\.md, then run factory init again/);
+  assert.deepEqual(calls, []);
+  assert.equal(read(dir, '.claude/skills/clean-up/SKILL.md'), '---\nname: clean-up\n---\nOurs.\n');
+  for (const path of ['factory.yaml', 'AGENTS.md', '.gitignore']) assert.ok(!existsSync(join(dir, path)), path);
+});
+
 test('init refuses an unknown agent or pack', async () => {
   assert.match((await runInit(fresh(), ['--agents', 'cursor'])).err, /cursor is not a supported agent; the agents are claude-code, codex, opencode, pi/);
   assert.match((await runInit(fresh(), ['--pack', 'openspec'])).err, /openspec is not a pack in this release; the packs are pocock/);

@@ -57,6 +57,8 @@ It writes, and keeps any of these the project already has:
 
 It then prints the commands for the upgrade token secret and the ruleset, without running them, and ends with the doctor. It's safe to run again.
 
+If the project commits a skill of its own under `.claude/skills/` or `.agents/skills/` with the name of one the release pins, such as `clean-up`, init stops before writing anything and names it: rename the project's skill, its folder and the `name:` in its `SKILL.md`, then run init again.
+
 Instead of running it yourself, you can let your agent do this and steps 3 to 5: init installs the `setup-factory` skill, so once it has run, ask the agent to set up the factory. The skill asks for the release, pack, agents and tracker, reruns init, fits the run contract with you, and applies the secret and the ruleset only when you say yes.
 
 For example, Chores already keeps its specs and tickets as markdown under `.scratch/`, so it uses `--tracker markdown` and keeps its own `docs/agents/issue-tracker.md`. Its existing `AGENTS.md` listed the steps before a PR; after init, remove that checklist and leave the line saying to finish with `open-pr`.
