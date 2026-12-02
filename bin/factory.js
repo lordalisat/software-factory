@@ -3,6 +3,7 @@
 import { createInterface } from 'node:readline/promises';
 import { beforePr } from '../src/before-pr.js';
 import { cleanUp } from '../src/clean-up.js';
+import { dev } from '../src/dev.js';
 import { doctorCommand } from '../src/doctor.js';
 import { init } from '../src/init.js';
 import { AXES, reviewCommand } from '../src/review.js';
@@ -42,6 +43,9 @@ commands:
                      a locked or dirty one, saying why; delete merged branches gone on origin; prune; fast-forward the
                      default branch when it's checked out and clean; never deletes unmerged work or kills a process;
                      --session only runs run.serve-stop in this checkout; -n prints the plan and changes nothing
+  dev <command>…     run a command in the project's devcontainer, starting it when it isn't running; from a worktree, in
+                     the main checkout's container (found by its devcontainer.local_folder label), in the worktree's
+                     folder there; with Podman, it maps the container's user to yours and builds without BuildKit
   find-shadowed <skill>…
                      name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
@@ -65,7 +69,7 @@ commands:
                      it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
                      --quick runs none of them`;
 
-const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'clean-up': cleanUp, 'find-shadowed': findShadowed, review: reviewCommand, run, answer, retro, readiness: readinessCommand };
+const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'clean-up': cleanUp, dev, 'find-shadowed': findShadowed, review: reviewCommand, run, answer, retro, readiness: readinessCommand };
 
 const [command, ...args] = process.argv.slice(2);
 /** Ask the person at the terminal `prompt`, resolving to their answer; Ctrl-C or Ctrl-D stops the command. */

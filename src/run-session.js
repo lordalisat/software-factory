@@ -13,6 +13,20 @@ export const DEVCONTAINER_CLI = '@devcontainers/cli@0.72.0';
 /** The container runtimes a run takes, the first installed. */
 const RUNTIMES = ['podman', 'docker'];
 
+/** What to do when no container runtime is installed. */
+export const NO_RUNTIME = `no container runtime: install ${RUNTIMES.join(' or ')}`;
+
+/**
+ * The container runtime installed, the first of RUNTIMES: `{ runtime, podman }`, where `podman` says it's Podman,
+ * as a `docker` that is Podman is too; undefined when there's none. `exec` has spawnSync's shape.
+ */
+export function containerRuntime({ exec, env }) {
+  for (const runtime of RUNTIMES) {
+    const { error, stdout = '' } = exec(runtime, ['--version'], { env });
+    if (!error) return { runtime, podman: /podman/i.test(`${runtime} ${stdout}`) };
+  }
+}
+
 /** The credentials a run needs, each with how to get it. */
 const CREDENTIALS = {
   FACTORY_GITHUB_TOKEN:
@@ -68,8 +82,8 @@ function preconditions(project, { env, doctor, exec }) {
   if (!existsSync(join(project, '.devcontainer', 'devcontainer.json'))) {
     problems.push('the project has no devcontainer: add .devcontainer/devcontainer.json, which restores the pinned skills');
   }
-  const runtime = RUNTIMES.find((program) => !exec(program, ['--version'], { env }).error);
-  if (!runtime) problems.push(`no container runtime: install ${RUNTIMES.join(' or ')}`);
+  const runtime = containerRuntime({ exec, env })?.runtime;
+  if (!runtime) problems.push(NO_RUNTIME);
   return { problems, runtime };
 }
 
