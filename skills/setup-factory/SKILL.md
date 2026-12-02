@@ -13,7 +13,7 @@ description: "Prepare a project for the factory: run factory init with the perso
 
 - **Release**: the version to pin. Offer the latest tag (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
 - **Pack**: how the project writes its specs. Offer the release's packs; v1 has `pocock`.
-- **Agents**: the supported agents people use on this project, from `claude-code`, `codex`, `opencode` and `pi`. All four by default.
+- **Agents**: the supported agents people use on this project, from `claude-code`, `codex`, `opencode` and `pi`. Suggest those whose program is installed (`claude`, `codex`, `opencode`, `pi` on the PATH), as `factory init` does at a terminal.
 - **The pack's setup options**: the `questions` in the pack's `pack.yaml` in the release, each a flag with its choices and default. The Pocock pack's asks for the issue tracker, local markdown files in the repo (the default) or GitHub issues: `--tracker markdown` or `--tracker github`.
 
 A project that already has a `factory.yaml` keeps its own pack and agents; ask only about what it lacks.
