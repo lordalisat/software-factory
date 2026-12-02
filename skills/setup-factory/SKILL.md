@@ -14,7 +14,7 @@ description: "Prepare a project for the factory: run factory init with the perso
 - **Release**: the version to pin. Offer the latest tag (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
 - **Pack**: how the project writes its specs. Offer the release's packs; v1 has `pocock`.
 - **Agents**: the supported agents people use on this project, from `claude-code`, `codex`, `opencode` and `pi`. All four by default.
-- **The pack's setup options**: the Pocock pack's setup step asks for the issue tracker, local markdown files in the repo (the default) or GitHub issues: `--tracker markdown` or `--tracker github`.
+- **The pack's setup options**: the `questions` in the pack's `pack.yaml` in the release, each a flag with its choices and default. The Pocock pack's asks for the issue tracker, local markdown files in the repo (the default) or GitHub issues: `--tracker markdown` or `--tracker github`.
 
 A project that already has a `factory.yaml` keeps its own pack and agents; ask only about what it lacks.
 
@@ -22,7 +22,7 @@ Done when you have each answer.
 
 ## 2. Run `factory init`
 
-Run `factory init --pack <pack> --agents <agent>,<agent> -- <the pack's setup options>`.
+Run `factory init --pack <pack> --agents <agent>,<agent> -- <the pack's setup options>`, with every answer as a flag (without `--pack` and `--agents` when the project has a `factory.yaml`). From your shell it asks nothing; it asks only at a person's terminal.
 
 - **It stops with an error**: show the person the error and its fix, fix what you can with their agreement, and run it again. It's safe to rerun: it keeps the project's own files and merges its hooks into the agents' settings.
 - **It finishes**: it prints two proposals and the doctor's lines. Go on.
