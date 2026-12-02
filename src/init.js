@@ -1,8 +1,8 @@
 // `factory init`: prepare a project for the factory (spec decision 22). It writes the manifest, installs the
 // pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter,
 // adds the CI workflow, the PR template and the devcontainer restore, and gitignores `.factory/`. For a stack it has
-// a template for, it scaffolds the run contract's `./check`, `./serve` and `./seed` (stacks.js). It proposes
-// the ruleset and the upgrade token secret, and applies neither. It ends with the doctor.
+// a template for, it scaffolds the run contract's `./check`, `./serve` and `./seed`, and `./dev` (stacks.js). It
+// proposes the ruleset and the upgrade token secret, and applies neither. It ends with the doctor.
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';

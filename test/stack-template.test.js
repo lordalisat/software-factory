@@ -19,7 +19,7 @@ function scaffolded(overrides = {}, { failing = '' } = {}) {
   mkdirSync(join(dir, 'src/chores-web/node_modules'), { recursive: true });
   const bin = join(dir, '.fake-bin');
   mkdirSync(bin);
-  for (const tool of ['dotnet', 'npm', 'docker', 'sqlite3']) {
+  for (const tool of ['dotnet', 'npm', 'docker', 'sqlite3', 'npx']) {
     writeFileSync(
       join(bin, tool),
       `#!/bin/sh
@@ -132,4 +132,34 @@ test('seed lists its states, and runs one on the database serve started', () => 
 
 test('seed with no states yet says how to add one', () => {
   assert.match(scaffolded().run('seed').stdout, /none yet: add one as seeds\/<state>\.sql/);
+});
+
+// The scripts run themselves through ./dev only on the host; inside a container they'd run as they are.
+const inContainer = existsSync('/.dockerenv') || existsSync('/run/.containerenv');
+
+test('on the host, check, serve and seed run themselves in the devcontainer through ./dev, with their arguments', { skip: inContainer && 'in a container' }, () => {
+  const { dir, run } = scaffolded();
+  mkdirSync(join(dir, '.devcontainer'));
+  writeFileSync(join(dir, '.devcontainer/devcontainer.json'), '{}');
+  writeFileSync(join(dir, 'dev'), `#!/bin/sh\necho "dev $*" >> "${dir}/calls"\n`, { mode: 0o755 });
+
+  for (const [script, ...args] of [['check', '--one', 'Chores.Tests'], ['serve', 'stop'], ['seed', 'many']]) {
+    const { status, calls } = run(script, ...args);
+    assert.equal(status, 0);
+    assert.equal(calls.at(-1), `dev ./${script} ${args.join(' ')}`);
+  }
+  assert.ok(!readFileSync(join(dir, 'calls'), 'utf8').includes('dotnet'), 'nothing ran on the host');
+});
+
+test('dev runs factory dev at the release factory.yaml pins: its tag for a version, the commit itself for a sha', () => {
+  const sha = '0123456789abcdef0123456789abcdef01234567';
+  for (const [pin, ref] of [['0.2.0', 'v0.2.0'], [sha, sha]]) {
+    const { dir, run } = scaffolded();
+    writeFileSync(join(dir, 'factory.yaml'), `factory: ${pin}\npack: pocock\n`);
+
+    const { status, calls } = run('dev', './check', '--one', 'x');
+
+    assert.equal(status, 0);
+    assert.equal(calls.at(-1).replace(/ \[.*$/, ''), `npx -y --allow-git=root github:lordalisat/software-factory#${ref} dev ./check --one x`);
+  }
 });

@@ -415,13 +415,13 @@ function dotnetReact(files = {}) {
   return dir;
 }
 
-test('on a fresh .NET + React repo, init scaffolds check, serve and seed from the stack template, and the doctor passes', async () => {
+test('on a fresh .NET + React repo, init scaffolds check, serve, seed and dev from the stack template, and the doctor passes', async () => {
   const dir = dotnetReact();
 
   const { status, out } = await runInit(dir);
 
   assert.equal(status, 0, out);
-  for (const script of ['check', 'serve', 'seed']) {
+  for (const script of ['check', 'serve', 'seed', 'dev']) {
     assert.ok(statSync(join(dir, script)).mode & 0o100, `${script} is executable`);
     assert.doesNotMatch(read(dir, script), /\{\{/, `${script} has every blank filled`);
   }

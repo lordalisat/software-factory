@@ -4,6 +4,8 @@
 # State and logs: .factory/serve/.
 set -euo pipefail
 cd "$(dirname "$0")"
+# On the host, run in the project's devcontainer instead, which has the toolchain: ./dev runs this script there.
+if [ -f .devcontainer/devcontainer.json ] && [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ]; then exec ./dev "./$(basename "$0")" "$@"; fi
 # The ASP.NET Core project's folder.
 api="{{api}}"
 # The React app's folder.
