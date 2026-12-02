@@ -34,7 +34,7 @@
       "ref": "v0.2.0-rc.3",
       "sourceType": "github",
       "skillPath": "packs/pocock/skills/close-batch/SKILL.md",
-      "computedHash": "95ff9eac5ce5d579444e48d0e78929a933d615f52d6a839a0d6849830c54435a"
+      "computedHash": "98b40fca4c45337bedd7142ce22bc43520bd35761827feb62865107a28e33fec"
     },
     "code-review": {
       "source": "lordalisat/software-factory",

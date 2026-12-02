@@ -14,7 +14,7 @@ node <this skill's folder>/close.js .scratch/search/issues/03-filters.md .scratc
 node <this skill's folder>/close.js '#12' '#14'
 ```
 
-- **Markdown tickets**: it sets each ticket's `Status:` line to `resolved` (adding one under the title if there's none) and prints each path.
+- **Markdown tickets**: it sets each ticket's `Status:` line to `resolved` (adding one under the title if there's none), ticks its acceptance checkboxes (`- [ ]` → `- [x]`), and prints each path. A ticket whose criteria the batch didn't all meet isn't resolved: leave it out of the batch you close, and say so.
 - **GitHub issues**: it changes no files and prints `Closes #N` for each, so GitHub closes them when the PR merges into the default branch.
 
 Commit the changed tickets on the batch's branch, with the batch's work. Return what it printed, unchanged: those are the PR's closing lines, and `open-pr` copies them into the PR body.

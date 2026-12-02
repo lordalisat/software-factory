@@ -310,6 +310,18 @@ const close = (dir, ...batch) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
+test("close ticks each resolved markdown ticket's acceptance checkboxes, leaving other text alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'close-'));
+  writeFileSync(join(dir, '01-a.md'), '# 01: A\n\nStatus: ready-for-agent\n\n## Acceptance criteria\n\n- [ ] one\n  - [ ] nested\n- [x] two\n* [ ] three\n\nNot a box: - [ ] inline.\n');
+
+  close(dir, '01-a.md');
+
+  assert.equal(
+    readFileSync(join(dir, '01-a.md'), 'utf8'),
+    '# 01: A\n\nStatus: resolved\n\n## Acceptance criteria\n\n- [x] one\n  - [x] nested\n- [x] two\n* [x] three\n\nNot a box: - [ ] inline.\n',
+  );
+});
+
 test("close marks the batch's markdown tickets resolved and returns their paths", () => {
   const dir = mkdtempSync(join(tmpdir(), 'close-'));
   mkdirSync(join(dir, 'issues'));
@@ -320,7 +332,7 @@ test("close marks the batch's markdown tickets resolved and returns their paths"
   const out = close(dir, 'issues/01-a.md', 'issues/02-b.md', 'issues/03-c.md');
 
   assert.equal(out, 'issues/01-a.md\nissues/02-b.md\nissues/03-c.md\n');
-  assert.equal(readFileSync(join(dir, 'issues/01-a.md'), 'utf8'), '# 01: A\n\n**Status:** resolved\n\n- [ ] a\n');
+  assert.equal(readFileSync(join(dir, 'issues/01-a.md'), 'utf8'), '# 01: A\n\n**Status:** resolved\n\n- [x] a\n');
   assert.equal(readFileSync(join(dir, 'issues/02-b.md'), 'utf8'), '# 02: B\n\nStatus: resolved\n');
   assert.equal(readFileSync(join(dir, 'issues/03-c.md'), 'utf8'), '# 03: C\n\nStatus: resolved\n\nNo status yet.\n');
 });
