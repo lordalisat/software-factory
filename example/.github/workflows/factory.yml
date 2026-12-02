@@ -32,7 +32,10 @@ jobs:
       - name: factory doctor, at the release factory.yaml pins
         if: ${{ !cancelled() }}
         run: |
-          npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#v$(yq '.factory' factory.yaml)" factory doctor
+          # A release's ref is its tag, v<version>; a commit pin, to try a fix before its release, is its own ref.
+          pin=$(yq '.factory' factory.yaml)
+          case "$pin" in *.*) ref="v$pin" ;; *) ref="$pin" ;; esac
+          npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#$ref" factory doctor
       - name: check, from the run contract
         if: ${{ !cancelled() }}
         run: sh -c "$(yq '.run.check' factory.yaml)"
@@ -73,7 +76,9 @@ jobs:
           esac
       - name: install the factory, at the release factory.yaml pins
         run: |
-          npm install --global --allow-git=root "git+https://github.com/lordalisat/software-factory.git#v$(yq '.factory' factory.yaml)"
+          pin=$(yq '.factory' factory.yaml)
+          case "$pin" in *.*) ref="v$pin" ;; *) ref="$pin" ;; esac
+          npm install --global --allow-git=root "git+https://github.com/lordalisat/software-factory.git#$ref"
       - name: skills restore, frozen to the base branch's skills-lock.json
         env:
           BASE_REF: ${{ github.base_ref }}

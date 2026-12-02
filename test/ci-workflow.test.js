@@ -1,5 +1,7 @@
 import { test } from 'node:test';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { parse, stringify } from 'yaml';
@@ -44,16 +46,43 @@ test('a project without the workflow copy fails, with a fix', () => {
   ]);
 });
 
+const { jobs } = parse(template);
+
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+
+/**
+ * Run a workflow step's script with `factory:` pinned to `pin`, stubbing yq, and each of `stubs` (a program's name
+ * → its shell body); `npx` and `npm` print their arguments. It returns the script's output and what it wrote to
+ * GITHUB_OUTPUT.
+ */
+function runStep(script, pin, stubs = {}) {
+  const bin = mkdtempSync(join(tmpdir(), 'factory-step-'));
+  const programs = { yq: `echo ${pin}`, npx: 'echo "npx $*"', npm: 'echo "npm $*"', ...stubs };
+  for (const [name, body] of Object.entries(programs)) writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  const output = join(bin, 'github-output');
+  writeFileSync(output, '');
+  const { stdout, stderr, status } = spawnSync('sh', ['-c', script], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_OUTPUT: output, GITHUB_REPOSITORY: 'o/p' },
+  });
+  assert.equal(status, 0, stderr);
+  return { stdout, output: readFileSync(output, 'utf8') };
+}
+
+const FACTORY = 'git+https://github.com/lordalisat/software-factory.git';
+const stepRunning = (job, pattern) => jobs[job].steps.find((step) => pattern.test(step.run ?? '')).run;
+
 test('the workflow fetches the public factory at the pinned release with no token, then runs the doctor and the check', () => {
   assert.doesNotMatch(template + upgradeTemplate, /GIT_CONFIG/);
-  assert.match(
-    template,
-    /npx --yes --allow-git=root --package="git\+https:\/\/github\.com\/lordalisat\/software-factory\.git#v\$\(yq '\.factory' factory\.yaml\)" factory doctor/,
-  );
+  const doctor = stepRunning('factory', /factory doctor/);
+  assert.match(runStep(doctor, '0.2.0-rc.3').stdout, new RegExp(`^npx --yes --allow-git=root --package=${FACTORY.replaceAll('.', '\\.').replace('+', '\\+')}#v0\\.2\\.0-rc\\.3 factory doctor$`, 'm'));
   assert.match(template, /sh -c "\$\(yq '\.run\.check' factory\.yaml\)"/);
 });
 
-const { jobs } = parse(template);
+test('both jobs fetch the factory at the commit factory.yaml pins, when it pins one', () => {
+  assert.ok(runStep(stepRunning('factory', /factory doctor/), SHA).stdout.includes(`--package=${FACTORY}#${SHA} factory doctor`));
+  assert.ok(runStep(stepRunning('review', /npm install --global --allow-git/), SHA).stdout.includes(`npm install --global --allow-git=root ${FACTORY}#${SHA}`));
+});
 
 test('the required factory job needs no agent, no API key and no secret', () => {
   const job = stringify(jobs.factory);
@@ -76,11 +105,8 @@ test('the review job runs factory review security and code-review, advisory, pos
 });
 
 test("the review job installs the factory at the release factory.yaml pins, and the reviews' step holds only its API keys and the job token", () => {
-  const install = jobs.review.steps.find((step) => step.run?.includes('npm install --global --allow-git'));
-  assert.match(
-    install.run,
-    /npm install --global --allow-git=root "git\+https:\/\/github\.com\/lordalisat\/software-factory\.git#v\$\(yq '\.factory' factory\.yaml\)"/,
-  );
+  const install = stepRunning('review', /npm install --global --allow-git/);
+  assert.ok(runStep(install, '0.2.0').stdout.includes(`npm install --global --allow-git=root ${FACTORY}#v0.2.0`));
   const reviews = jobs.review.steps.find((step) => step.run?.includes('factory review'));
   assert.deepEqual([...new Set(stringify(reviews).match(/secrets\.\w+/g))], ['secrets.ANTHROPIC_API_KEY', 'secrets.OPENAI_API_KEY']);
   assert.doesNotMatch(reviews.run, /GIT_CONFIG/);
@@ -170,4 +196,23 @@ test('a major version of this repo notes what a project must change, in UPGRADIN
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const notes = readFileSync(new URL('../UPGRADING.md', import.meta.url), 'utf8');
   if (/^[1-9]\d*\.0\.0$/.test(version)) assert.match(notes, new RegExp(`^## v${version.replaceAll('.', '\\.')}$`, 'm'));
+});
+
+/** The upgrade workflow's step that finds the newest release, run with the tags `tags` and the branches that exist. */
+function newestRelease(pin, tags, branches = []) {
+  const step = parse(upgradeTemplate).jobs.upgrade.steps.find((s) => s.id === 'release').run;
+  const git = `printf '${tags.map((t) => `abc\\trefs/tags/${t}\\n`).join('')}'`;
+  const gh = `case "$2" in ${branches.map((b) => `*/branches/${b}) exit 0 ;;`).join(' ')} *) exit 1 ;; esac`;
+  return runStep(step, pin, { git, gh }).output;
+}
+
+test('the upgrade workflow opens the PR to the newest release only when the pin is older', () => {
+  assert.equal(newestRelease('0.1.0', ['v0.1.0', 'v0.2.0', 'v0.3.0-rc.1']), 'newest=v0.2.0\n');
+  assert.equal(newestRelease('0.2.0', ['v0.1.0', 'v0.2.0']), '');
+  assert.equal(newestRelease('0.3.0-rc.1', ['v0.2.0']), '');
+});
+
+test('on a commit pin, the upgrade workflow opens the PR to the newest release, unless its branch exists', () => {
+  assert.equal(newestRelease(SHA, ['v0.1.0', 'v0.2.0']), 'newest=v0.2.0\n');
+  assert.equal(newestRelease(SHA, ['v0.2.0'], ['factory-upgrade/v0.2.0']), '');
 });
