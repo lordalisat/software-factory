@@ -22,12 +22,13 @@ const OPTIONAL = ['experience-review', 'clean-up'];
 
 /**
  * The skills a session of `kind` is expected to invoke, from the pack's `roles`: a planning session the next-batch
- * role's, and a batch's session `build`'s steps (skills/build/SKILL.md).
+ * role's, and a batch's session `build`'s steps and those of the skills it hands on to, `implement-and-review` and
+ * `open-pr`, which runs the close role (skills/build/SKILL.md).
  */
 const expectedSkills = (kind, roles) =>
   (kind === 'plan'
     ? [roles['next-batch']]
-    : ['build', roles['spec-check'], 'spec-review', roles.implement, 'code-review', 'security-review', roles.close, 'open-pr']
+    : ['build', roles['spec-check'], 'spec-review', 'implement-and-review', roles.implement, 'code-review', 'security-review', 'open-pr', roles.close]
   ).filter(Boolean);
 
 /**

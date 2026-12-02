@@ -142,7 +142,7 @@ test('each session lists the skills it invoked against those it was expected to'
   });
   const skills = section(digestOf(dir), 'Skills');
 
-  assert.match(skills, /1\/build: invoked build, spec-review, implement, code-review, grill-me, open-pr; expected but not invoked: security-review, close-batch; not expected: grill-me/);
+  assert.match(skills, /1\/build: invoked build, spec-review, implement, code-review, grill-me, open-pr; expected but not invoked: implement-and-review, security-review, close-batch; not expected: grill-me/);
   assert.match(skills, /plan\/next-batch-1: invoked batch\n/);
 });
 
