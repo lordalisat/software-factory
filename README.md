@@ -20,11 +20,15 @@ flowchart TD
     ready -- not yet --> spec
     ready -- yes --> batch["Next batch<br/>a few tickets that belong together"]
 
-    batch --> implement["Implement, test-first<br/>the pack's implement role"]
-    implement --> checkpoint{"Before-PR checkpoint<br/>check · code-review · security-review<br/>· experience-review for a UI"}
-    checkpoint -- findings --> implement
-    checkpoint -- "clean: a new batch" --> close["Close the tickets"]
-    close --> openpr["open-pr<br/>evidence from the checkpoint"]
+    subgraph build ["build: implement and review until clean"]
+        implement["Implement, test-first<br/>the pack's implement role"]
+        checkpoint{"Before-PR checkpoint<br/>check · code-review · security-review<br/>· experience-review for a UI"}
+        implement --> checkpoint
+        checkpoint -- findings --> implement
+    end
+
+    batch --> implement
+    checkpoint -- "clean: a new batch" --> openpr["open-pr<br/>evidence from the checkpoint;<br/>the batch's tickets close on merge"]
     openpr --> babysit["babysit<br/>a failing check, the branch behind, a review comment"]
     babysit -- "a fix to make" --> implement
     checkpoint -- "clean: a PR's fix<br/>push, update the evidence" --> babysit
@@ -34,7 +38,7 @@ flowchart TD
     merged -. retro .-> findings["Findings to the project,<br/>or as issues on this repo"]
 ```
 
-`build` takes a batch from the spec to its PR, and `babysit` watches the PR until it merges, sending each fix back through implement and the checkpoint.
+The heart of it is the loop in the middle: implement, then review, until the before-PR checkpoint is clean. A batch's tickets close with its PR: markdown tickets are marked resolved on the branch, GitHub issues by `Closes #N` in the PR. `babysit` watches the PR until it merges, sending each fix back through the same loop.
 
 You can run the loop two ways:
 
