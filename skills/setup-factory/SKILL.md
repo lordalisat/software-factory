@@ -26,12 +26,13 @@ Run `factory init --pack <pack> --agents <agent>,<agent> -- <the pack's setup op
 
 - **It stops with an error**: show the person the error and its fix, fix what you can with their agreement, and run it again. It's safe to rerun: it keeps the project's own files and merges its hooks into the agents' settings.
 - **It finishes**: it prints two proposals and the doctor's lines. Go on.
+- **It prints a `!` note**: when it added its section to the project's own `AGENTS.md`, show the person any steps before a PR there, which `open-pr` and `implement-and-review` now do, and remove them with their agreement. A note about `run.test-one` is for step 3.
 
 Done when it exits, 0 or 1, after printing the doctor's lines.
 
 ## 3. Fit the run contract
 
-The manifest's `run` section names one command per role: `check`, `serve` and `serve-stop` (for an app or service, a UI or a backend; a CLI or a library leaves them out), `seed` (optional), `test-one` and `ui`, the widths the UI is reviewed at. `init` wrote a default for each script the project has, named after the role. For a .NET + React project it also wrote those scripts, unless the project had them, with its solution, API, web app and database filled in at the top of each: check those lines with the person, and the serve script's `login` line when the app has sign-in. Its seed script runs one SQL file per state a screen can show, from the folder its usage names; offer to write the states the screens need. Otherwise read the project's own scripts and point each role at what it really runs, or write the missing script with the person. Set `ui` to the widths of the screens the project has, or leave it `[]` when it has none.
+The manifest's `run` section names one command per role: `check`, `serve` and `serve-stop` (for an app or service, a UI or a backend; a CLI or a library leaves them out), `seed` (optional), `test-one` and `ui`, the widths the UI is reviewed at. `init` wrote a default for each script the project has, named after the role. For a .NET + React project it also wrote those scripts, unless the project had them, with its solution, API, web app and database filled in at the top of each: check those lines with the person, and the serve script's `login` line when the app has sign-in. Its seed script runs one SQL file per state a screen can show, from the folder its usage names; offer to write the states the screens need. Otherwise read the project's own scripts and point each role at what it really runs, or write the missing script with the person. Set `ui` to the widths of the screens the project has, or leave it `[]` when it has none. When init warned about `test-one`, point it at the project's command that runs a single test.
 
 Done when the doctor's `run contract` rule passes.
 
@@ -43,7 +44,7 @@ Done when the person has applied each, or said they will.
 
 ## 5. Leave the doctor passing
 
-Run `factory doctor`. Fix each `✗` line as its fix says, and run it again. A rule the project can't pass yet becomes an accepted exception in the manifest only with the person's agreement and a reason.
+Run `factory doctor`. Fix each `✗` line as its fix says, and run it again. A `skills lock` line naming a skill the project pins itself, outside the release, goes away by listing its name under `skills` in the manifest. A rule the project can't pass yet becomes an accepted exception in the manifest only with the person's agreement and a reason.
 
 Commit the setup and open its PR the way the project opens PRs; `open-pr` needs a batch, and setup isn't one.
 

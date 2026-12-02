@@ -109,8 +109,13 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
     if (!has(script)) writeFileSync(join(cwd, script), stackScript(release.root, stack, script), { mode: 0o755 });
   }
   if (manifest.text) writeIn(cwd, MANIFEST, manifest.text);
+  if (manifest.text?.includes('test-one: ./check --one') && has('check') && !readFileSync(join(cwd, 'check'), 'utf8').includes('--one')) {
+    out("! run.test-one is ./check --one, but ./check doesn't mention --one: point run.test-one in factory.yaml at the project's command that runs a single test\n");
+  }
   ignore(cwd, IGNORED);
-  writeAgentsFile(cwd, shipped('templates/AGENTS.md'));
+  if (writeAgentsFile(cwd, shipped('templates/AGENTS.md'))) {
+    out("! init added its section to the project's AGENTS.md: check it for steps before a PR, which open-pr and implement-and-review now do, and remove them\n");
+  }
   if (agents.includes('claude-code') && !has('CLAUDE.md')) writeIn(cwd, 'CLAUDE.md', '@AGENTS.md\n');
   if (!has('.github/pull_request_template.md')) writeIn(cwd, '.github/pull_request_template.md', shipped('templates/pull_request_template.md'));
   const installed = install(cwd, { pack, agents, release, run, out, err });
@@ -257,12 +262,20 @@ function ignore(cwd, lines) {
   if (after !== before) writeFileSync(file, after);
 }
 
-/** Write AGENTS.md from `template`, or add the template's sections to one that doesn't mention `open-pr`. */
+/**
+ * Write AGENTS.md from `template`, or add the template's sections to one that doesn't mention `open-pr`:
+ * whether it added them to the project's own.
+ */
 function writeAgentsFile(cwd, template) {
   const file = join(cwd, 'AGENTS.md');
-  if (!existsSync(file)) return writeFileSync(file, template);
+  if (!existsSync(file)) {
+    writeFileSync(file, template);
+    return false;
+  }
   const text = readFileSync(file, 'utf8');
-  if (!text.includes('`open-pr`')) writeFileSync(file, `${text.trimEnd()}\n\n${template.replace(/^# .*\n+/, '')}`);
+  if (text.includes('`open-pr`')) return false;
+  writeFileSync(file, `${text.trimEnd()}\n\n${template.replace(/^# .*\n+/, '')}`);
+  return true;
 }
 
 /** The project's hook JSON `mine` with each SessionStart hook group of the adapter's `theirs` it lacks. */

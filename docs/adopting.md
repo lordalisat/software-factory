@@ -73,7 +73,7 @@ To keep committing a skill of the project's own under those folders, re-include 
 
 Instead of running it yourself, you can let your agent do this and steps 3 to 5: init installs the `setup-factory` skill, so once it has run, ask the agent to set up the factory. The skill asks for the release, pack, agents and tracker, reruns init, fits the run contract with you, and applies the secret and the ruleset only when you say yes.
 
-For example, Chores already keeps its specs and tickets as markdown under `.scratch/`, so it uses `--tracker markdown` and keeps its own `docs/agents/issue-tracker.md`. Its existing `AGENTS.md` listed the steps before a PR; after init, remove that checklist and leave the line saying to finish with `open-pr`.
+For example, Chores already keeps its specs and tickets as markdown under `.scratch/`, so it uses `--tracker markdown` and keeps its own `docs/agents/issue-tracker.md`. Its existing `AGENTS.md` listed the steps before a PR; init prints a note when it appends to an existing `AGENTS.md`, so after init, remove that checklist and leave the line saying to finish with `open-pr`.
 
 ## 3. Map the project's commands onto the run contract
 
@@ -100,7 +100,7 @@ run:
   ui: [390, 1280]
 ```
 
-Run `factory doctor` until its `run contract` rule passes. The doctor checks the commands exist and are executable; it runs none of them.
+Init warns when it wrote the default `test-one: ./check --one` and `./check` doesn't mention `--one`. Run `factory doctor` until its `run contract` rule passes. The doctor checks the commands exist and are executable; it runs none of them.
 
 ## 4. Run `factory readiness` and act on what it finds
 

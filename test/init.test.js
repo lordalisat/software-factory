@@ -169,6 +169,27 @@ test("init adds its section to the project's own AGENTS.md under a heading of it
   assert.equal(text.match(/## Working here/g).length, 1);
 });
 
+test("when init adds its section to the project's own AGENTS.md, it says to check it for steps before a PR", async () => {
+  const dir = fresh({ 'AGENTS.md': '# Ours\n\nBefore a PR, run the linter.\n' });
+
+  const first = await runInit(dir);
+  const again = await runInit(dir);
+
+  assert.match(first.out, /AGENTS\.md.*steps before a PR.*open-pr and implement-and-review/);
+  assert.doesNotMatch(again.out, /steps before a PR/);
+  assert.doesNotMatch((await runInit(fresh())).out, /steps before a PR/, 'not when init wrote AGENTS.md itself');
+});
+
+test("when the default test-one is ./check --one and ./check doesn't mention --one, init warns", async () => {
+  const warning = /run\.test-one is \.\/check --one, but \.\/check doesn't mention --one/;
+
+  assert.match((await runInit(fresh())).out, warning);
+  assert.doesNotMatch((await runInit(dotnetReact())).out, warning, 'the stack template takes --one');
+  const kept = fresh();
+  await runInit(kept);
+  assert.doesNotMatch((await runInit(kept)).out, warning, "not when the manifest is the project's");
+});
+
 test("init merges its session hook into the project's own Claude Code settings, once", async () => {
   const dir = fresh({ '.claude/settings.json': JSON.stringify({ permissions: { allow: ['Bash(ls)'] } }) });
 
