@@ -64,7 +64,7 @@
       "ref": "v0.2.0-rc.3",
       "sourceType": "github",
       "skillPath": "skills/experience-review/SKILL.md",
-      "computedHash": "88bb43bade60b7f78c2620d55d713a9e588e20e84cccd0090ccd0f6027372a82"
+      "computedHash": "d46f4a79167a442163ee5442ffb66634a47c7b0dc2adf95ba5006d76f8dd3a42"
     },
     "grill-with-docs": {
       "source": "mattpocock/skills",
@@ -87,7 +87,7 @@
       "ref": "v0.2.0-rc.3",
       "sourceType": "github",
       "skillPath": "packs/pocock/skills/implement/SKILL.md",
-      "computedHash": "2ea0fe175d5f825745d4c88a86658e6a2169830dc19bf2adaa5bc094a507285b"
+      "computedHash": "175586036e29dcd8a2cf3ee94348e4eeabe3d8ffa6f3b79d1b6f620ddaa4aaea"
     },
     "implement-and-review": {
       "source": "lordalisat/software-factory",

@@ -17,7 +17,7 @@ You are the reviewer for the Experience review: does the running app look and be
 
 Serve the app with `run.serve`, as its only user. When it fails because its ports are already in use, report "could not run: ports in use" and stop.
 
-Give each touched screen the data to show its real states: empty, one item, many, and every special state the spec names. Use `run.seed` where it has the state; otherwise create the data through the app's API or UI, and report each state the seed lacks as a gap: "the seed is missing <state>".
+Give each touched screen the data to show its real states: empty, one item, many, and every special state the spec names. Use `run.seed` where it has the state; otherwise create the data through the app's API or UI, and report each state the seed lacks: "the seed is missing <state>". When the project has `run.seed` and the state is one this diff adds (a new kind of value, a new section, a new mark on a row), that's a hard finding, since the change that adds a state adds it to the seed; any other state the seed lacks is a gap.
 
 Stop the app with `run.serve-stop` when you're done, also when you stop early.
 
@@ -48,8 +48,8 @@ Each item names a problem you must see in the running app. Every item is a judge
 
 Under 400 words:
 
-- **Hard findings**: something visibly broken, a visible behaviour the spec contradicts (quote the spec line), or a colour-contrast violation (name the element and its ratio).
+- **Hard findings**: something visibly broken, a visible behaviour the spec contradicts (quote the spec line), a colour-contrast violation (name the element and its ratio), or a seed missing a state this diff adds.
 - **Judgement calls**: each baseline item you saw, named and described.
-- **Gaps**: states the seed lacks, or why you couldn't run the app.
+- **Gaps**: other states the seed lacks, or why you couldn't run the app.
 
 Every finding names the width it was seen at and cites a screenshot path. End with the screenshot folder's path.

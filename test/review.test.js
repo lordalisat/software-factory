@@ -331,3 +331,13 @@ test('specLine reads the path from a Spec: line, with or without backticks', () 
   assert.equal(specLine('The Spec: is missing'), undefined);
   assert.equal(specLine(null), undefined);
 });
+
+test("experience-review makes a seed missing a state this diff adds a hard finding; other seed gaps stay gaps", () => {
+  const report = experienceBrief.slice(experienceBrief.indexOf('## Report'));
+  const hard = report.split('\n').find((line) => line.startsWith('- **Hard findings**'));
+  const gaps = report.split('\n').find((line) => line.startsWith('- **Gaps**'));
+
+  assert.match(hard, /seed.*state this diff adds/);
+  assert.match(gaps, /other states the seed lacks/);
+  assert.match(readFileSync(new URL('../skills/experience-review/SKILL.md', import.meta.url), 'utf8'), /seed.*state the diff adds.*hard finding/);
+});

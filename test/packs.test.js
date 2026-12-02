@@ -89,6 +89,21 @@ test("the Pocock pack's implement wraps upstream-implement, leaving the review t
   assert.match(text, /before-PR checkpoint/);
 });
 
+test("the Pocock pack's implement looks at each touched screen at each run.ui width before handing off, and fixes what's visibly broken", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  const look = text.slice(text.indexOf('## 3. Look at the screens'), text.indexOf('## 4. Report'));
+
+  for (const part of ['`run.ui`', '`run.serve`', '`run.serve-stop`', 'a browser you can drive', 'visibly broken']) assert.ok(look.includes(part), part);
+  assert.match(look, /no report/i);
+  assert.match(text, /## 4\. Report[\s\S]*screens you looked at/);
+});
+
+test("the Pocock pack's implement adds a state a screen can show to run.seed in the same batch", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+
+  assert.match(text, /`run\.seed`[^\n]*state a screen can show[^\n]*same batch/);
+});
+
 /**
  * A release folder like this one, but whose only pack is `name`, with `template` as its pack.yaml and `files`
  * (executable) beside it, loaded as a release.
