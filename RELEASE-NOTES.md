@@ -8,6 +8,7 @@ The backbone, the factory and the Pocock pack: `factory init`, `upgrade`, `readi
 
 ### Changes
 
+- The `factory` CI job runs the run contract's `check` in the project's devcontainer (`devcontainers/ci`), so it has the toolchain `check` needs; only a project with no devcontainer runs it on the bare runner, and `factory readiness` says so.
 - `factory init` and `upgrade` gitignore `.claude/worktrees/`, where Claude Code makes worktrees, when `claude-code` is listed.
 
 ### Agent trial

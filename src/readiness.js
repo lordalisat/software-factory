@@ -69,7 +69,11 @@ export function readiness(dir, { quick, run, gh }) {
   }
 
   if (!['.devcontainer/devcontainer.json', '.devcontainer.json'].some((p) => existsSync(join(dir, p)))) {
-    find('devcontainer', 'no devcontainer, which factory run builds each batch in', 'add .devcontainer/devcontainer.json with the toolchain check needs');
+    find(
+      'devcontainer',
+      "no devcontainer, which factory run builds each batch in; without one, CI runs check on the bare runner, without the project's toolchain",
+      'add .devcontainer/devcontainer.json with the toolchain check needs, which CI then runs check in',
+    );
   }
 
   const tests = testFiles(dir);

@@ -112,7 +112,7 @@ It reports what the project lacks for agents to build good code, most limiting f
 
 Act on the findings you can now, and note the rest as tickets. The common ones:
 
-- **no devcontainer**: add `.devcontainer/devcontainer.json` with the toolchain `check` needs. `factory run` builds every batch in it, and init has already put the skills restore in it.
+- **no devcontainer**: add `.devcontainer/devcontainer.json` with the toolchain `check` needs. `factory run` builds every batch in it, CI runs `check` in it, and init has already put the skills restore in it.
 - **check runs no tests, linter, typecheck or format check**: run them from `check`.
 - **no coverage role**: add `run.coverage` (step 3), so readiness and the PR's impact label know what the tests cover.
 - **no CI runs check** and **no ruleset**: steps 5 and 6 fix these.
@@ -122,7 +122,7 @@ For example, on Chores, readiness would name the devcontainer and coverage if th
 
 ## 5. Propose the CI workflow and the ruleset, and apply them
 
-The CI workflows are already in the branch (step 2). Their required job, `factory`, runs the doctor, restores the skills frozen to the lock, and runs `check`. The advisory `review` job posts security and code reviews on each PR when the repo has `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`; it never blocks a merge.
+The CI workflows are already in the branch (step 2). Their required job, `factory`, runs the doctor, restores the skills frozen to the lock, and runs `check` in the project's devcontainer (on the bare runner when it has none). A workflow of the project's own that runs its check can go: the ruleset requires the `factory` job alone. The advisory `review` job posts security and code reviews on each PR when the repo has `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`; it never blocks a merge.
 
 Apply what init printed, in this order:
 

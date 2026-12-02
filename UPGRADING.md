@@ -9,3 +9,4 @@ The skills, the lock, the CI workflows and the agents' adapters need no section:
 ## v0.2.0
 
 - `.gitignore`: upgrade adds `.claude/worktrees/` when `claude-code` is listed, so a line ignoring it by hand can go. A line ignoring an in-repo folder for experience-review's screenshots (such as `/.scratch/experience-review/`) can go too: experience-review keeps them in a temporary folder outside the repo.
+- `.github/workflows/`: the `factory` job now runs `check` in the devcontainer, so a workflow of the project's own that runs the check again (setting up the toolchain itself) can go. Make the ruleset require the `factory` job alone, then delete the workflow.

@@ -36,8 +36,21 @@ jobs:
           pin=$(yq '.factory' factory.yaml)
           case "$pin" in *.*) ref="v$pin" ;; *) ref="$pin" ;; esac
           npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#$ref" factory doctor
-      - name: check, from the run contract
+      - name: the run contract's check, and whether the project has a devcontainer
+        id: contract
         if: ${{ !cancelled() }}
+        run: |
+          { echo 'check<<FACTORY_CHECK'; yq '.run.check' factory.yaml; echo FACTORY_CHECK; } >> "$GITHUB_OUTPUT"
+          if [ -f .devcontainer/devcontainer.json ]; then echo devcontainer=true; else echo devcontainer=false; fi >> "$GITHUB_OUTPUT"
+      - name: check, from the run contract, in the project's devcontainer
+        # The devcontainer has the toolchain check needs, as factory run builds each batch in it; nothing is pushed.
+        if: ${{ !cancelled() && steps.contract.outputs.devcontainer == 'true' }}
+        uses: devcontainers/ci@v0.3.1900000417
+        with:
+          runCmd: ${{ steps.contract.outputs.check }}
+          push: never
+      - name: check, from the run contract, on the runner (the project has no devcontainer)
+        if: ${{ !cancelled() && steps.contract.outputs.devcontainer == 'false' }}
         run: sh -c "$(yq '.run.check' factory.yaml)"
 
   # Advisory reviews (spec decision 20): `factory review` runs each in the headless agent listed first under
