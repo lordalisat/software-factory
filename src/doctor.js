@@ -117,6 +117,7 @@ const EXCUSABLE = RULES.filter(({ rule, warns }) => rule !== EXCEPTIONS && !warn
 /**
  * Problems with the accepted exceptions: each must name a rule that can be excused,
  * and none may be new compared with the default branch, so the list only shrinks.
+ * A default branch with no manifest yet, as when adopting the factory, takes the PR's list as the starting one.
  */
 function acceptedExceptions(exceptions, dir, git) {
   const unknown = exceptions.flatMap(({ rule }, i) =>
@@ -148,8 +149,8 @@ function acceptedExceptions(exceptions, dir, git) {
 
 /**
  * The rules the default branch's manifest excuses, with the branch's ref,
- * or null when there's no default branch to compare with (not a git repo, or no remote).
- * A default branch without a readable manifest excuses nothing.
+ * or null when there's nothing to compare with: not a git repo, no remote, or no manifest on the default branch yet.
+ * A default branch whose manifest isn't YAML excuses nothing.
  */
 function defaultBranchExceptions(dir, git) {
   const ref = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master'].find((r) => {
@@ -161,7 +162,9 @@ function defaultBranchExceptions(dir, git) {
     }
   });
   if (!ref) return null;
-  const exceptions = readManifest(dir, { at: ref, git }).manifest?.exceptions;
+  const { manifest, missing } = readManifest(dir, { at: ref, git });
+  if (missing) return null;
+  const exceptions = manifest?.exceptions;
   return { ref: ref.replace('refs/remotes/', ''), rules: Array.isArray(exceptions) ? exceptions.map((e) => e?.rule) : [] };
 }
 

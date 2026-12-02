@@ -87,12 +87,17 @@ test('keeping an exception the default branch has passes', () => {
   assert.equal(result.status, 'pass');
 });
 
-test("a default branch without a manifest, or with broken YAML, excuses nothing", () => {
-  for (const base of [null, 'exceptions: [unclosed\n']) {
-    const result = exceptionsIn(repo(base, excusingRunContract));
-    assert.equal(result.status, 'fail');
-    assert.match(result.problems[0].message, /origin\/main doesn't; the list can only shrink/);
-  }
+test("a default branch with broken YAML excuses nothing", () => {
+  const result = exceptionsIn(repo('exceptions: [unclosed\n', excusingRunContract));
+
+  assert.equal(result.status, 'fail');
+  assert.match(result.problems[0].message, /origin\/main doesn't; the list can only shrink/);
+});
+
+test("a default branch without a manifest, as when adopting the factory, takes the PR's exceptions as the starting list", () => {
+  const result = exceptionsIn(repo(null, excusingRunContract));
+
+  assert.equal(result.status, 'pass');
 });
 
 test('outside a git repo there is no default branch to compare with, so the exceptions pass', () => {

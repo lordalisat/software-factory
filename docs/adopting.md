@@ -72,7 +72,7 @@ The manifest's `run` section names one command per role, so no skill hard-codes 
 - `ui`: the widths the UI is reviewed at, or `[]` when there's no UI;
 - `coverage` (optional): a command that runs the tests with coverage, and the lcov or Cobertura report it writes.
 
-For a role the project has no command for, write a small script, or, only when it really can't have one yet, add an accepted exception with a reason.
+For a role the project has no command for, write a small script, or, only when it really can't have one yet, add an accepted exception with a reason. The adoption PR sets the starting list: once it's merged, the list can only shrink.
 
 For example, Chores maps its own scripts:
 

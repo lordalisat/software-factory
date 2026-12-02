@@ -75,7 +75,7 @@ export function about(key) {
 
 /**
  * The manifest of the project at `dir`, parsed but not validated: `{ manifest }`,
- * or `{ problem }` when it's missing or isn't YAML.
+ * or `{ problem }` when it isn't YAML, or `{ problem, missing: true }` when it's missing.
  * With `at`, it reads the manifest committed at that git ref instead, through `git(args)`, which returns git's stdout.
  */
 export function readManifest(dir, { at, git } = {}) {
@@ -85,7 +85,7 @@ export function readManifest(dir, { at, git } = {}) {
   } catch (error) {
     if (!at && error.code !== 'ENOENT') throw error;
     const where = at ? ` at ${at}` : '';
-    return { problem: { key: MANIFEST, message: `${MANIFEST} is missing${where}`, fix: `add ${MANIFEST} at the project's root` } };
+    return { problem: { key: MANIFEST, message: `${MANIFEST} is missing${where}`, fix: `add ${MANIFEST} at the project's root` }, missing: true };
   }
   try {
     return { manifest: parse(text) };
