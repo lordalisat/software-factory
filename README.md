@@ -55,13 +55,13 @@ Use the newest tag (`git ls-remote --tags https://github.com/lordalisat/software
 **A new repo:**
 
 1. Add the scripts the factory runs, at the repo's root: `./check`, which runs everything a PR must pass; `./serve` and `./serve stop` when the project is an app or service; `./seed` when it has screens to seed. A .NET + React repo gets these from init.
-2. On a branch, run init with the agents you use, and where the pack keeps its issues (`markdown` files in the repo, or `github` issues):
+2. On a branch, run init:
 
    ```sh
-   factory init --agents claude-code -- --tracker markdown
+   factory init
    ```
 
-   It ends with the doctor. Fix what it names and run init again until it passes, then check the `run` section of `factory.yaml`.
+   It asks which agents you use (ticking those it finds installed) and where the pack keeps its issues (`markdown` files in the repo, or `github` issues), shows your choices with the command that makes them without asking, and goes on when you say so. To script it, pass the choices as flags, and it asks nothing: `factory init --agents claude-code -- --tracker markdown`. It ends with the doctor. Fix what it names and run init again until it passes, then check the `run` section of `factory.yaml`.
 3. Commit, push and open a PR. Once its `factory` check has passed, run the two commands init printed: the ruleset that requires that check, and the secret for the scheduled upgrade PR.
 4. Write a spec with `/to-spec`, then ask your agent to `build` it.
 

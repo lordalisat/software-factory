@@ -27,10 +27,22 @@ Replace `v0.2.0-rc.2` with the latest release tag (`git ls-remote --tags https:/
 From the project's root, on a new branch:
 
 ```sh
+factory init
+```
+
+At a terminal, it asks for each choice no flag made, then shows them with the command that makes them without asking, and asks to go on; it writes nothing until you say yes:
+
+- **the agents** you use, from `claude-code`, `codex`, `opencode` and `pi`, ticking each whose program is on your PATH;
+- **the pack**, how the project writes its specs, only when the release has more than one; v1 has only `pocock`;
+- **the pack's setup questions**: the Pocock pack keeps its issues as markdown files in the repo (`markdown`, the default) or as GitHub issues (`github`).
+
+To script it, or from an agent or CI, pass the choices as flags; away from a terminal it asks nothing, and takes the only pack, all four agents and the pack's defaults for what's missing:
+
+```sh
 factory init --pack pocock --agents claude-code,codex,opencode,pi -- --tracker markdown
 ```
 
-`--pack` is how the project writes its specs; v1 has only `pocock`. After `--` come the pack's setup options: the Pocock pack keeps its issues as markdown files in the repo (`--tracker markdown`, the default) or as GitHub issues (`--tracker github`).
+After `--` come the pack's setup options.
 
 It writes, and keeps any of these the project already has:
 
