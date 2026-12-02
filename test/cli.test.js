@@ -105,3 +105,11 @@ test('factory find-shadowed without a skill is a usage error', () => {
   assert.match(stderr, /^usage: factory find-shadowed <skill>\.\.\./);
   assert.equal(status, 2);
 });
+
+test('factory clean-up is a command, listed in the usage', () => {
+  const { status, stderr } = factory(project(), 'clean-up', '--bogus');
+  assert.match(stderr, /^usage: factory clean-up \[--session\] \[-n\]/);
+  assert.equal(status, 2);
+
+  assert.match(factory(project(), 'help').stdout, /^ {2}clean-up \[--session\] \[-n\]$/m);
+});

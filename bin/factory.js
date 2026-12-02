@@ -2,6 +2,7 @@
 // The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`, or a promise of one.
 import { createInterface } from 'node:readline/promises';
 import { beforePr } from '../src/before-pr.js';
+import { cleanUp } from '../src/clean-up.js';
 import { doctorCommand } from '../src/doctor.js';
 import { init } from '../src/init.js';
 import { AXES, reviewCommand } from '../src/review.js';
@@ -35,6 +36,12 @@ commands:
                      record the before-PR checkpoint's results for HEAD; show HEAD's, exiting 1 unless they passed
                      (--json: parsed, as open-pr's open.js reads them);
                      carry the last passing results over a commit that changes only the given paths (close's)
+  clean-up [--session] [-n]
+                     after a merge, from any checkout: fetch, then remove each worktree whose branch is merged (into
+                     the default branch, or by a merged PR), running run.serve-stop in it first, with its branch; keep
+                     a locked or dirty one, saying why; delete merged branches gone on origin; prune; fast-forward the
+                     default branch when it's checked out and clean; never deletes unmerged work or kills a process;
+                     --session only runs run.serve-stop in this checkout; -n prints the plan and changes nothing
   find-shadowed <skill>…
                      name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
@@ -58,7 +65,7 @@ commands:
                      it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
                      --quick runs none of them`;
 
-const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run, answer, retro, readiness: readinessCommand };
+const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'clean-up': cleanUp, 'find-shadowed': findShadowed, review: reviewCommand, run, answer, retro, readiness: readinessCommand };
 
 const [command, ...args] = process.argv.slice(2);
 /** Ask the person at the terminal `prompt`, resolving to their answer; Ctrl-C or Ctrl-D stops the command. */
