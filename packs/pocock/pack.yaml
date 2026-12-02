@@ -50,10 +50,15 @@ questions:
     about: where the pack keeps its specs and tickets, as markdown files in the repo or as GitHub issues
     choices: [markdown, github]
     default: markdown
+  - flag: domain
+    about: "the shape of the project's domain docs: one glossary and ADR folder (single), or one per context, listed in GLOSSARY-MAP.md (multi)"
+    choices: [single, multi]
+    default: single
 
 # Commands relative to this folder, run from the project's root.
-# The setup step writes the issue tracker docs (with their wayfinding operations) and the triage label docs:
-# setup.js [--tracker markdown|github], markdown by default. It never overwrites a doc the project has.
+# The setup step writes the issue tracker docs (with their wayfinding operations), the triage label docs and the domain docs,
+# and points AGENTS.md at them: setup.js [--tracker markdown|github] [--domain single|multi], markdown and single by default.
+# It never overwrites a doc the project has.
 setup: setup.js
 # The setup check exits 0 when the project is set up; otherwise it prints each problem on a line,
 # with its fix on the next line after "fix:", and exits non-zero.

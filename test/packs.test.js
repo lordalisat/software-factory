@@ -33,10 +33,11 @@ test("every pack's roles name a skill the release pins or the pack owns, for tha
   for (const [name, pack] of Object.entries(thisRelease().packs)) assert.deepEqual(roleProblems(pack), [], name);
 });
 
-test("every pack's setup questions are well formed, and the Pocock pack asks for its tracker", () => {
+test("every pack's setup questions are well formed, and the Pocock pack asks for its tracker and its domain docs' shape", () => {
   for (const [name, pack] of Object.entries(thisRelease().packs)) assert.deepEqual(questionProblems(pack), [], name);
   assert.deepEqual(pocock.questions.map(({ flag, choices, default: fallback }) => ({ flag, choices, fallback })), [
     { flag: 'tracker', choices: ['markdown', 'github'], fallback: 'markdown' },
+    { flag: 'domain', choices: ['single', 'multi'], fallback: 'single' },
   ]);
 });
 
@@ -184,13 +185,36 @@ test('a project missing the Pocock tracker docs fails the pack setup rule; after
   assert.equal(before.status, 'fail');
   assert.deepEqual(
     before.problems.map((p) => p.message),
-    ['docs/agents/issue-tracker.md is missing', 'docs/agents/triage-labels.md is missing'],
+    ['docs/agents/issue-tracker.md is missing', 'docs/agents/triage-labels.md is missing', 'docs/agents/domain.md is missing'],
   );
   assert.match(before.problems[0].fix, /setup step/);
 
   setupStep(pocock, dir);
   assert.equal(doctor(dir).find((r) => r.rule === 'pack setup').status, 'pass');
   assert.match(readFileSync(join(dir, 'docs/agents/issue-tracker.md'), 'utf8'), /## Wayfinding operations/);
+});
+
+test('the Pocock setup step writes a single-context domain doc by default, a multi-context one on request, and keeps one the project has', () => {
+  const single = project();
+  const doc = readFileSync(join(single, 'docs/agents/domain.md'), 'utf8');
+  assert.match(doc, /# Domain docs/);
+  assert.match(doc, /`GLOSSARY\.md`/);
+  assert.match(doc, /`docs\/adr\/`/);
+  assert.match(doc, /## Flag ADR conflicts/);
+
+  const multi = project();
+  rmSync(join(multi, 'docs/agents/domain.md'));
+  setupStep(pocock, multi, ['--domain', 'multi']);
+  assert.match(readFileSync(join(multi, 'docs/agents/domain.md'), 'utf8'), /more than one context/);
+  assert.notEqual(readFileSync(join(multi, 'docs/agents/domain.md'), 'utf8'), doc);
+
+  writeFileSync(join(multi, 'docs/agents/domain.md'), 'ours');
+  setupStep(pocock, multi);
+  assert.equal(readFileSync(join(multi, 'docs/agents/domain.md'), 'utf8'), 'ours');
+});
+
+test('the Pocock setup step refuses a domain shape it has no doc for', () => {
+  assert.throws(() => setupStep(pocock, project(), ['--domain', 'triple']));
 });
 
 test('the Pocock setup step writes the GitHub tracker on request, and never overwrites a doc', () => {
@@ -205,7 +229,7 @@ test('the Pocock setup step writes the GitHub tracker on request, and never over
   assert.match(readFileSync(join(dir, 'docs/agents/issue-tracker.md'), 'utf8'), /# Issue tracker: GitHub/);
 });
 
-test("the Pocock setup step points AGENTS.md at the tracker and triage label docs, once", () => {
+test("the Pocock setup step points AGENTS.md at the tracker, triage label and domain docs, once", () => {
   const dir = project();
   writeFileSync(join(dir, 'AGENTS.md'), '# Agents\n\nOurs.\n');
   setupStep(pocock, dir);
@@ -213,7 +237,20 @@ test("the Pocock setup step points AGENTS.md at the tracker and triage label doc
 
   assert.equal(
     readFileSync(join(dir, 'AGENTS.md'), 'utf8'),
-    '# Agents\n\nOurs.\n\n## Agent skills\n\n- **Issue tracker**: see `docs/agents/issue-tracker.md`.\n- **Triage labels**: see `docs/agents/triage-labels.md`.\n',
+    '# Agents\n\nOurs.\n\n## Agent skills\n\n- **Issue tracker**: see `docs/agents/issue-tracker.md`.\n- **Triage labels**: see `docs/agents/triage-labels.md`.\n- **Domain docs**: see `docs/agents/domain.md`.\n',
+  );
+});
+
+test('the Pocock setup step adds the domain docs pointer to an Agent skills section that lacks it, at its end, once', () => {
+  const dir = project();
+  const before = '# Agents\n\n## Agent skills\n\n### Issue tracker\n\nSee `docs/agents/issue-tracker.md`.\n\n### Triage labels\n\nSee `docs/agents/triage-labels.md`.\n\n## Other\n\nOurs.\n';
+  writeFileSync(join(dir, 'AGENTS.md'), before);
+  setupStep(pocock, dir);
+  setupStep(pocock, dir);
+
+  assert.equal(
+    readFileSync(join(dir, 'AGENTS.md'), 'utf8'),
+    before.replace('\n\n## Other', '\n\n- **Domain docs**: see `docs/agents/domain.md`.\n\n## Other'),
   );
 });
 

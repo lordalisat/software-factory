@@ -446,37 +446,40 @@ test('a repo of a stack without a template gets no scripts', async () => {
 test('at a terminal, init asks for the agents, ticking those on PATH, and the pack\'s setup questions, and Enter keeps the defaults', async () => {
   const dir = fresh();
 
-  const { status, out, left } = await wizard(dir, [], ['', '', ''], { onPath: ['claude', 'pi'] });
+  const { status, out, left } = await wizard(dir, [], ['', '', '', ''], { onPath: ['claude', 'pi'] });
 
   assert.equal(status, 0, out);
   assert.deepEqual(left, []);
   assert.match(read(dir, 'factory.yaml'), /^agents: \[claude-code, pi\]$/m);
   assert.equal(read(dir, 'docs/agents/issue-tracker.md'), read(release.root, 'packs/pocock/setup/issue-tracker-markdown.md'));
-  assert.ok(out.includes('factory init --pack pocock --agents claude-code,pi -- --tracker markdown'), out);
+  assert.ok(out.includes('factory init --pack pocock --agents claude-code,pi -- --tracker markdown --domain single'), out);
+  assert.equal(read(dir, 'docs/agents/domain.md'), read(release.root, 'packs/pocock/setup/domain-single.md'));
 });
 
 test('typing agents replaces the ticked ones, and an answer naming none, or an unknown one, is asked again', async () => {
   const dir = fresh();
 
-  const { status, out, prompts } = await wizard(dir, [], ['', 'cursor', ' codex , opencode', 'jira', 'github', 'y']);
+  const { status, out, prompts } = await wizard(dir, [], ['', 'cursor', ' codex , opencode', 'jira', 'github', 'multi', 'y']);
 
   assert.equal(status, 0, out);
-  assert.equal(prompts.length, 6);
+  assert.equal(prompts.length, 7);
   assert.match(prompts[0], /\[ \] claude-code/, 'nothing is on PATH, so nothing is ticked');
   assert.match(out, /pick at least one agent/);
   assert.match(out, /cursor is not a supported agent/);
   assert.match(out, /jira isn't one of them/);
   assert.match(read(dir, 'factory.yaml'), /^agents: \[codex, opencode\]$/m);
   assert.equal(read(dir, 'docs/agents/issue-tracker.md'), read(release.root, 'packs/pocock/setup/issue-tracker-github.md'));
+  assert.equal(read(dir, 'docs/agents/domain.md'), read(release.root, 'packs/pocock/setup/domain-multi.md'));
 });
 
 test('at a terminal, init asks only for what no flag gave, and asks nothing when the flags give it all', async () => {
-  const some = await wizard(fresh(), ['--agents', 'pi'], ['', '']);
-  assert.equal(some.prompts.length, 2);
+  const some = await wizard(fresh(), ['--agents', 'pi'], ['', '', '']);
+  assert.equal(some.prompts.length, 3);
   assert.match(some.prompts[0], /^\ntracker: /);
-  assert.ok(some.out.includes('factory init --pack pocock --agents pi -- --tracker markdown'), some.out);
+  assert.match(some.prompts[1], /^\ndomain: /);
+  assert.ok(some.out.includes('factory init --pack pocock --agents pi -- --tracker markdown --domain single'), some.out);
 
-  const all = await wizard(fresh(), ['--agents', 'pi', '--', '--tracker=github'], []);
+  const all = await wizard(fresh(), ['--agents', 'pi', '--', '--tracker=github', '--domain', 'single'], []);
   assert.equal(all.status, 0, all.out);
   assert.deepEqual(all.prompts, []);
   assert.doesNotMatch(all.out, /Go on/);
@@ -485,7 +488,7 @@ test('at a terminal, init asks only for what no flag gave, and asks nothing when
 test('when the person says no to the summary, init exits 1 having written nothing', async () => {
   const dir = fresh();
 
-  const { status, err, calls } = await wizard(dir, [], ['pi', '', 'n'], { onPath: ['codex'] });
+  const { status, err, calls } = await wizard(dir, [], ['pi', '', '', 'n'], { onPath: ['codex'] });
 
   assert.equal(status, 1);
   assert.match(err, /wrote nothing/);
@@ -508,12 +511,12 @@ test("with a manifest, init takes the pack and agents from it and asks only the 
   const dir = fresh();
   await runInit(dir, ['--agents', 'codex']);
 
-  const { status, out, prompts } = await wizard(dir, [], ['', ''], { onPath: ['claude'] });
+  const { status, out, prompts } = await wizard(dir, [], ['', '', ''], { onPath: ['claude'] });
 
   assert.equal(status, 0, out);
-  assert.equal(prompts.length, 2);
+  assert.equal(prompts.length, 3);
   assert.match(prompts[0], /^\ntracker: /);
-  assert.ok(out.includes('factory init -- --tracker markdown\n'), out);
+  assert.ok(out.includes('factory init -- --tracker markdown --domain single\n'), out);
 });
 
 test('away from a terminal, as an agent or CI runs it, init asks nothing', async () => {
