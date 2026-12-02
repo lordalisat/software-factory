@@ -18,15 +18,18 @@ commands:
   doctor [--session-start]
                      verify this project's structure against its pinned release, one line per conformance rule;
                      --session-start prints only failures and warnings, as session hook JSON, and always exits 0
-  init [--pack <pack>] [--agents <agent>,…] [-- <setup step arguments>]
+  init [--pack <pack>] [--agents <agent>,…] [--ref <sha>] [-- <setup step arguments>]
                      prepare this project: the manifest, the pinned skills and the pack (with its setup step), each
                      agent's adapter, the CI workflow, the PR template and the devcontainer restore; it proposes the
                      ruleset and the upgrade token secret, and ends with the doctor; at a terminal it asks for each
                      choice no flag made (the agents, the pack when there's more than one, the pack's setup questions)
-                     and shows them with the command that makes them without asking; elsewhere it asks nothing
-  upgrade            run from a newer release, move this project to it: the manifest's release, the skills lock and the
+                     and shows them with the command that makes them without asking; elsewhere it asks nothing;
+                     --ref pins the commit of the factory it runs from, not its release, to try a fix before its release
+  upgrade [--ref <sha>]
+                     run from a newer release, move this project to it: the manifest's release, the skills lock and the
                      CI workflow copies together, and each agent's adapter; it writes the upgrade PR's body, with
-                     the notes of each release it crosses, to .factory/upgrade-pr.md, and ends with the doctor
+                     the notes of each release it crosses, to .factory/upgrade-pr.md, and ends with the doctor;
+                     --ref moves it to the commit of the factory it runs from instead
   roles              print the skill filling each of the factory's roles, from this release's template of the manifest's pack
   before-pr record <results-file> | show [--json] | carry <path>…
                      record the before-PR checkpoint's results for HEAD; show HEAD's, exiting 1 unless they passed

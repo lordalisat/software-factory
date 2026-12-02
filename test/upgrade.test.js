@@ -206,3 +206,32 @@ test("a release candidate, which the agent trial runs, is older than its release
   assert.match(read(dir, 'factory.yaml'), /^factory: 0\.2\.0$/m);
   assert.equal(runUpgrade(dir, nextRelease('0.2.0-rc.2')).status, 1, 'a release is newer than its candidates');
 });
+
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+
+test('with --ref <sha>, upgrade moves a project to that commit of the factory: the manifest and the owned skills', async () => {
+  const dir = await initialised();
+  const next = nextRelease('0.2.0');
+
+  const { status, out, err } = runUpgrade(dir, next, ['--ref', SHA]);
+
+  assert.equal(status, 0, out + err);
+  assert.match(read(dir, 'factory.yaml'), new RegExp(`^factory: ${SHA}$`, 'm'));
+  assert.equal(JSON.parse(read(dir, 'skills-lock.json')).skills.build.ref, SHA);
+  assert.deepEqual(failing(dir, next), []);
+  assert.match(read(dir, '.factory/upgrade-pr.md'), new RegExp(`factory 0\\.1\\.0 to ${SHA}`));
+});
+
+test('upgrade moves a project pinned to a commit to any release, and to a commit only with --ref', async () => {
+  const dir = await initialised();
+  runUpgrade(dir, nextRelease('0.2.0'), ['--ref', SHA]);
+
+  const back = runUpgrade(dir, base);
+  assert.equal(back.status, 0, back.err);
+  assert.match(read(dir, 'factory.yaml'), /^factory: 0\.1\.0$/m);
+  assert.equal(JSON.parse(read(dir, 'skills-lock.json')).skills.build.ref, 'v0.1.0');
+
+  const bad = runUpgrade(dir, base, ['--ref', 'my-branch']);
+  assert.equal(bad.status, 2);
+  assert.match(bad.err, /--ref takes a full commit sha/);
+});
