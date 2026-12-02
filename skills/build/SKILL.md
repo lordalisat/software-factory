@@ -66,7 +66,7 @@ Each **cycle** runs on the committed branch, against the default branch (`origin
    ```
 
    It's **pass** only when the check passed and no review has a hard finding. Then run `factory before-pr record <results file>`. It records the results against HEAD, and refuses while changes are uncommitted or a section is missing. It adds to your reason the diff's size, the auth, migration, CI or manifest paths it touches, and the coverage of its changed lines from `run.coverage`'s report (or that coverage wasn't known), and raises a low label to medium when any of those says the change can't be low.
-5. **On fail**: fix every failure of the check and every hard finding. Fix each judgement call you agree with, and note why for the rest. Commit, then run the next cycle.
+5. **On fail**: run the implement role with the spec's path and the findings to fix: every failure of the check, every hard finding, and each judgement call you agree with. Note why for the rest. Its questions go to the person as in step 4. When it has committed the fixes, run the next cycle.
 
 After five cycles without a clean one, stop: show the person the last results and ask how to go on.
 

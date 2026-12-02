@@ -1,6 +1,6 @@
 ---
 name: babysit
-description: "Watch one open PR until it's merged, closed or idle: fix failing checks, merge the default branch in when the branch is behind, make the changes review comments ask for, rerun the before-PR checkpoint and update the PR's evidence, and reply to each comment handled. Asks before acting on design, spec or scope questions. Use when open-pr hands on a PR, when the user wants a PR watched, or for one pass over a PR."
+description: "Watch one open PR until it's merged, closed or idle: have the pack's implement role fix failing checks and make the changes review comments ask for, merge the default branch in when the branch is behind, rerun the before-PR checkpoint and update the PR's evidence, and reply to each comment handled. Asks before acting on design, spec or scope questions. Use when open-pr hands on a PR, when the user wants a PR watched, or for one pass over a PR."
 ---
 
 # Babysit a PR
@@ -20,7 +20,7 @@ You get one PR: its number or URL. Babysitting it means handling what happens on
 
 ### 1. See what there is to handle
 
-Run `factory find-shadowed babysit open-pr code-review upstream-code-review experience-review security-review clean-up`. When it exits 1, stop and show its output: it names each shadowed skill and the fix.
+Run `factory roles` and take the skill on its `implement:` line: the pack's **implement role**, which makes every code change a pass needs, as it does for `build`. Then run `factory find-shadowed <the implement role's skill> babysit open-pr code-review upstream-code-review experience-review security-review clean-up`. When it exits 1, stop and show its output: it names each shadowed skill and the fix.
 
 Then run `node <this skill's folder>/pr.js status <PR>`. It prints the PR's state, how many commits it's behind its base branch, its failing and running checks, and every comment and review nobody has handled yet, each with a ref such as `review-comment/123`. Its `next:` line says what to do:
 
@@ -42,12 +42,16 @@ For each comment, decide which it is:
 
 When the branch is behind its base, run `git fetch origin <base branch>` and `git merge origin/<base branch>`. Resolve each conflict keeping both sides' intent; ask the person when you can't tell what one side meant. Commit the merge. Never rebase.
 
-### 4. Fix
+### 4. Fix, through the implement role
 
-- **Failing checks**: read why each failed. For a GitHub Actions run, `gh run view <run id> --log-failed`; for an external tool, its check's details page. Reproduce it locally where you can, with `run.check` from the manifest. Fix the cause, not the check.
-- **Concrete changes**: make each one.
+List what to change:
 
-Commit each fix on the branch.
+- **Failing checks**: read why each failed. For a GitHub Actions run, `gh run view <run id> --log-failed`; for an external tool, its check's details page. Reproduce it locally where you can, with `run.check` from the manifest. List the failure and its cause. Fix the cause, not the check.
+- **Concrete changes**: list each one, quoting the comment it came from.
+
+Run the implement role with the spec's path and what to change: the spec's path from the PR body's `Spec:` line (none when it has none), and the list. When it asks a question, in a loop put it to the person and give it their answer; in one pass, put it under `asks:` and exit without pushing.
+
+Done when the implement role reports the changes made, and they're committed on the branch.
 
 ### 5. Rerun the before-PR checkpoint, push, and update the evidence
 

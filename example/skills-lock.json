@@ -6,7 +6,7 @@
       "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/babysit/SKILL.md",
-      "computedHash": "598163e6d66a4c768b10abd5b4cd091e0309b80e9c2a098e4f229386aea960e4"
+      "computedHash": "33e2537f24f3507b040cc088f36762a16e880206f1c51c3fa47238dbaca73552"
     },
     "batch": {
       "source": "lordalisat/software-factory",
@@ -20,7 +20,7 @@
       "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/build/SKILL.md",
-      "computedHash": "7135d53f11f8a260f5607442816416c0d317198999a59a4b181d805ab059ff38"
+      "computedHash": "0cc21f84c43caf7ce7cac526711afa4b186cc147edd109e730688ac2678141bf"
     },
     "clean-up": {
       "source": "lordalisat/software-factory",

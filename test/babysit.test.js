@@ -63,9 +63,17 @@ test('one PR and no loop makes one pass and exits; it stops on merge, close or i
   assert.match(body, /babysit: #<PR> <open \| merged \| closed \| idle>/);
 });
 
+test("code changes go through the pack's implement role, as build's do", () => {
+  const body = text();
+  assert.ok(commands().includes('factory roles'));
+  assert.match(body, /Run the implement role with the spec's path and what to change/);
+  assert.match(body, /Fix the cause, not the check/);
+  assert.doesNotMatch(body, /\*\*Concrete changes\*\*: make each one/);
+});
+
 test('it refuses while a skill it uses is shadowed (A4)', () => {
   const line = text().split('\n').find((l) => l.includes('`factory find-shadowed'));
-  for (const skill of ['babysit', 'open-pr', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up']) {
+  for (const skill of ['<the implement role\'s skill>', 'babysit', 'open-pr', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up']) {
     assert.ok(line.includes(skill), skill);
   }
 });

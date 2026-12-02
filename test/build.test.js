@@ -194,3 +194,10 @@ test("build puts the implement role's questions to the person, and in a run ends
   assert.match(skill, /When it asks a question, put it to the person as asked, and give it their answer\./);
   assert.match(skill, /no one at the keyboard.*`factory run`.*last line `question: `.*`factory answer`/s);
 });
+
+test("a failed checkpoint's fixes go back through the implement role", () => {
+  const skill = readFileSync(fileURLToPath(new URL('../skills/build/SKILL.md', import.meta.url)), 'utf8');
+
+  assert.match(skill, /\*\*On fail\*\*: run the implement role with the spec's path and the findings to fix/);
+  assert.doesNotMatch(skill, /\*\*On fail\*\*: fix every failure/);
+});
