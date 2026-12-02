@@ -13,7 +13,7 @@ import { AGENT_NAMES, agentProgram } from './headless.js';
 import { MANIFEST, readManifest } from './manifest.js';
 import { questionProblems, setupStep } from './packs.js';
 import { atCommit, COMMIT, pinOf, thisRelease } from './release.js';
-import { pinsFor, SKILLS_CLI } from './skills.js';
+import { ownSkillClashes, pinsFor, SKILLS_CLI } from './skills.js';
 import { detectStack, STACK_SCRIPTS, stackScript } from './stacks.js';
 
 export const USAGE = `usage: factory init [--pack <pack>] [--agents <agent>,…] [--ref <commit sha>] [-- <the pack's setup step's arguments>]`;
@@ -240,21 +240,6 @@ function installs(pins) {
     }
   }
   return [...groups.values(), ...renamed];
-}
-
-/**
- * The folders under .claude/skills and .agents/skills, of skills named like one of `pins`, that hold files git
- * tracks: the project's own skills, which installing the pins would replace. Outside a git repo there are none.
- */
-function ownSkillClashes(git, pins) {
-  const folders = pins.flatMap(({ name }) => [`.claude/skills/${name}`, `.agents/skills/${name}`]);
-  let tracked;
-  try {
-    tracked = git(['ls-files', '--', ...folders]).split('\n').filter(Boolean);
-  } catch {
-    return [];
-  }
-  return folders.filter((folder) => tracked.some((file) => file.startsWith(`${folder}/`)));
 }
 
 /**

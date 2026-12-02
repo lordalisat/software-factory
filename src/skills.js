@@ -107,6 +107,31 @@ export function lockProblems(skills, wanted) {
   return [...missing, ...changed];
 }
 
+/**
+ * The folders under .claude/skills and .agents/skills, of skills named like one of `pins`, that hold files git
+ * tracks: the project's own skills, which installing the pins would replace. `git(args)` returns git's stdout in
+ * the project; outside a git repo there are none.
+ */
+export function ownSkillClashes(git, pins) {
+  const folders = pins.flatMap(({ name }) => [`.claude/skills/${name}`, `.agents/skills/${name}`]);
+  let tracked;
+  try {
+    tracked = git(['ls-files', '--', ...folders]).split('\n').filter(Boolean);
+  } catch {
+    return [];
+  }
+  return folders.filter((folder) => tracked.some((file) => file.startsWith(`${folder}/`)));
+}
+
+/** Problems with ownSkillClashes: each tracked skill folder named like one of `pins`. */
+export function clashProblems(git, pins) {
+  return ownSkillClashes(git, pins).map((folder) => ({
+    key: folder,
+    message: `${folder} is a skill the project commits, named like ${folder.split('/').pop()}, which the release pins`,
+    fix: "rename the project's skill: its folder and the name: in its SKILL.md",
+  }));
+}
+
 /** Problems with an owned skill's lock entry: it must come from this repo at the release's tag, with the release's content. */
 function ownedProblems(pin, entry, problem) {
   if (entry.source !== pin.source || entry.ref !== pin.ref) {

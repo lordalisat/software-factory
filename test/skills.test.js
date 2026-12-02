@@ -7,7 +7,8 @@ import { thisRelease } from '../src/release.js';
 
 const pins = () => thisRelease().pins;
 const { ref } = thisRelease();
-import { lockFor, project, ruleResult, validManifest, writeLock } from './fixtures.js';
+import { doctor as runDoctor } from '../src/doctor.js';
+import { home, lockFor, project, ruleResult, validManifest, writeLock } from './fixtures.js';
 
 test('the release lists each pinned skill with its source, commit, install name and part', () => {
   for (const pin of pins()) {
@@ -224,4 +225,26 @@ test('skills is not a manifest key: the factory tells its skills from the projec
   const dir = project(`${validManifest}skills: [ui-sdk]\n`);
 
   assert.deepEqual(ruleResult(dir, 'manifest schema').problems.map((p) => p.message), ['skills is not a manifest key']);
+});
+
+/** git in a project that tracks `tracked`: `ls-files -- <paths>` lists those under the paths; anything else fails. */
+const tracking = (tracked) => (args) => {
+  if (args[0] !== 'ls-files') throw new Error('fatal: not a git repository');
+  const paths = args.slice(args.indexOf('--') + 1);
+  return tracked.filter((file) => paths.some((path) => file.startsWith(`${path}/`))).map((f) => `${f}\n`).join('');
+};
+
+test("a tracked skill folder named like a pin fails the lock, naming it, so a commit can't bring a clash in quietly", () => {
+  const dir = project();
+  const git = tracking(['.agents/skills/clean-up/SKILL.md', '.agents/skills/deploy/SKILL.md', 'src/app.js']);
+
+  const result = runDoctor(dir, { home: home(), git }).find((r) => r.rule === 'skills lock');
+
+  assert.deepEqual(result.problems, [
+    {
+      key: '.agents/skills/clean-up',
+      message: '.agents/skills/clean-up is a skill the project commits, named like clean-up, which the release pins',
+      fix: "rename the project's skill: its folder and the name: in its SKILL.md",
+    },
+  ]);
 });

@@ -6,7 +6,7 @@ import { programOf, whyNotRunnable } from './commands.js';
 import { questionProblems, roleProblems, setupProblems } from './packs.js';
 import { atCommit, COMMIT, refOf, thisRelease } from './release.js';
 import { shadowingProblems } from './shadowing.js';
-import { hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock } from './skills.js';
+import { clashProblems, hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock } from './skills.js';
 import { COMMAND_KEYS, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
@@ -79,7 +79,10 @@ const RULES = [
   {
     rule: 'skills lock',
     needs: 'pack',
-    problems: (pack, dir, { release }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, release))),
+    problems: (pack, dir, { release, git }) => {
+      const pins = pinsFor(pack, release);
+      return [...withLock(dir, (skills) => lockProblems(skills, pins)), ...clashProblems(git, pins)];
+    },
   },
   {
     rule: 'installed skills',
