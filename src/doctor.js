@@ -59,14 +59,13 @@ export function doctor(dir, { home = homedir(), release = thisRelease(), git = g
   if (COMMIT.test(manifest?.factory)) release = atCommit(release, manifest.factory);
   const schemaProblems = validate(manifest, release);
   const valid = (section) => sectionValid(schemaProblems, section);
-  const own = valid('skills') ? (manifest.skills ?? []) : [];
   const excused = new Map(valid('exceptions') ? (manifest.exceptions ?? []).map((e) => [e.rule, e.reason]) : []);
   return [
     result('manifest', []),
     result('manifest schema', schemaProblems),
     ...RULES.map(({ rule, needs, warns, problems }) => {
       if (excused.has(rule) && EXCUSABLE.includes(rule)) return { rule, status: 'excused', reason: excused.get(rule), problems: [] };
-      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, release, git, own }), warns) : skip(rule);
+      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, release, git }), warns) : skip(rule);
     }),
   ];
 }
@@ -80,7 +79,7 @@ const RULES = [
   {
     rule: 'skills lock',
     needs: 'pack',
-    problems: (pack, dir, { release, own }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, release), own)),
+    problems: (pack, dir, { release }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, release))),
   },
   {
     rule: 'installed skills',

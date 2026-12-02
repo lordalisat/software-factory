@@ -50,12 +50,6 @@ const schemaFor = (packs) => object('the manifest', {
   }),
   agents: nonEmpty(list('the supported agents this project uses, such as [claude-code, codex]', oneOf('a supported agent', AGENTS)),
   ),
-  skills: optional(
-    list(
-      "the project's own skills in skills-lock.json, by name, such as [ui-sdk]: ones the release doesn't pin",
-      nonEmpty(string('the name of a skill in skills-lock.json')),
-    ),
-  ),
   exceptions: optional(
     list(
       'the conformance rules this project is excused from, each with a reason; the list can only shrink',
