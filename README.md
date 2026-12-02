@@ -44,15 +44,26 @@ You can run the loop two ways:
 
 ## Getting started
 
-You need Node 22 or later, `gh` signed in, and one of the agents. The CLI runs from a tag of this repo, with nothing to install:
+You need Node 22 or later, `gh` signed in, and one of the agents. Each release is a tag of this repo; the commands below use `v0.2.0-rc.2`, so put in the newest (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
+
+**A new repo, with your agent:**
+
+1. Add the `setup-factory` skill to the repo, at the release you want:
+
+   ```sh
+   npx skills@1.9.0 add lordalisat/software-factory@v0.2.0-rc.2 --full-depth --skill setup-factory
+   ```
+
+   It asks which agents to add it for. Add it to the repo, not with `-g`: the doctor warns about a personal copy of a skill the project pins.
+2. On a branch, ask your agent to set up the factory. The skill asks the questions init would (the release, your agents, where the pack keeps its issues), runs `factory init` with your answers, and fits the run contract to the project with you, writing `./check` and the other scripts where the project has none. It proposes the ruleset and the secret for the scheduled upgrade PR, applies them only when you say yes, and leaves the doctor passing.
+3. Commit, push and open a PR.
+4. Write a spec with `/to-spec`, then ask your agent to `build` it.
+
+**A new repo, by hand:** the `factory` CLI runs from the release's tag, with nothing to install:
 
 ```sh
 factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-rc.2' "$@"; }
 ```
-
-Use the newest tag (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
-
-**A new repo:**
 
 1. Add the scripts the factory runs, at the repo's root: `./check`, which runs everything a PR must pass; `./serve` and `./serve stop` when the project is an app or service; `./seed` when it has screens to seed. A .NET + React repo gets these from init.
 2. On a branch, run init:
@@ -64,8 +75,6 @@ Use the newest tag (`git ls-remote --tags https://github.com/lordalisat/software
    It asks which agents you use (ticking those it finds installed) and where the pack keeps its issues (`markdown` files in the repo, or `github` issues), shows your choices with the command that makes them without asking, and goes on when you say so. To script it, pass the choices as flags, and it asks nothing: `factory init --agents claude-code -- --tracker markdown`. It ends with the doctor. Fix what it names and run init again until it passes, then check the `run` section of `factory.yaml`.
 3. Commit, push and open a PR. Once its `factory` check has passed, run the two commands init printed: the ruleset that requires that check, and the secret for the scheduled upgrade PR.
 4. Write a spec with `/to-spec`, then ask your agent to `build` it.
-
-Or run init once and ask your agent to set up the factory: init installs the `setup-factory` skill, which makes these choices with you.
 
 **An existing project:** follow [`docs/adopting.md`](docs/adopting.md).
 
