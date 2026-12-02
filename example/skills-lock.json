@@ -132,7 +132,7 @@
       "ref": "v0.2.0-rc.1",
       "sourceType": "github",
       "skillPath": "skills/setup-factory/SKILL.md",
-      "computedHash": "891b004e6658ebe87a7af22f764dd631f2a12ab4c793911c1ed3816286a93b39"
+      "computedHash": "a2675bf9ad5c2f878f753026c035d087cf2f67eaa43e4b189676761baf193781"
     },
     "spec-review": {
       "source": "lordalisat/software-factory",

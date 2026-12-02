@@ -58,7 +58,7 @@ A conformance rule a project is excused from, listed with a reason in the manife
 The one machine-readable file at a project's root that states its release, its pack, its run contract and its agents.
 
 **Run contract**:
-The manifest's commands for each role a project must fill: check, serve (only when it has a UI), seed, test one, and whether it has a UI.
+The manifest's commands for each role a project must fill: check, serve (for an app or service; a CLI or a library has none), seed, test one, and whether it has a UI.
 
 **Check**:
 The run contract role that runs everything a PR must pass, as CI runs it.

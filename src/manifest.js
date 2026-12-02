@@ -29,7 +29,7 @@ const schemaFor = (packs) => object('the manifest', {
   pack: oneOf('the pack this project writes its specs with', packs),
   run: object('the run contract: one command per role', {
     check: command('the command that runs everything a PR must pass, as CI runs it'),
-    serve: optional(command('the command that serves the app on a throwaway database')),
+    serve: optional(command('the command that serves the app or service on a throwaway database')),
     'serve-stop': optional(command('the command that stops what serve started')),
     seed: optional(command('the command that seeds data in every state a screen can show')),
     'test-one': command('the command that runs a single test file or name'),
