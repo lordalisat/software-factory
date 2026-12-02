@@ -22,6 +22,7 @@ test('the release lists each pinned skill with its source, commit, install name 
     [
       ['upstream-code-review', 'code-review'],
       ['upstream-retro', 'retro'],
+      ['upstream-implement', 'implement'],
     ],
   );
 });
@@ -157,6 +158,7 @@ test('the release lists its owned skills, by part, and the pack\'s, locked from 
       ['open-pr', 'factory', 'lordalisat/software-factory', ref, 'skills/open-pr'],
       ['batch', 'pocock', 'lordalisat/software-factory', ref, 'packs/pocock/skills/batch'],
       ['close-batch', 'pocock', 'lordalisat/software-factory', ref, 'packs/pocock/skills/close-batch'],
+      ['implement', 'pocock', 'lordalisat/software-factory', ref, 'packs/pocock/skills/implement'],
     ],
   );
   for (const pin of owned) assert.equal(pin.hash, folderHash(new URL(`../${pin.path}`, import.meta.url).pathname));

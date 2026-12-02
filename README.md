@@ -89,7 +89,7 @@ Or run init once and ask your agent to set up the factory: init installs the `se
 |---|---|
 | Factory | `build`, `open-pr`, `babysit` |
 | Backbone | `spec-review`, `code-review`, `security-review`, `experience-review`, `clean-up`, `retro`, `setup-factory`; pinned: `tdd`, `grilling`, `domain-modeling`, `codebase-design`, `writing-for-agents` |
-| Pocock pack | `batch`, `close-batch`; pinned: `to-spec`, `to-tickets`, `implement`, `triage`, `wayfinder`, `research`, `prototype`, `grill-with-docs`, `to-questionnaire` |
+| Pocock pack | `batch`, `implement`, `close-batch`; pinned: `to-spec`, `to-tickets`, `upstream-implement`, `triage`, `wayfinder`, `research`, `prototype`, `grill-with-docs`, `to-questionnaire` |
 
 ## Learn more
 

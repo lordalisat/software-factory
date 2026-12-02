@@ -4,7 +4,8 @@
 
 # The upstream skills this pack pins, like pins.yaml's (their part is the pack's name).
 # grill-with-docs, to-spec, to-questionnaire and wayfinder (with research and prototype,
-# which it calls) reach a spec; to-tickets, triage and implement fill the roles.
+# which it calls) reach a spec; to-tickets and triage fill the roles. upstream-implement is the upstream
+# implement, which the pack's own implement wraps (ADR 0001).
 pins:
   - name: to-tickets
     source: mattpocock/skills
@@ -12,7 +13,8 @@ pins:
   - name: triage
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-  - name: implement
+  - name: upstream-implement
+    skill: implement
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
   - name: research

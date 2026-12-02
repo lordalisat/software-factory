@@ -39,6 +39,21 @@ test('the Pocock pack fills next batch with batch, implement with implement, and
   assert.ok(owned.includes('batch') && owned.includes('close-batch'));
 });
 
+test("the Pocock pack's implement wraps upstream-implement, leaving the review to the before-PR checkpoint (ADR 0001)", () => {
+  const { pins, owned } = pocock;
+  assert.ok(owned.includes('implement'));
+  const upstream = pins.find((pin) => pin.name === 'upstream-implement');
+  assert.equal(upstream?.skill, 'implement');
+  assert.ok(!pins.some((pin) => pin.name === 'implement'), 'the upstream copy is pinned under its upstream- name only');
+
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  const front = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
+  assert.match(front, /^name: implement$/m);
+  assert.match(text, /Run the `upstream-implement` skill/);
+  assert.match(text, /Don't run `code-review`/);
+  assert.match(text, /before-PR checkpoint/);
+});
+
 /**
  * A release folder like this one, but whose only pack is `name`, with `template` as its pack.yaml and `files`
  * (executable) beside it, loaded as a release.
@@ -90,7 +105,7 @@ test("the manifest's pack is checked against the release it's validated for, not
 });
 
 test('a pack template missing a required role, or naming an unknown one, fails', () => {
-  const problems = roleProblems(fixturePack({ implement: 'implement', 'clean-up': 'own' }).packs.pocock);
+  const problems = roleProblems(fixturePack({ implement: 'own', 'clean-up': 'own' }).packs.pocock);
 
   assert.deepEqual(
     problems.map((p) => p.message),
