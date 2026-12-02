@@ -16,25 +16,22 @@ A project pins a release in one file, `factory.yaml`.
 
 ```mermaid
 flowchart TD
-    spec["Spec and tickets<br/>/to-spec, /to-tickets"] --> ready{"spec-review<br/>ready to build?"}
+    spec["Spec and tickets<br/>/to-spec, /to-tickets"] --> ready{"spec-review:<br/>ready?"}
     ready -- not yet --> spec
-    ready -- yes --> batch["Next batch<br/>a few tickets that belong together"]
+    ready -- yes --> batch["build: agree the next batch"]
+    batch --> implement
 
-    subgraph iar ["implement-and-review: until the checkpoint is clean"]
-        implement["Implement, test-first<br/>the pack's implement role"]
-        checkpoint{"Before-PR checkpoint<br/>check · code-review · security-review<br/>· experience-review for a UI"}
-        implement --> checkpoint
+    subgraph loop ["implement-and-review: until the checkpoint is clean"]
+        implement["Implement, test-first<br/>(the pack's implement role)"] --> checkpoint["Before-PR checkpoint<br/>check · code-review · security-review<br/>· experience-review for a UI"]
         checkpoint -- findings --> implement
     end
 
-    batch --> implement
-    checkpoint -- "clean: a new batch" --> openpr["open-pr<br/>evidence from the checkpoint;<br/>the batch's tickets close on merge"]
-    openpr --> babysit["babysit<br/>a failing check, the branch behind, a review comment"]
+    checkpoint -- "clean: a new batch" --> openpr["open-pr<br/>closes the batch's tickets,<br/>evidence from the checkpoint"]
+    openpr --> babysit["babysit<br/>failing checks, branch behind,<br/>review comments"]
+    checkpoint -- "clean: a PR's fix" --> babysit
     babysit -- "a fix to make" --> implement
-    checkpoint -- "clean: a PR's fix<br/>push, update the evidence" --> babysit
-    babysit -- "a design, spec or scope question" --> you(["Asks you"])
-    babysit --> merged(["Merged<br/>CI requires the doctor and check"])
-    merged -. next batch .-> batch
+    babysit -- "design, spec or scope" --> you(["Asks you"])
+    babysit --> merged(["Merged, then the next batch<br/>CI requires the doctor and check"])
     merged -. retro .-> findings["Findings to the project,<br/>or as issues on this repo"]
 ```
 
