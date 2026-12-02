@@ -170,3 +170,13 @@ For example, for Chores, the skills its process used live in its author's `~/.ag
 
 - **Upgrades** arrive as PRs: each weekday the scheduled workflow opens one when a newer release exists. Merge it once its checks pass. `factory upgrade` does the same by hand.
 - **Findings** about the factory itself, from the project's retros, go to this repo as issues; see [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+
+## Trying an unreleased fix
+
+To try a fix from a branch of this repo on the project before it's released, pin the project to the branch's commit, on a branch of the project. With `<sha>` the full sha of the commit (`git ls-remote https://github.com/lordalisat/software-factory <branch>`):
+
+```sh
+npx -y --allow-git=root 'github:lordalisat/software-factory#<sha>' upgrade --ref <sha>
+```
+
+Give the same sha twice: `--ref` tells the CLI the commit it runs from. It writes `factory: <sha>` and locks the owned skills at that commit, so CI, the session hooks and the skills run the factory from it. Push the branch and open its PR to see CI pass. A project without the factory yet runs `init --ref <sha>` the same way. Once the fix is released, the scheduled upgrade workflow opens a PR that moves the project back to the newest release.

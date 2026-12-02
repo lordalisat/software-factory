@@ -2,6 +2,8 @@
 
 A release is a `vX.Y.Z` tag on `main`. Projects' scheduled upgrade workflow opens an upgrade PR for the newest such tag, so pushing it is the release. Before that, every supported agent tries the release (spec decision 21).
 
+To try a fix on a project before any candidate, pin the project to the fix's commit instead: see [trying an unreleased fix](docs/adopting.md#trying-an-unreleased-fix).
+
 ## The agent trial
 
 One small change goes through `build` and `open-pr` to a PR in a scratch repo, with each supported agent (`AGENTS` in `src/headless.js`: Claude Code, Codex, OpenCode and Pi), using the Pocock pack. It is interactive use: unattended runs are Claude Code only (ADR 0006), so `factory run` isn't part of it.
