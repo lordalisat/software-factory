@@ -6,6 +6,10 @@ What each release changed, newest first. Before a release, `node scripts/agent-t
 
 The backbone, the factory and the Pocock pack: `factory init`, `upgrade`, `readiness`, the owned skills, and unattended runs (`factory run`, `answer`, `retro`).
 
+### Changes
+
+- `factory init` and `upgrade` gitignore `.claude/worktrees/`, where Claude Code makes worktrees, when `claude-code` is listed.
+
 ### Agent trial
 
 - claude-code: pending

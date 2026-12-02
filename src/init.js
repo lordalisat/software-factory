@@ -141,7 +141,7 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
  */
 export function install(cwd, { pack, agents, release, run, out, err }) {
   const pins = pinsFor(pack, release);
-  ignore(cwd, pins.map(({ name }) => name));
+  ignore(cwd, pins.map(({ name }) => name), agents);
   const has = (path) => existsSync(join(cwd, path));
   const shipped = (path) => readFileSync(join(release.root, path), 'utf8');
   for (const [source, target] of agents.flatMap((agent) => ADAPTERS[agent])) {
@@ -257,10 +257,10 @@ function installs(pins) {
 }
 
 /**
- * Gitignore `.factory/` and each skill in `names` by name, in the block between the markers, written where the
- * block was or at the end; drop the globs of IGNORED_BEFORE.
+ * Gitignore `.factory/`, Claude Code's worktrees when `agents` lists it, and each skill in `names` by name, in the
+ * block between the markers, written where the block was or at the end; drop the globs of IGNORED_BEFORE.
  */
-function ignore(cwd, names) {
+function ignore(cwd, names, agents) {
   const file = join(cwd, '.gitignore');
   const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
   const lines = before.split('\n');
@@ -269,7 +269,8 @@ function ignore(cwd, names) {
   const [start, end] = [lines.indexOf(BLOCK_START), lines.indexOf(BLOCK_END)];
   const kept = start >= 0 && end > start ? [...lines.slice(0, start), null, ...lines.slice(end + 1)] : [...lines, null];
   const outside = kept.filter((line) => !IGNORED_BEFORE.includes(line?.trim()));
-  if (!outside.some((line) => line?.trim() === '.factory/')) outside.splice(outside.indexOf(null), 0, '.factory/');
+  const own = ['.factory/', ...(agents.includes('claude-code') ? ['.claude/worktrees/'] : [])];
+  for (const line of own) if (!outside.some((kept) => kept?.trim() === line)) outside.splice(outside.indexOf(null), 0, line);
   const after = `${outside.flatMap((line) => line ?? block).join('\n')}\n`;
   if (after !== before) writeFileSync(file, after);
 }

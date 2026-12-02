@@ -288,7 +288,17 @@ test('init gitignores .factory/, where runs keep their state, and each pinned sk
   await runInit(dir);
   await runInit(dir);
 
-  assert.equal(read(dir, '.gitignore'), `node_modules/\n.factory/\n${pinnedBlock()}\n`);
+  assert.equal(read(dir, '.gitignore'), `node_modules/\n.factory/\n.claude/worktrees/\n${pinnedBlock()}\n`);
+});
+
+test("init gitignores Claude Code's worktrees, where the clean-up sweep finds them, only when claude-code is listed", async () => {
+  const dir = fresh({ '.gitignore': '.claude/worktrees/\n' });
+  await runInit(dir, ['--agents', 'claude-code']);
+  assert.equal(read(dir, '.gitignore').split('\n').filter((line) => line === '.claude/worktrees/').length, 1);
+
+  const without = fresh();
+  await runInit(without, ['--agents', 'codex']);
+  assert.ok(!read(without, '.gitignore').includes('.claude/worktrees/'));
 });
 
 test("init drops an earlier release's globs over the skills folders, so a project's own skill there is tracked", async () => {
@@ -296,7 +306,7 @@ test("init drops an earlier release's globs over the skills folders, so a projec
 
   await runInit(dir);
 
-  assert.equal(read(dir, '.gitignore'), `node_modules/\n.factory/\n!.claude/skills/ui-sdk/\n${pinnedBlock()}\n`);
+  assert.equal(read(dir, '.gitignore'), `node_modules/\n.factory/\n!.claude/skills/ui-sdk/\n.claude/worktrees/\n${pinnedBlock()}\n`);
 });
 
 test("init links a project's own skill in .agents/skills into .claude/skills, so Claude Code sees it too", async () => {
