@@ -7,7 +7,7 @@ Everything the factory does, in detail. The [README](../README.md) is the overvi
 Plain Node (22 or later), run with `npx` from a tag of this repo, with nothing to install.
 
 ```sh
-npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-rc.2' doctor
+npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-rc.3' doctor
 ```
 
 From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git=root` is needed. It allows only this repo's CLI to come from git, not its dependencies.

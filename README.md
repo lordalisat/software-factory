@@ -44,14 +44,14 @@ You can run the loop two ways:
 
 ## Getting started
 
-You need Node 22 or later, `gh` signed in, and one of the agents. Each release is a tag of this repo; the commands below use `v0.2.0-rc.2`, so put in the newest (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
+You need Node 22 or later, `gh` signed in, and one of the agents. Each release is a tag of this repo; the commands below use `v0.2.0-rc.3`, so put in the newest (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
 
 **A new repo, with your agent:**
 
 1. Add the `setup-factory` skill to the repo, at the release you want:
 
    ```sh
-   npx skills@1.9.0 add lordalisat/software-factory@v0.2.0-rc.2 --full-depth --skill setup-factory
+   npx skills@1.9.0 add lordalisat/software-factory@v0.2.0-rc.3 --full-depth --skill setup-factory
    ```
 
    It asks which agents to add it for. Add it to the repo, not with `-g`: the doctor warns about a personal copy of a skill the project pins.
@@ -62,7 +62,7 @@ You need Node 22 or later, `gh` signed in, and one of the agents. Each release i
 **A new repo, by hand:** the `factory` CLI runs from the release's tag, with nothing to install:
 
 ```sh
-factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-rc.2' "$@"; }
+factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-rc.3' "$@"; }
 ```
 
 1. Add the scripts the factory runs, at the repo's root: `./check`, which runs everything a PR must pass; `./serve` and `./serve stop` when the project is an app or service; `./seed` when it has screens to seed. A .NET + React repo gets these from init.

@@ -1,6 +1,6 @@
 {
   "name": "software-factory",
-  "version": "0.2.0-rc.2",
+  "version": "0.2.0-rc.3",
   "private": true,
   "description": "The factory CLI: conformance of a project against the factory.",
   "type": "module",
