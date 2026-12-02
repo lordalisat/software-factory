@@ -46,10 +46,10 @@ function nextRelease(version, notes = '') {
 }
 
 /** A project that `factory init` set up at `base`, 0.1.0, with the fake skills CLI. */
-function initialised() {
+async function initialised() {
   const dir = mkdtempSync(join(tmpdir(), 'factory-upgrade-'));
   for (const [name, body] of Object.entries(validScripts)) writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  assert.equal(init([], { cwd: dir, ...quiet, run: skillsCli({ release: base }).run, release: base }), 0);
+  assert.equal(await init([], { cwd: dir, ...quiet, run: skillsCli({ release: base }).run, release: base }), 0);
   return dir;
 }
 
@@ -65,8 +65,8 @@ function runUpgrade(dir, release, args = []) {
 const failing = (dir, release) =>
   runDoctor(dir, { home: home(), release, git: notARepo }).filter((r) => !['pass', 'skip'].includes(r.status));
 
-test('after factory upgrade, the doctor passes at the new release', () => {
-  const dir = initialised();
+test('after factory upgrade, the doctor passes at the new release', async () => {
+  const dir = await initialised();
   const next = nextRelease('0.2.0');
   assert.notDeepEqual(failing(dir, next), [], 'the old project fails the new release');
 
@@ -77,8 +77,8 @@ test('after factory upgrade, the doctor passes at the new release', () => {
   assert.match(out, /^✓ CI workflow$/m, 'it ends with the doctor');
 });
 
-test('upgrade moves the manifest release, keeping the rest of the manifest as it was', () => {
-  const dir = initialised();
+test('upgrade moves the manifest release, keeping the rest of the manifest as it was', async () => {
+  const dir = await initialised();
   writeFileSync(join(dir, 'factory.yaml'), read(dir, 'factory.yaml').replace('factory: 0.1.0', 'factory: 0.1.0 # pinned\n# ours'));
 
   runUpgrade(dir, nextRelease('0.2.0'));
@@ -86,8 +86,8 @@ test('upgrade moves the manifest release, keeping the rest of the manifest as it
   assert.match(read(dir, 'factory.yaml'), /^factory: 0\.2\.0 # pinned\n# ours\npack: pocock\n/);
 });
 
-test('upgrade moves the lock: a moved pin, owned skills at the new tag, and a dropped pin removed', () => {
-  const dir = initialised();
+test('upgrade moves the lock: a moved pin, owned skills at the new tag, and a dropped pin removed', async () => {
+  const dir = await initialised();
 
   const { calls } = runUpgrade(dir, nextRelease('0.2.0'));
 
@@ -99,8 +99,8 @@ test('upgrade moves the lock: a moved pin, owned skills at the new tag, and a dr
   assert.deepEqual(remove.args, ['--yes', 'skills@1.9.0', 'remove', 'grilling', '--agent', 'claude-code', 'codex', 'opencode', 'pi', '-y']);
 });
 
-test('upgrade replaces the CI workflow copies with the new release templates', () => {
-  const dir = initialised();
+test('upgrade replaces the CI workflow copies with the new release templates', async () => {
+  const dir = await initialised();
   const next = nextRelease('0.2.0');
 
   runUpgrade(dir, next);
@@ -108,8 +108,8 @@ test('upgrade replaces the CI workflow copies with the new release templates', (
   for (const [path, { text }] of Object.entries(next.workflows)) assert.equal(read(dir, path), text, path);
 });
 
-test('upgrade writes the PR body: the move, and the notes of each release it crosses', () => {
-  const dir = initialised();
+test('upgrade writes the PR body: the move, and the notes of each release it crosses', async () => {
+  const dir = await initialised();
   const notes = '\n## v0.2.0\n\nRename run.check.\n\n## v0.3.0\n\nNothing.\n';
 
   runUpgrade(dir, nextRelease('0.2.0', notes));
@@ -120,8 +120,8 @@ test('upgrade writes the PR body: the move, and the notes of each release it cro
   assert.doesNotMatch(body, /v0\.3\.0/);
 });
 
-test("a major version's PR body says the project must change what its notes say", () => {
-  const dir = initialised();
+test("a major version's PR body says the project must change what its notes say", async () => {
+  const dir = await initialised();
 
   runUpgrade(dir, nextRelease('1.0.0', '\n## v1.0.0\n\nMove run.ui under run.review.\n'));
 
@@ -130,8 +130,8 @@ test("a major version's PR body says the project must change what its notes say"
   assert.match(body, /## v1\.0\.0\n\nMove run\.ui under run\.review\./);
 });
 
-test('when the doctor fails at the new release, upgrade still writes the PR body, with the failures', () => {
-  const dir = initialised();
+test('when the doctor fails at the new release, upgrade still writes the PR body, with the failures', async () => {
+  const dir = await initialised();
   rmSync(join(dir, 'serve'));
 
   const { status } = runUpgrade(dir, nextRelease('0.2.0'));
@@ -140,8 +140,8 @@ test('when the doctor fails at the new release, upgrade still writes the PR body
   assert.match(read(dir, '.factory/upgrade-pr.md'), /✗ run contract: run\.serve/);
 });
 
-test('upgrade refuses to move a project back to an older release, and needs a manifest', () => {
-  const dir = initialised();
+test('upgrade refuses to move a project back to an older release, and needs a manifest', async () => {
+  const dir = await initialised();
   writeFileSync(join(dir, 'factory.yaml'), read(dir, 'factory.yaml').replace('factory: 0.1.0', 'factory: 0.3.0'));
 
   const back = runUpgrade(dir, nextRelease('0.2.0'));
@@ -154,8 +154,8 @@ test('upgrade refuses to move a project back to an older release, and needs a ma
   assert.match(none.err, /factory\.yaml is missing; .*factory init/);
 });
 
-test('upgrade stops when the skills CLI fails, before touching the manifest', () => {
-  const dir = initialised();
+test('upgrade stops when the skills CLI fails, before touching the manifest', async () => {
+  const dir = await initialised();
   const before = read(dir, 'factory.yaml');
   let err = '';
   const status = upgrade([], { ...quiet, cwd: dir, err: (s) => (err += s), run: skillsCli({ status: 1 }).run, release: nextRelease('0.2.0') });
@@ -166,11 +166,11 @@ test('upgrade stops when the skills CLI fails, before touching the manifest', ()
   assert.ok(!existsSync(join(dir, '.factory/upgrade-pr.md')));
 });
 
-test("a release candidate, which the agent trial runs, is older than its release: upgrade moves a project from it", () => {
+test("a release candidate, which the agent trial runs, is older than its release: upgrade moves a project from it", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'factory-upgrade-'));
   for (const [name, body] of Object.entries(validScripts)) writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   const candidate = nextRelease('0.2.0-rc.1');
-  assert.equal(init([], { cwd: dir, ...quiet, run: skillsCli({ release: candidate }).run, release: candidate }), 0);
+  assert.equal(await init([], { cwd: dir, ...quiet, run: skillsCli({ release: candidate }).run, release: candidate }), 0);
   assert.deepEqual(failing(dir, candidate), [], 'the doctor accepts a candidate pin');
 
   const back = runUpgrade(dir, nextRelease('0.1.0'));

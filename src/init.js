@@ -5,13 +5,13 @@
 // the ruleset and the upgrade token secret, and applies neither. It ends with the doctor.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { doctorCommand } from './doctor.js';
 import { fail } from './fail.js';
 import { gitIn } from './git.js';
-import { AGENT_NAMES } from './headless.js';
+import { AGENT_NAMES, agentProgram } from './headless.js';
 import { MANIFEST, readManifest } from './manifest.js';
-import { setupStep } from './packs.js';
+import { questionProblems, setupStep } from './packs.js';
 import { thisRelease } from './release.js';
 import { pinsFor, SKILLS_CLI } from './skills.js';
 import { detectStack, STACK_SCRIPTS, stackScript } from './stacks.js';
@@ -45,11 +45,16 @@ const RULESET = {
 /** Run `program` with `args` in `cwd`, showing its output: the shape `init` takes as `run`. */
 export const spawnRun = (program, args, { cwd }) => spawnSync(program, args, { cwd, stdio: 'inherit' });
 
+/** Whether `program` is on the PATH in `env`. */
+const onPathIn = (env) => (program) => (env?.PATH ?? '').split(delimiter).some((dir) => dir && existsSync(join(dir, program)));
+
 /**
  * `factory init` in the project at `cwd`. `run(program, args, { cwd })` runs the skills CLI and returns `{ status }`;
  * `git(args)` is git in `cwd`, for the doctor at the end; `release` is the release to set up (release.js).
+ * When `interactive` (a person at a terminal), it asks with `ask(prompt)`, a promise of their answer, for each choice
+ * no flag made, ticking the agents whose program `onPath(program)` finds, then shows the choices and asks to go on.
  */
-export function init(args, { cwd, env, out, err, git = gitIn(cwd), run = spawnRun, release = thisRelease() }) {
+export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = spawnRun, release = thisRelease(), interactive = false, ask, onPath = onPathIn(env) }) {
   const split = args.indexOf('--');
   const [own, setupArgs] = split < 0 ? [args, []] : [args.slice(0, split), args.slice(split + 1)];
   const flags = {};
@@ -58,10 +63,31 @@ export function init(args, { cwd, env, out, err, git = gitIn(cwd), run = spawnRu
     flags[own[i].slice(2)] = own[i + 1];
   }
 
+  let asked = 0;
+  const prompt = interactive && ask ? (text) => (asked++, ask(text)) : undefined;
+  const kept = existsSync(join(cwd, MANIFEST));
+  if (prompt && !kept) {
+    const packs = Object.keys(release.packs);
+    if (!flags.pack && packs.length > 1) flags.pack = await choose(prompt, out, { flag: 'pack', about: "the pack, the skills that write the project's specs and fill the factory's roles", choices: packs });
+    if (!flags.agents) flags.agents = (await chooseAgents(prompt, out, onPath)).join(',');
+  }
+
   const stack = detectStack(cwd);
   const manifest = manifestFor(cwd, flags, release, stack);
   if (manifest.problem) return fail(err, manifest.problem, manifest.code);
   const { pack, agents } = manifest;
+  const given = (flag) => setupArgs.some((arg) => arg === `--${flag}` || arg.startsWith(`--${flag}=`));
+  if (prompt) {
+    const [malformed] = questionProblems(release.packs[pack]);
+    if (malformed) return fail(err, `${malformed.message}; ${malformed.fix}`);
+    for (const question of release.packs[pack].questions.filter((q) => !given(q.flag))) {
+      setupArgs.push(`--${question.flag}`, await choose(prompt, out, question));
+    }
+  }
+  if (asked) {
+    out(summary({ pack, agents, kept, setupArgs, questions: release.packs[pack].questions }));
+    if (!(await goOn(prompt))) return fail(err, 'init stopped; it wrote nothing');
+  }
   const has = (path) => existsSync(join(cwd, path));
   const shipped = (path) => readFileSync(join(release.root, path), 'utf8');
 
@@ -241,6 +267,58 @@ function withRestore(cwd, restore) {
     container.postCreateCommand = step.replace(/npx --yes \S+ install --frozen-lockfile --agent [^&;|]*?(?=\s*(?:&&|;|\||$))/, restore);
   } else container.postCreateCommand = step ? `${step} && ${restore}` : restore;
   return { text: `${JSON.stringify(container, null, 2)}\n` };
+}
+
+/** Ask `question`, `{ flag, about, choices, default? }`, until the answer is one of its choices; Enter takes the default. */
+async function choose(prompt, out, { flag, about, choices, default: fallback }) {
+  const options = `${choices.slice(0, -1).join(', ')}${choices.length > 1 ? ' or ' : ''}${choices.at(-1)}`;
+  for (;;) {
+    const answer = (await prompt(`\n${flag}: ${about}\n  ${options}${fallback ? ` [${fallback}]` : ''}: `)).trim() || fallback;
+    if (choices.includes(answer)) return answer;
+    out(`  ${answer ? `${answer} isn't one of them` : 'pick one'}\n`);
+  }
+}
+
+/** Ask which agents to set up, ticking those whose program is on the PATH, until the answer names at least one. */
+async function chooseAgents(prompt, out, onPath) {
+  const ticked = AGENT_NAMES.filter((agent) => onPath(agentProgram(agent)));
+  const list = AGENT_NAMES.map((agent) => `  [${ticked.includes(agent) ? 'x' : ' '}] ${agent}\n`).join('');
+  for (;;) {
+    const answer = (await prompt(`\nagents to set up (ticked: its program is on your PATH):\n${list}  Enter keeps the ticked ones, or name them, comma-separated: `)).trim();
+    const agents = answer ? answer.split(',').map((a) => a.trim()).filter(Boolean) : ticked;
+    const unknown = agents.find((a) => !AGENT_NAMES.includes(a));
+    if (unknown) out(`  ${unknown} is not a supported agent; the agents are ${AGENT_NAMES.join(', ')}\n`);
+    else if (!agents.length) out('  pick at least one agent\n');
+    else return agents;
+  }
+}
+
+/** Ask whether to go on, until yes or no; Enter is yes. */
+async function goOn(prompt) {
+  for (;;) {
+    const answer = (await prompt('Go on? [Y/n] ')).trim().toLowerCase();
+    if (['', 'y', 'yes'].includes(answer)) return true;
+    if (['n', 'no'].includes(answer)) return false;
+  }
+}
+
+/** The choices init made, on one screen, with the command that makes them without asking. */
+function summary({ pack, agents, kept, setupArgs, questions }) {
+  const value = (flag) => {
+    const at = setupArgs.findIndex((arg) => arg === `--${flag}` || arg.startsWith(`--${flag}=`));
+    return setupArgs[at].includes('=') ? setupArgs[at].split('=').slice(1).join('=') : setupArgs[at + 1];
+  };
+  const rows = [['pack', pack], ['agents', agents.join(', ')], ...questions.map(({ flag }) => [flag, value(flag)])];
+  const width = Math.max(...rows.map(([name]) => name.length));
+  const quote = (arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`);
+  const command = ['factory', 'init', ...(kept ? [] : ['--pack', pack, '--agents', agents.join(',')]), ...(setupArgs.length ? ['--', ...setupArgs] : [])];
+  return `
+init will set this project up with:
+${rows.map(([name, v]) => `  ${name.padEnd(width)}  ${v}\n`).join('')}${kept ? `  (the pack and agents are ${MANIFEST}'s)\n` : ''}
+To make the same choices without the questions:
+  ${command.map(quote).join(' ')}
+
+`;
 }
 
 /** What init leaves to the person: the ruleset and the upgrade token secret, as commands to run. */

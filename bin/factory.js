@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`, or a promise of one.
+import { createInterface } from 'node:readline/promises';
 import { beforePr } from '../src/before-pr.js';
 import { doctorCommand } from '../src/doctor.js';
 import { init } from '../src/init.js';
@@ -20,7 +21,9 @@ commands:
   init [--pack <pack>] [--agents <agent>,…] [-- <setup step arguments>]
                      prepare this project: the manifest, the pinned skills and the pack (with its setup step), each
                      agent's adapter, the CI workflow, the PR template and the devcontainer restore; it proposes the
-                     ruleset and the upgrade token secret, and ends with the doctor
+                     ruleset and the upgrade token secret, and ends with the doctor; at a terminal it asks for each
+                     choice no flag made (the agents, the pack when there's more than one, the pack's setup questions)
+                     and shows them with the command that makes them without asking; elsewhere it asks nothing
   upgrade            run from a newer release, move this project to it: the manifest's release, the skills lock and the
                      CI workflow copies together, and each agent's adapter; it writes the upgrade PR's body, with
                      the notes of each release it crosses, to .factory/upgrade-pr.md, and ends with the doctor
@@ -55,7 +58,31 @@ commands:
 const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run, answer, retro, readiness: readinessCommand };
 
 const [command, ...args] = process.argv.slice(2);
-const io = { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) };
+/** Ask the person at the terminal `prompt`, resolving to their answer; Ctrl-C or Ctrl-D stops the command. */
+async function ask(prompt) {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  let answered = false;
+  terminal.on('SIGINT', () => terminal.close());
+  terminal.on('close', () => {
+    if (answered) return;
+    process.stdout.write('\n');
+    process.exit(130);
+  });
+  const answer = await terminal.question(prompt);
+  answered = true;
+  terminal.close();
+  return answer;
+}
+
+// A command asks with `ask(prompt)` only when `interactive`: a person at a terminal, not an agent or CI.
+const io = {
+  cwd: process.cwd(),
+  env: process.env,
+  out: (s) => process.stdout.write(s),
+  err: (s) => process.stderr.write(s),
+  interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+  ask,
+};
 
 if (Object.hasOwn(COMMANDS, command)) {
   process.exitCode = await COMMANDS[command](args, io);

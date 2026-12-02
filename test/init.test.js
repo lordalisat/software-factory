@@ -26,17 +26,33 @@ function fresh(files = {}) {
 }
 
 /** `factory init <args>` in `dir`, with the fake skills CLI and no git repo. */
-function runInit(dir, args = [], cli = skillsCli()) {
+async function runInit(dir, args = [], cli = skillsCli(), io = {}) {
   let out = '';
   let err = '';
-  const status = init(args, { cwd: dir, env: { HOME: home() }, out: (s) => (out += s), err: (s) => (err += s), git: notARepo, run: cli.run });
+  const status = await init(args, { cwd: dir, env: { HOME: home() }, out: (s) => (out += s), err: (s) => (err += s), git: notARepo, run: cli.run, ...io });
   return { status, out, err, calls: cli.calls };
 }
 
-test('on a fresh repo, init leaves a project the doctor passes', () => {
+/**
+ * `factory init <args>` in `dir` at a terminal, where the person gives `answers` in turn and the CLIs on PATH are
+ * `onPath`. `prompts` are the questions asked; `left` the answers it never asked for.
+ */
+async function wizard(dir, args, answers, { onPath = [], release: rel } = {}) {
+  const left = [...answers];
+  const prompts = [];
+  const ask = async (prompt) => {
+    prompts.push(prompt);
+    if (!left.length) throw new Error(`no answer left for: ${prompt}`);
+    return left.shift();
+  };
+  const result = await runInit(dir, args, skillsCli(), { interactive: true, ask, onPath: (cli) => onPath.includes(cli), ...(rel && { release: rel }) });
+  return { ...result, prompts, left };
+}
+
+test('on a fresh repo, init leaves a project the doctor passes', async () => {
   const dir = fresh();
 
-  const { status, out } = runInit(dir);
+  const { status, out } = await runInit(dir);
 
   assert.equal(status, 0, out);
   const failing = doctor(dir).filter((r) => !['pass', 'skip'].includes(r.status));
@@ -44,10 +60,10 @@ test('on a fresh repo, init leaves a project the doctor passes', () => {
   assert.match(out, /^✓ pack setup$/m, 'it ends with the doctor');
 });
 
-test('init writes a manifest pinning this release, with the pack, the run contract and the agents', () => {
+test('init writes a manifest pinning this release, with the pack, the run contract and the agents', async () => {
   const dir = fresh();
 
-  runInit(dir, ['--agents', 'codex,pi']);
+  await runInit(dir, ['--agents', 'codex,pi']);
 
   assert.equal(
     read(dir, 'factory.yaml'),
@@ -65,21 +81,21 @@ agents: [codex, pi]
   );
 });
 
-test('a repo with no serve script, like a CLI, gets a manifest without serve, and the doctor passes', () => {
+test('a repo with no serve script, like a CLI, gets a manifest without serve, and the doctor passes', async () => {
   const dir = fresh();
   rmSync(join(dir, 'serve'));
 
-  const { status, out } = runInit(dir);
+  const { status, out } = await runInit(dir);
 
   assert.equal(status, 0, out);
   assert.doesNotMatch(read(dir, 'factory.yaml'), /serve/);
   assert.match(read(dir, 'factory.yaml'), /^ {2}ui: \[\]$/m);
 });
 
-test('init keeps a manifest the project has, and refuses one pinning another release', () => {
+test('init keeps a manifest the project has, and refuses one pinning another release', async () => {
   const dir = fresh({ 'factory.yaml': 'factory: 9.9.9\npack: pocock\n' });
 
-  const { status, err, calls } = runInit(dir);
+  const { status, err, calls } = await runInit(dir);
 
   assert.equal(status, 1);
   assert.ok(
@@ -89,10 +105,10 @@ test('init keeps a manifest the project has, and refuses one pinning another rel
   assert.deepEqual(calls, []);
 });
 
-test('init installs every skill the release pins for the pack, for each listed agent, with the skills CLI', () => {
+test('init installs every skill the release pins for the pack, for each listed agent, with the skills CLI', async () => {
   const dir = fresh();
 
-  const { calls } = runInit(dir);
+  const { calls } = await runInit(dir);
 
   const lock = JSON.parse(read(dir, 'skills-lock.json')).skills;
   assert.deepEqual(Object.keys(lock).sort(), pinsFor('pocock', release).map((p) => p.name).sort());
@@ -103,20 +119,20 @@ test('init installs every skill the release pins for the pack, for each listed a
   }
 });
 
-test('Claude Code sees the skills when it is listed, though the repo had no Claude Code folder', () => {
+test('Claude Code sees the skills when it is listed, though the repo had no Claude Code folder', async () => {
   const dir = fresh();
 
-  const { calls } = runInit(dir);
+  const { calls } = await runInit(dir);
 
   assert.ok(calls.length && calls.every((c) => c.claudeFolder), 'the folder exists before the skills CLI runs');
   for (const skill of ['to-spec', 'build', 'open-pr']) assert.ok(existsSync(join(dir, '.claude', 'skills', skill, 'SKILL.md')), skill);
   assert.equal(read(dir, 'CLAUDE.md'), '@AGENTS.md\n');
 });
 
-test("an agent that isn't listed gets no adapter", () => {
+test("an agent that isn't listed gets no adapter", async () => {
   const dir = fresh();
 
-  runInit(dir, ['--agents', 'codex']);
+  await runInit(dir, ['--agents', 'codex']);
 
   assert.ok(!existsSync(join(dir, '.claude')));
   assert.ok(!existsSync(join(dir, 'CLAUDE.md')));
@@ -124,10 +140,10 @@ test("an agent that isn't listed gets no adapter", () => {
   assert.equal(read(dir, '.codex/hooks.json'), read(release.root, 'adapters/codex/hooks.json'));
 });
 
-test('init adds the CI workflows, the PR template, each session hook, and the devcontainer restore', () => {
+test('init adds the CI workflows, the PR template, each session hook, and the devcontainer restore', async () => {
   const dir = fresh();
 
-  runInit(dir);
+  await runInit(dir);
 
   for (const [path, { text }] of Object.entries(release.workflows)) assert.equal(read(dir, path), text, path);
   assert.equal(read(dir, '.github/pull_request_template.md'), read(release.root, 'templates/pull_request_template.md'));
@@ -142,33 +158,33 @@ test('init adds the CI workflows, the PR template, each session hook, and the de
   assert.match(read(dir, 'AGENTS.md'), /`factory\.yaml`[\s\S]*finish with `open-pr`/i);
 });
 
-test("init adds its section to the project's own AGENTS.md under a heading of its own, once", () => {
+test("init adds its section to the project's own AGENTS.md under a heading of its own, once", async () => {
   const dir = fresh({ 'AGENTS.md': '# Ours\n\n## Docs\n\nSee docs/.\n' });
 
-  runInit(dir);
-  runInit(dir);
+  await runInit(dir);
+  await runInit(dir);
 
   const text = read(dir, 'AGENTS.md');
   assert.match(text, /^## Docs\n\nSee docs\/\.\n\n## Working here\n\n`factory\.yaml` is/m, 'the manifest line opens the factory section');
   assert.equal(text.match(/## Working here/g).length, 1);
 });
 
-test("init merges its session hook into the project's own Claude Code settings, once", () => {
+test("init merges its session hook into the project's own Claude Code settings, once", async () => {
   const dir = fresh({ '.claude/settings.json': JSON.stringify({ permissions: { allow: ['Bash(ls)'] } }) });
 
-  runInit(dir);
-  runInit(dir);
+  await runInit(dir);
+  await runInit(dir);
 
   const settings = JSON.parse(read(dir, '.claude/settings.json'));
   assert.deepEqual(settings.permissions, { allow: ['Bash(ls)'] });
   assert.deepEqual(settings.hooks, JSON.parse(read(release.root, 'adapters/claude-code/settings.json')).hooks);
 });
 
-test("init adds the restore to a devcontainer's own post-create step", () => {
+test("init adds the restore to a devcontainer's own post-create step", async () => {
   const dir = fresh({ '.devcontainer/devcontainer.json': JSON.stringify({ image: 'x', postCreateCommand: 'npm ci' }) });
 
-  runInit(dir, ['--agents', 'codex']);
-  runInit(dir, ['--agents', 'codex']);
+  await runInit(dir, ['--agents', 'codex']);
+  await runInit(dir, ['--agents', 'codex']);
 
   assert.deepEqual(JSON.parse(read(dir, '.devcontainer/devcontainer.json')), {
     image: 'x',
@@ -176,19 +192,19 @@ test("init adds the restore to a devcontainer's own post-create step", () => {
   });
 });
 
-test('init gitignores .factory/, where runs keep their state, and the installed skills', () => {
+test('init gitignores .factory/, where runs keep their state, and the installed skills', async () => {
   const dir = fresh({ '.gitignore': 'node_modules/\n' });
 
-  runInit(dir);
-  runInit(dir);
+  await runInit(dir);
+  await runInit(dir);
 
   assert.equal(read(dir, '.gitignore'), 'node_modules/\n.factory/\n.agents/skills/\n.claude/skills/\n');
 });
 
-test('init proposes the ruleset and the upgrade token secret, and applies neither', () => {
+test('init proposes the ruleset and the upgrade token secret, and applies neither', async () => {
   const dir = fresh();
 
-  const { out, calls } = runInit(dir);
+  const { out, calls } = await runInit(dir);
 
   assert.match(out, /gh secret set FACTORY_UPGRADE_TOKEN/);
   assert.match(out, /gh api --method POST repos\/\{owner\}\/\{repo\}\/rulesets/);
@@ -197,26 +213,26 @@ test('init proposes the ruleset and the upgrade token secret, and applies neithe
   assert.deepEqual([...new Set(calls.map((c) => c.program))], ['npx']);
 });
 
-test("init runs the pack's setup step with the arguments after --, such as the GitHub tracker", () => {
+test("init runs the pack's setup step with the arguments after --, such as the GitHub tracker", async () => {
   const dir = fresh();
 
-  runInit(dir, ['--', '--tracker', 'github']);
+  await runInit(dir, ['--', '--tracker', 'github']);
 
   assert.equal(read(dir, 'docs/agents/issue-tracker.md'), read(release.root, 'packs/pocock/setup/issue-tracker-github.md'));
 });
 
-test('init stops when the skills CLI fails, naming the command', () => {
+test('init stops when the skills CLI fails, naming the command', async () => {
   const dir = fresh();
 
-  const { status, err } = runInit(dir, [], skillsCli({ status: 1 }));
+  const { status, err } = await runInit(dir, [], skillsCli({ status: 1 }));
 
   assert.equal(status, 1);
   assert.match(err, /^npx --yes skills@1\.9\.0 add .* exited 1/m);
 });
 
-test('init refuses an unknown agent or pack', () => {
-  assert.match(runInit(fresh(), ['--agents', 'cursor']).err, /cursor is not a supported agent; the agents are claude-code, codex, opencode, pi/);
-  assert.match(runInit(fresh(), ['--pack', 'openspec']).err, /openspec is not a pack in this release; the packs are pocock/);
+test('init refuses an unknown agent or pack', async () => {
+  assert.match((await runInit(fresh(), ['--agents', 'cursor'])).err, /cursor is not a supported agent; the agents are claude-code, codex, opencode, pi/);
+  assert.match((await runInit(fresh(), ['--pack', 'openspec'])).err, /openspec is not a pack in this release; the packs are pocock/);
 });
 
 /** A fresh .NET + React repo, as `dotnet new sln`, `dotnet new webapi` and `npm create vite -- --template react-ts` leave it. */
@@ -238,10 +254,10 @@ function dotnetReact(files = {}) {
   return dir;
 }
 
-test('on a fresh .NET + React repo, init scaffolds check, serve and seed from the stack template, and the doctor passes', () => {
+test('on a fresh .NET + React repo, init scaffolds check, serve and seed from the stack template, and the doctor passes', async () => {
   const dir = dotnetReact();
 
-  const { status, out } = runInit(dir);
+  const { status, out } = await runInit(dir);
 
   assert.equal(status, 0, out);
   for (const script of ['check', 'serve', 'seed']) {
@@ -257,21 +273,112 @@ test('on a fresh .NET + React repo, init scaffolds check, serve and seed from th
   assert.deepEqual(doctor(dir).filter((r) => !['pass', 'skip'].includes(r.status)), []);
 });
 
-test("init keeps the run contract scripts a .NET + React repo already has", () => {
+test("init keeps the run contract scripts a .NET + React repo already has", async () => {
   const dir = dotnetReact({ check: '#!/bin/sh\nmake test\n' });
 
-  runInit(dir);
+  await runInit(dir);
 
   assert.equal(read(dir, 'check'), '#!/bin/sh\nmake test\n');
   assert.ok(existsSync(join(dir, 'serve')));
 });
 
-test('a repo of a stack without a template gets no scripts', () => {
+test('a repo of a stack without a template gets no scripts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'factory-init-none-'));
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { vue: '^3.0.0' } }));
 
-  runInit(dir);
+  await runInit(dir);
 
   for (const script of ['check', 'serve', 'seed']) assert.ok(!existsSync(join(dir, script)), script);
   assert.match(read(dir, 'factory.yaml'), /ui: \[\]/);
+});
+
+test('at a terminal, init asks for the agents, ticking those on PATH, and the pack\'s setup questions, and Enter keeps the defaults', async () => {
+  const dir = fresh();
+
+  const { status, out, left } = await wizard(dir, [], ['', '', ''], { onPath: ['claude', 'pi'] });
+
+  assert.equal(status, 0, out);
+  assert.deepEqual(left, []);
+  assert.match(read(dir, 'factory.yaml'), /^agents: \[claude-code, pi\]$/m);
+  assert.equal(read(dir, 'docs/agents/issue-tracker.md'), read(release.root, 'packs/pocock/setup/issue-tracker-markdown.md'));
+  assert.ok(out.includes('factory init --pack pocock --agents claude-code,pi -- --tracker markdown'), out);
+});
+
+test('typing agents replaces the ticked ones, and an answer naming none, or an unknown one, is asked again', async () => {
+  const dir = fresh();
+
+  const { status, out, prompts } = await wizard(dir, [], ['', 'cursor', ' codex , opencode', 'jira', 'github', 'y']);
+
+  assert.equal(status, 0, out);
+  assert.equal(prompts.length, 6);
+  assert.match(prompts[0], /\[ \] claude-code/, 'nothing is on PATH, so nothing is ticked');
+  assert.match(out, /pick at least one agent/);
+  assert.match(out, /cursor is not a supported agent/);
+  assert.match(out, /jira isn't one of them/);
+  assert.match(read(dir, 'factory.yaml'), /^agents: \[codex, opencode\]$/m);
+  assert.equal(read(dir, 'docs/agents/issue-tracker.md'), read(release.root, 'packs/pocock/setup/issue-tracker-github.md'));
+});
+
+test('at a terminal, init asks only for what no flag gave, and asks nothing when the flags give it all', async () => {
+  const some = await wizard(fresh(), ['--agents', 'pi'], ['', '']);
+  assert.equal(some.prompts.length, 2);
+  assert.match(some.prompts[0], /^\ntracker: /);
+  assert.ok(some.out.includes('factory init --pack pocock --agents pi -- --tracker markdown'), some.out);
+
+  const all = await wizard(fresh(), ['--agents', 'pi', '--', '--tracker=github'], []);
+  assert.equal(all.status, 0, all.out);
+  assert.deepEqual(all.prompts, []);
+  assert.doesNotMatch(all.out, /Go on/);
+});
+
+test('when the person says no to the summary, init exits 1 having written nothing', async () => {
+  const dir = fresh();
+
+  const { status, err, calls } = await wizard(dir, [], ['pi', '', 'n'], { onPath: ['codex'] });
+
+  assert.equal(status, 1);
+  assert.match(err, /wrote nothing/);
+  assert.deepEqual(calls, []);
+  for (const path of ['factory.yaml', 'AGENTS.md', '.gitignore', '.github', 'docs']) assert.ok(!existsSync(join(dir, path)), path);
+});
+
+test('init asks for the pack only when the release has more than one', async () => {
+  const two = { ...release, packs: { ...release.packs, other: { ...release.packs.pocock, name: 'other', questions: [] } } };
+
+  const { status, out, prompts } = await wizard(fresh(), [], ['nope', 'other', 'pi', ''], { release: two });
+
+  assert.equal(status, 0, out);
+  assert.match(prompts[0], /^\npack: .*\n {2}pocock or other: $/);
+  assert.match(out, /nope isn't one of them/);
+  assert.ok(out.includes('factory init --pack other --agents pi\n'), out);
+});
+
+test("with a manifest, init takes the pack and agents from it and asks only the pack's setup questions", async () => {
+  const dir = fresh();
+  await runInit(dir, ['--agents', 'codex']);
+
+  const { status, out, prompts } = await wizard(dir, [], ['', ''], { onPath: ['claude'] });
+
+  assert.equal(status, 0, out);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[0], /^\ntracker: /);
+  assert.ok(out.includes('factory init -- --tracker markdown\n'), out);
+});
+
+test('away from a terminal, as an agent or CI runs it, init asks nothing', async () => {
+  const ask = () => assert.fail('init asked');
+
+  const { status, out } = await runInit(fresh(), [], skillsCli(), { interactive: false, ask });
+
+  assert.equal(status, 0, out);
+});
+
+test("at a terminal, init refuses a pack whose setup questions are malformed, before asking them", async () => {
+  const broken = { ...release, packs: { pocock: { ...release.packs.pocock, questions: [{ flag: 'tracker', about: 'x', choices: [] }] } } };
+
+  const { status, err, prompts } = await wizard(fresh(), ['--agents', 'pi'], [], { release: broken });
+
+  assert.equal(status, 1);
+  assert.match(err, /the pocock pack's tracker question has no choices; fix the pocock pack template/);
+  assert.deepEqual(prompts, []);
 });
