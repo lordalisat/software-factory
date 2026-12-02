@@ -20,21 +20,21 @@ flowchart TD
     ready -- not yet --> spec
     ready -- yes --> batch["Next batch<br/>a few tickets that belong together"]
 
-    subgraph build ["build"]
-        batch --> implement["Implement<br/>the pack's implement role"]
-        implement --> checkpoint{"Before-PR checkpoint<br/>check · code-review · security-review<br/>· experience-review for a UI"}
-        checkpoint -- findings --> implement
-        checkpoint -- clean --> close["Close the tickets"]
-    end
-
+    batch --> implement["Implement, test-first<br/>the pack's implement role"]
+    implement --> checkpoint{"Before-PR checkpoint<br/>check · code-review · security-review<br/>· experience-review for a UI"}
+    checkpoint -- findings --> implement
+    checkpoint -- "clean: a new batch" --> close["Close the tickets"]
     close --> openpr["open-pr<br/>evidence from the checkpoint"]
     openpr --> babysit["babysit<br/>a failing check, the branch behind, a review comment"]
-    babysit -- "implement the fix, rerun the before-PR checkpoint,<br/>push, update the evidence" --> babysit
+    babysit -- "a fix to make" --> implement
+    checkpoint -- "clean: a PR's fix<br/>push, update the evidence" --> babysit
     babysit -- "a design, spec or scope question" --> you(["Asks you"])
     babysit --> merged(["Merged<br/>CI requires the doctor and check"])
     merged -. next batch .-> batch
     merged -. retro .-> findings["Findings to the project,<br/>or as issues on this repo"]
 ```
+
+`build` takes a batch from the spec to its PR, and `babysit` watches the PR until it merges, sending each fix back through implement and the checkpoint.
 
 You can run the loop two ways:
 
