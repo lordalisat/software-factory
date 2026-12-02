@@ -4,7 +4,7 @@
 // a template for, it scaffolds the run contract's `./check`, `./serve` and `./seed` (stacks.js). It proposes
 // the ruleset and the upgrade token secret, and applies neither. It ends with the doctor.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { doctorCommand } from './doctor.js';
 import { fail } from './fail.js';
@@ -13,7 +13,7 @@ import { AGENT_NAMES, agentProgram } from './headless.js';
 import { MANIFEST, readManifest } from './manifest.js';
 import { questionProblems, setupStep } from './packs.js';
 import { atCommit, COMMIT, pinOf, thisRelease } from './release.js';
-import { ownSkillClashes, pinsFor, SKILLS_CLI } from './skills.js';
+import { ownSkillClashes, pinsFor, sharedSkills, SKILLS_CLI } from './skills.js';
 import { detectStack, STACK_SCRIPTS, stackScript } from './stacks.js';
 
 export const USAGE = `usage: factory init [--pack <pack>] [--agents <agent>,…] [--ref <commit sha>] [-- <the pack's setup step's arguments>]`;
@@ -159,6 +159,20 @@ export function install(cwd, { pack, agents, release, run, out, err }) {
   for (const skillArgs of installs(pins)) {
     const failed = skillsCli(['add', ...skillArgs], { cwd, agents, run, err });
     if (failed) return failed;
+  }
+  if (agents.includes('claude-code')) mirrorShared(cwd);
+}
+
+/**
+ * Link each skill folder under .agents/skills that Claude Code lacks into .claude/skills, as the skills CLI mirrors
+ * the pins: the project's own skills, whose links the project commits, so a fresh clone has them.
+ */
+function mirrorShared(cwd) {
+  for (const name of sharedSkills(cwd)) {
+    const link = join(cwd, '.claude', 'skills', name);
+    if (lstatSync(link, { throwIfNoEntry: false })) continue;
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(join('..', '..', '.agents', 'skills', name), link);
   }
 }
 

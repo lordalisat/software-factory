@@ -160,21 +160,28 @@ export function hashProblems(skills, dir, root = INSTALLED) {
 }
 
 /**
- * Problems with Claude Code's mirror of the skills named `names` (spec decision 18), when the agents needsMirror:
- * each installed under .agents/skills must be in .claude/skills with the same content, and none may be there alone.
- * A skill in neither isn't a problem; the restore installs both.
+ * Problems with Claude Code's mirror (spec decision 18) of the skills named `names`: each in .agents/skills must
+ * be in .claude/skills with the same content, and none may be there alone. Those in `locked` the skills CLI mirrors;
+ * the others are the project's own, which init and upgrade link. A skill in neither isn't a problem; the restore installs both.
  */
-export function mirrorProblems(names, dir) {
+export function mirrorProblems(names, dir, locked = names) {
   const content = (folder) => (existsSync(join(dir, folder, 'SKILL.md')) ? folderHash(join(dir, folder)) : null);
   const remirror = 'mirror it with npx skills install --agent claude-code';
-  return [...names].sort().flatMap((name) => {
+  return [...new Set(names)].sort().flatMap((name) => {
     const [installed, mirrored] = [content(join(INSTALLED, name)), content(join(MIRROR, name))];
     const key = `${MIRROR}/${name}`;
+    const relink = locked.includes(name) ? remirror : `link it with ln -s ../../${INSTALLED}/${name} ${key}, and commit the link`;
     if (installed === mirrored) return [];
-    if (!mirrored) return [{ key, message: `${key} is missing, so Claude Code doesn't see ${name}`, fix: remirror }];
+    if (!mirrored) return [{ key, message: `${key} is missing, so Claude Code doesn't see ${name}`, fix: relink }];
     const message = installed ? `${key} differs from ${INSTALLED}/${name}` : `${key} is in the mirror but not in ${INSTALLED}`;
-    return [{ key, message, fix: `remove ${key} and ${remirror}` }];
+    return [{ key, message, fix: `remove ${key} and ${relink}` }];
   });
+}
+
+/** The skill folders under .agents/skills in the project at `dir`: the pins installed there, and the project's own. */
+export function sharedSkills(dir) {
+  const root = join(dir, INSTALLED);
+  return existsSync(root) ? readdirSync(root).filter((name) => existsSync(join(root, name, 'SKILL.md'))).sort() : [];
 }
 
 /** A skill folder's content hash, as the skills CLI computes it. */

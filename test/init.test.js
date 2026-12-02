@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { init } from '../src/init.js';
@@ -297,6 +297,28 @@ test("init drops an earlier release's globs over the skills folders, so a projec
   await runInit(dir);
 
   assert.equal(read(dir, '.gitignore'), `node_modules/\n.factory/\n!.claude/skills/ui-sdk/\n${pinnedBlock()}\n`);
+});
+
+test("init links a project's own skill in .agents/skills into .claude/skills, so Claude Code sees it too", async () => {
+  for (const agents of ['claude-code,codex,opencode,pi', 'claude-code']) {
+    const dir = fresh({ '.agents/skills/deploy/SKILL.md': '---\nname: deploy\n---\nOurs.\n' });
+
+    await runInit(dir, ['--agents', agents]);
+
+    assert.equal(readlinkSync(join(dir, '.claude/skills/deploy')), '../../.agents/skills/deploy', agents);
+    assert.equal(doctor(dir).find((r) => r.rule === 'skills mirror').status, 'pass', agents);
+    assert.ok(!read(dir, '.gitignore').split('\n').some((line) => line.includes('deploy')), 'the link is committed, not ignored');
+  }
+});
+
+test('init leaves a skill Claude Code already has alone, and links nothing for a project without Claude Code', async () => {
+  const dir = fresh({ '.agents/skills/deploy/SKILL.md': 'shared', '.claude/skills/deploy/SKILL.md': 'Claude only' });
+  await runInit(dir);
+  assert.equal(read(dir, '.claude/skills/deploy/SKILL.md'), 'Claude only');
+
+  const codex = fresh({ '.agents/skills/deploy/SKILL.md': 'shared' });
+  await runInit(codex, ['--agents', 'codex']);
+  assert.ok(!existsSync(join(codex, '.claude')));
 });
 
 test('init proposes the ruleset and the upgrade token secret, and applies neither', async () => {

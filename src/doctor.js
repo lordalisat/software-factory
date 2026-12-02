@@ -6,7 +6,7 @@ import { programOf, whyNotRunnable } from './commands.js';
 import { questionProblems, roleProblems, setupProblems } from './packs.js';
 import { atCommit, COMMIT, refOf, thisRelease } from './release.js';
 import { shadowingProblems } from './shadowing.js';
-import { clashProblems, hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock } from './skills.js';
+import { clashProblems, hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock, sharedSkills } from './skills.js';
 import { COMMAND_KEYS, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
@@ -92,8 +92,12 @@ const RULES = [
   {
     rule: 'skills mirror',
     needs: 'agents',
-    problems: (agents, dir) =>
-      needsMirror(agents) ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
+    problems: (agents, dir) => {
+      if (!agents.includes('claude-code')) return [];
+      // With Claude Code alone, the pins install into .claude/skills itself; .agents/skills holds the project's own.
+      const locked = needsMirror(agents) ? withLock(dir, (skills) => Object.keys(skills), []) : [];
+      return mirrorProblems([...locked, ...sharedSkills(dir)], dir, locked);
+    },
   },
   {
     rule: 'pack roles',

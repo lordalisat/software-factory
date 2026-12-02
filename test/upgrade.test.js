@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { doctor as runDoctor } from '../src/doctor.js';
@@ -133,6 +133,19 @@ test("upgrade from a release before the block takes every lock entry as the old 
   const lines = read(dir, '.gitignore').split('\n');
   assert.ok(!lines.includes('.agents/skills/') && !lines.includes('.claude/skills/*'));
   assert.ok(lines.includes('.agents/skills/tdd'));
+});
+
+test("after upgrade, a project's own committed skill reaches Claude Code, and the doctor passes", async () => {
+  const dir = await initialised();
+  mkdirSync(join(dir, '.agents/skills/deploy'), { recursive: true });
+  writeFileSync(join(dir, '.agents/skills/deploy/SKILL.md'), '---\nname: deploy\n---\n');
+  const next = nextRelease('0.2.0');
+
+  const { status, out } = runUpgrade(dir, next);
+
+  assert.equal(status, 0, out);
+  assert.equal(readlinkSync(join(dir, '.claude/skills/deploy')), '../../.agents/skills/deploy');
+  assert.deepEqual(failing(dir, next), []);
 });
 
 test('upgrade replaces the CI workflow copies with the new release templates', async () => {
