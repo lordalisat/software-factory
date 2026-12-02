@@ -211,12 +211,12 @@ test('a project with a UI needs serve and serve-stop, naming the UI as why', () 
     {
       key: 'run.serve',
       message: 'run.serve is missing, and run.ui names widths to review the UI at',
-      fix: 'add run.serve to factory.yaml, or set run.ui to [] when the project has no UI: the command that serves the app or service on a throwaway database',
+      fix: 'add run.serve to factory.yaml, or set run.ui to [] when the project has no UI: the command that serves the app or service on a throwaway database, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it',
     },
     {
       key: 'run.serve-stop',
       message: 'run.serve-stop is missing, and run.ui names widths to review the UI at',
-      fix: 'add run.serve-stop to factory.yaml, or set run.ui to [] when the project has no UI: the command that stops what serve started',
+      fix: 'add run.serve-stop to factory.yaml, or set run.ui to [] when the project has no UI: the command that stops what serve started from the checkout it runs in, and nothing else, exiting 0 when nothing is serving',
     },
   ]);
 });
@@ -229,7 +229,7 @@ test('serve without serve-stop fails, since what serve starts must be stoppable'
     {
       key: 'run.serve-stop',
       message: 'run.serve-stop is missing, and run.serve names a command that serves the app',
-      fix: 'add run.serve-stop to factory.yaml, or remove run.serve: the command that stops what serve started',
+      fix: 'add run.serve-stop to factory.yaml, or remove run.serve: the command that stops what serve started from the checkout it runs in, and nothing else, exiting 0 when nothing is serving',
     },
   ]);
 });
