@@ -99,6 +99,20 @@ test('upgrade moves the lock: a moved pin, owned skills at the new tag, and a dr
   assert.deepEqual(remove.args, ['--yes', 'skills@1.9.0', 'remove', 'grilling', '--agent', 'claude-code', 'codex', 'opencode', 'pi', '-y']);
 });
 
+test("upgrade keeps the project's own skills, the ones the manifest lists under skills", async () => {
+  const dir = await initialised();
+  writeFileSync(join(dir, 'factory.yaml'), `${read(dir, 'factory.yaml')}skills: [ui-sdk]\n`);
+  const lock = JSON.parse(read(dir, 'skills-lock.json'));
+  lock.skills['ui-sdk'] = { source: 'vercel-labs/ui', ref: 'main', sourceType: 'github', computedHash: 'abc' };
+  writeFileSync(join(dir, 'skills-lock.json'), JSON.stringify(lock));
+
+  const { status, out, calls } = runUpgrade(dir, nextRelease('0.2.0'));
+
+  assert.equal(status, 0, out);
+  assert.ok(JSON.parse(read(dir, 'skills-lock.json')).skills['ui-sdk']);
+  assert.deepEqual(calls.find((c) => c.args[2] === 'remove').args.slice(3, 4), ['grilling']);
+});
+
 test('upgrade replaces the CI workflow copies with the new release templates', async () => {
   const dir = await initialised();
   const next = nextRelease('0.2.0');

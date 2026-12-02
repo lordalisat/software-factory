@@ -17,7 +17,7 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **manifest**: `factory.yaml` exists and is valid YAML.
 - **manifest schema**: it matches the manifest's schema.
 - **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
-- **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name. It also holds the release's owned skills and the pack's, from this repo at the release's tag, each with the content hash of the release's own folder.
+- **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name. It also holds the release's owned skills and the pack's, from this repo at the release's tag, each with the content hash of the release's own folder. The project's own skills, the ones the manifest lists under `skills`, may be in the lock too; one named like a skill the release pins fails, as a name clash.
 - **installed skills**: each skill installed under `.agents/skills/` (or `.claude/skills/` when `claude-code` is the only agent listed, where the skills CLI installs them then) matches its hash in the lock. A skill not installed yet passes; `npx skills install` restores it.
 - **skills mirror**: when the manifest lists `claude-code` with at least one agent that reads `.agents/skills/` (`codex`, `opencode` or `pi`), each skill in the lock that's installed under `.agents/skills/` is also in `.claude/skills/` with the same content, and none is only there, so Claude Code sees the same skills as Codex, OpenCode and Pi. The skills CLI mirrors them as links with `--agent claude-code`.
 - **pack roles**: the pack template of the manifest's pack names a skill for each role (next batch, implement, close, and optionally spec check), and each is one the release pins or the pack owns, for that pack.
@@ -88,7 +88,7 @@ To set it up in a project, add a ruleset on the default branch that requires the
 
 ## Upgrades
 
-Upgrades are PRs. `factory upgrade`, run from the newer release (`npx --package=git+https://github.com/lordalisat/software-factory.git#v<version> factory upgrade`), moves the manifest's `factory:` release, the skills lock and both workflow copies together: it removes skills the new release no longer pins, installs every pin again with the skills CLI, rewrites each listed agent's adapter and the devcontainer restore, runs the pack's setup step, and ends with the doctor. It writes the PR's body to `.factory/upgrade-pr.md`: the move, the section of `UPGRADING.md` for each release it crosses, and the doctor's failures when there are any. It refuses to move a project to an older release.
+Upgrades are PRs. `factory upgrade`, run from the newer release (`npx --package=git+https://github.com/lordalisat/software-factory.git#v<version> factory upgrade`), moves the manifest's `factory:` release, the skills lock and both workflow copies together: it removes skills the new release no longer pins (but not the project's own, under the manifest's `skills`), installs every pin again with the skills CLI, rewrites each listed agent's adapter and the devcontainer restore, runs the pack's setup step, and ends with the doctor. It writes the PR's body to `.factory/upgrade-pr.md`: the move, the section of `UPGRADING.md` for each release it crosses, and the doctor's failures when there are any. It refuses to move a project to an older release.
 
 Each project also copies `templates/factory-upgrade.yml`, the scheduled workflow. Each weekday it compares the newest `vX.Y.Z` tag of this repo with the one `factory.yaml` pins; when they differ and no `factory-upgrade/<tag>` branch exists, it runs `factory upgrade` from that tag and opens the change as a PR with that body. An upstream pin bump is a release, so it arrives the same way. It needs a `FACTORY_UPGRADE_TOKEN` secret (Contents and Pull requests, read and write, on the project) so the PR it opens starts the required checks; without one it opens the PR with GitHub's own token and asks a person to close and reopen it.
 
@@ -125,7 +125,7 @@ The backbone's and the factory's own skills live in `skills/<name>/`, one folder
 
 ## The manifest
 
-`factory.yaml` at a project's root holds the release, the pack, the run contract, the project's supported agents and its accepted exceptions:
+`factory.yaml` at a project's root holds the release, the pack, the run contract, the project's supported agents, its own skills and its accepted exceptions:
 
 ```yaml
 factory: 0.1.0 # the release this project pins
@@ -144,6 +144,8 @@ run: # the run contract: one command per role
     report: coverage/lcov.info # the lcov or Cobertura report it writes
 
 agents: [claude-code, codex, opencode, pi]
+
+skills: [ui-sdk] # optional: the project's own skills in skills-lock.json, which the release doesn't pin
 
 exceptions: # optional: rules this project is excused from; the list can only shrink
   - rule: run contract

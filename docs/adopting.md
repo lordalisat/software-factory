@@ -47,7 +47,7 @@ After `--` come the pack's setup options.
 It writes, and keeps any of these the project already has:
 
 - `factory.yaml`, the manifest: the release, the pack, the run contract with a default per role, and the agents;
-- `skills-lock.json`, and the pinned skills installed under `.agents/skills/` (and linked into `.claude/skills/` for Claude Code), both gitignored, with `.factory/`, where runs and before-PR results live;
+- `skills-lock.json`, and the pinned skills installed under `.agents/skills/` (and linked into `.claude/skills/` for Claude Code), both gitignored, with `.factory/`, where runs and before-PR results live. A skill the project pins itself with `npx skills add` stays in the lock: list its name under `skills` in `factory.yaml`, so the doctor and `factory upgrade` treat it as the project's own;
 - `AGENTS.md`, saying to build with `build` and finish with `open-pr` (appended to an existing `AGENTS.md` that doesn't mention `open-pr`), and for Claude Code a one-line `CLAUDE.md` that imports it;
 - each listed agent's adapter, the session hook that runs the doctor: `.claude/settings.json`, `.codex/hooks.json`, `.opencode/plugins/factory-doctor.ts` and `.pi/extensions/factory-doctor.ts`, merged into the JSON files the project has;
 - `.github/workflows/factory.yml` and `.github/workflows/factory-upgrade.yml`, copies of the release's workflow templates, never to be edited;

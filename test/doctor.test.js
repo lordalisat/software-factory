@@ -96,7 +96,7 @@ test('an empty manifest fails the schema, naming the file', () => {
     {
       key: 'factory.yaml',
       message: 'factory.yaml is empty, not a mapping',
-      fix: 'write factory.yaml as a mapping with the keys factory, pack, run, agents, exceptions',
+      fix: 'write factory.yaml as a mapping with the keys factory, pack, run, agents, skills, exceptions',
     },
   ]);
 });

@@ -193,3 +193,43 @@ test("the lock entry the release builds for each pin is one the lock check accep
     assert.deepEqual(lockProblems(skills, wanted), [], pack);
   }
 });
+
+const withProjectSkills = (...names) => `${validManifest}skills: [${names.join(', ')}]\n`;
+const uiSdk = { source: 'vercel-labs/ui', ref: 'main', sourceType: 'github', computedHash: 'abc' };
+
+test("a lock entry the manifest lists under skills is the project's own, not extra", () => {
+  const dir = project(withProjectSkills('ui-sdk'));
+  writeLock(dir, { ...lockFor(pinsFor('pocock')), 'ui-sdk': uiSdk });
+
+  assert.equal(lockResult(dir).status, 'pass');
+});
+
+test("a lock entry neither the release pins nor the manifest lists is still extra", () => {
+  const dir = project(withProjectSkills('ui-sdk'));
+  writeLock(dir, { ...lockFor(pinsFor('pocock')), 'ui-sdk': uiSdk, stale: uiSdk });
+
+  assert.deepEqual(lockResult(dir).problems.map((p) => p.message), ["stale is in the lock but the release doesn't pin it"]);
+  assert.match(lockResult(dir).problems[0].fix, /or list it under skills in factory\.yaml/);
+});
+
+test('a project skill named like one the release pins fails, as a name clash', () => {
+  const dir = project(withProjectSkills('tdd'));
+
+  assert.deepEqual(lockResult(dir).problems.map((p) => p.message), ['tdd is listed under skills in factory.yaml, but the release pins a skill of that name']);
+});
+
+test("a project skill's installed copy is checked against its lock hash like any other", () => {
+  const dir = project(withProjectSkills('ui-sdk'));
+  mkdirSync(join(dir, '.agents', 'skills', 'ui-sdk'), { recursive: true });
+  writeFileSync(join(dir, '.agents', 'skills', 'ui-sdk', 'SKILL.md'), 'edited');
+  writeLock(dir, { ...lockFor(pinsFor('pocock')), 'ui-sdk': uiSdk });
+
+  assert.deepEqual(ruleResult(dir, 'installed skills').problems.map((p) => p.key), ['.agents/skills/ui-sdk']);
+  assert.deepEqual(ruleResult(dir, 'skills mirror').problems.map((p) => p.key), ['.claude/skills/ui-sdk']);
+});
+
+test('skills in the manifest must be a list of names', () => {
+  const dir = project(`${validManifest}skills: ui-sdk\n`);
+
+  assert.deepEqual(ruleResult(dir, 'manifest schema').problems.map((p) => p.message), ['skills is a string, not a list']);
+});

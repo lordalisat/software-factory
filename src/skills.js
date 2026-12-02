@@ -78,8 +78,11 @@ export function readLock(dir) {
   return { problem: { key: LOCK, message: `${LOCK} is not a skills lock`, fix: fix(`fix ${LOCK}`) } };
 }
 
-/** Problems with the lock against `wanted` pins: each skill missing, extra, or from another source or commit. */
-export function lockProblems(skills, wanted) {
+/**
+ * Problems with the lock against `wanted` pins: each skill missing, extra, or from another source or commit.
+ * The skills named in `own` are the project's (the manifest's `skills`): not extra, but none may share a pin's name.
+ */
+export function lockProblems(skills, wanted, own = []) {
   const problem = (name, message, fix) => ({ key: `${LOCK}: ${name}`, message: `${name} ${message}`, fix });
   const reinstall = (pin) =>
     pin.ref
@@ -103,9 +106,16 @@ export function lockProblems(skills, wanted) {
   });
   const names = wanted.map((pin) => pin.name);
   const extra = Object.keys(skills)
-    .filter((name) => !names.includes(name))
-    .map((name) => problem(name, "is in the lock but the release doesn't pin it", `remove it with npx skills remove ${name}`));
-  return [...missing, ...changed, ...extra];
+    .filter((name) => !names.includes(name) && !own.includes(name))
+    .map((name) =>
+      problem(name, "is in the lock but the release doesn't pin it", `remove it with npx skills remove ${name}, or list it under skills in factory.yaml if it's the project's own`),
+    );
+  const clashes = own
+    .filter((name) => names.includes(name))
+    .map((name) =>
+      problem(name, 'is listed under skills in factory.yaml, but the release pins a skill of that name', `rename the project's skill, or remove ${name} from skills in factory.yaml`),
+    );
+  return [...missing, ...changed, ...extra, ...clashes];
 }
 
 /** Problems with an owned skill's lock entry: it must come from this repo at the release's tag, with the release's content. */

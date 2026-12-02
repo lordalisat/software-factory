@@ -33,8 +33,8 @@ export function upgrade(args, { cwd, env, out, err, git = gitIn(cwd), run = spaw
   if (compare(from, to) > 0) return fail(err, `${MANIFEST} pins factory ${from}, which is newer than ${to}; run factory upgrade from a newer release`);
   const { pack, agents } = manifest;
 
-  const pinned = pinsFor(pack, release).map((pin) => pin.name);
-  const dropped = Object.keys(readLock(cwd).skills ?? {}).filter((name) => !pinned.includes(name));
+  const kept = [...pinsFor(pack, release).map((pin) => pin.name), ...(Array.isArray(manifest.skills) ? manifest.skills : [])];
+  const dropped = Object.keys(readLock(cwd).skills ?? {}).filter((name) => !kept.includes(name));
   const removed = dropped.length ? skillsCli(['remove', ...dropped], { cwd, agents, run, err }) : undefined;
   if (removed) return removed;
   const installed = install(cwd, { pack, agents, release, run, out, err });
