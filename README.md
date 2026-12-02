@@ -90,6 +90,7 @@ factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-r
 | `upgrade` | Moves the repo to a newer release. A scheduled workflow opens it as a PR. |
 | `run` · `answer` | Builds batches unattended in containers, and answers a blocked batch's question. |
 | `retro` | Retros a run from its transcripts and files what it finds. |
+| `clean-up` | Sweeps after a merge: removes merged worktrees and branches, stopping what each served, and fast-forwards the default branch. `--session` stops what this checkout served; `-n` prints the plan. |
 | `review` | Runs one review in a fresh agent session: for CI, and for agents without sub-agents. |
 | `before-pr` · `roles` · `find-shadowed` | Plumbing the skills use: checkpoint results, the pack's roles, shadowed skills. |
 

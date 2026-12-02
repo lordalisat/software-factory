@@ -31,7 +31,7 @@ export function cleanUp(args, { cwd, env, git = (a, dir = cwd) => gitIn(dir)(a),
   if (args.some((a) => !['--session', '-n'].includes(a))) return fail(USAGE, 2);
   const dry = args.includes('-n');
   try {
-    return args.includes('--session') ? session({ cwd, git, run, dry, out, fail }) : sweep({ cwd, git, gh, run, dry, out, fail });
+    return args.includes('--session') ? session({ cwd, git, run, dry, out, fail }) : sweep({ cwd, git, gh, run, dry, out });
   } catch (error) {
     return fail(`clean-up stopped: ${error.message.startsWith('git ') || error.message.startsWith('gh ') ? `${error.message.split('\n')[0]}: ` : ''}${why(error)}`);
   }
@@ -71,7 +71,7 @@ function worktrees(git, top) {
 }
 
 /** The after-merge sweep, from any checkout of the repo at `cwd`. */
-function sweep({ cwd, git, gh, run, dry, out, fail }) {
+function sweep({ cwd, git, gh, run, dry, out }) {
   const top = dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd).trim());
   const inMain = (args) => git(args, top);
   const base = inMain(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).trim();

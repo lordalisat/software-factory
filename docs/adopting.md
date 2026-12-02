@@ -80,7 +80,7 @@ For example, Chores already keeps its specs and tickets as markdown under `.scra
 The manifest's `run` section names one command per role, so no skill hard-codes a script. Init wrote a default for each: a script in the project's root named after the role. Point each at what the project really runs:
 
 - `check`: everything a PR must pass, as CI runs it;
-- `serve` and `serve-stop`: the app on a throwaway database, and stopping it; a project with nothing to serve, such as a CLI or a library, leaves both out;
+- `serve` and `serve-stop`: the app on a throwaway database, and stopping it; a project with nothing to serve, such as a CLI or a library, leaves both out. `serve-stop` stops what `serve` started *from the checkout it runs in*, and nothing else, and exits 0 when nothing is serving: `factory clean-up` runs it in each merged worktree before removing it, and never stops a process itself. So `serve` must be stoppable that way: it tags what it starts with the checkout (for example, Chores puts `CHORES_SERVE=<checkout path>` in the environment), or keeps its PIDs or state under the checkout;
 - `seed` (optional): data in every state a screen can show;
 - `test-one`: a single test file or test name;
 - `ui`: the widths the UI is reviewed at, or `[]` when there's no UI;
