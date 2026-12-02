@@ -27,8 +27,8 @@ jobs:
       - name: skills restore, frozen to skills-lock.json
         run: |
           # Fails when a restored skill differs from its hash in the lock. It runs first, so the doctor sees
-          # the installed skills.
-          npx --yes skills@1.9.0 install --frozen-lockfile
+          # the installed skills. It installs for the manifest's agents only, not each agent the CLI detects.
+          npx --yes skills@1.9.0 install --frozen-lockfile --agent $(yq '.agents | join(" ")' factory.yaml)
       - name: factory doctor, at the release factory.yaml pins
         if: ${{ !cancelled() }}
         run: |
@@ -86,7 +86,7 @@ jobs:
           fi
           cp skills-lock.json "$RUNNER_TEMP/head-skills-lock.json"
           cp "$RUNNER_TEMP/skills-lock.json" skills-lock.json
-          npx --yes skills@1.9.0 install --frozen-lockfile
+          npx --yes skills@1.9.0 install --frozen-lockfile --agent $(yq '.agents | join(" ")' factory.yaml)
           cp "$RUNNER_TEMP/head-skills-lock.json" skills-lock.json
       - name: factory review security and code-review
         env:

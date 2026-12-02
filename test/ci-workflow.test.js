@@ -96,9 +96,19 @@ test("the example's workflow copy is the release template", () => {
   assert.equal(readFileSync(new URL(`../example/${WORKFLOW}`, import.meta.url), 'utf8'), template);
 });
 
+const RESTORE = `npx --yes skills@1.9.0 install --frozen-lockfile --agent $(yq '.agents | join(" ")' factory.yaml)\n`;
+
+test("both jobs restore the skills for the manifest's agents only, as the devcontainer does, not every agent the CLI detects", () => {
+  for (const job of ['factory', 'review']) {
+    const restores = jobs[job].steps.filter((step) => step.run?.includes('install --frozen-lockfile'));
+    assert.equal(restores.length, 1, job);
+    assert.ok(restores[0].run.includes(RESTORE), job);
+  }
+});
+
 test('the workflow restores the skills frozen to the lock, then runs the doctor, which sees them, then the check', () => {
   const doctor = template.indexOf('factory doctor\n');
-  const restore = template.indexOf('npx --yes skills@1.9.0 install --frozen-lockfile\n');
+  const restore = template.indexOf(RESTORE);
   const check = template.indexOf("yq '.run.check'");
 
   assert.ok(restore > 0 && restore < doctor && doctor < check, 'restore, then doctor, then check');
@@ -106,7 +116,7 @@ test('the workflow restores the skills frozen to the lock, then runs the doctor,
 
 test('the review job restores the skills before the reviews, so the code review finds upstream-code-review', () => {
   const runs = jobs.review.steps.map((step) => step.run ?? '');
-  const restore = runs.findIndex((run) => run.includes('npx --yes skills@1.9.0 install --frozen-lockfile\n'));
+  const restore = runs.findIndex((run) => run.includes(RESTORE));
   const reviews = runs.findIndex((run) => run.includes('factory review'));
 
   assert.ok(restore > 0 && restore < reviews, 'restore, then the reviews');
