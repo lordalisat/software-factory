@@ -65,6 +65,10 @@ test('one PR and no loop makes one pass and exits; it stops on merge, close or i
   assert.match(body, /babysit: #<PR> <open \| merged \| closed \| idle>/);
 });
 
+test('when its PR is merged, it runs the after-merge sweep before it reports', () => {
+  assert.match(text(), /merged[^\n]*run `factory clean-up`/);
+});
+
 test("code changes go through implement-and-review, which runs the pack's implement role, as build's do", () => {
   const body = text();
   assert.match(body, /Fix the cause, not the check/);

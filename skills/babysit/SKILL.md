@@ -24,7 +24,7 @@ Run `factory find-shadowed babysit implement-and-review open-pr`. When it exits 
 
 Then run `node <this skill's folder>/pr.js status <PR>`. It prints the PR's state, how many commits it's behind its base branch, its failing and running checks, and every comment and review nobody has handled yet, each with a ref such as `review-comment/123`. Its `next:` line says what to do:
 
-- **stop**: the PR is merged, closed or idle. Report (step 7) and end the watch.
+- **stop**: the PR is merged, closed or idle. When it's merged, run `factory clean-up` first: it removes the merged worktrees and branches, stopping what each served, and fast-forwards the default branch; put what it kept, and why, under `did:`. Then report (step 7) and end the watch.
 - **wait**: checks are still running, or nothing needs handling. In a loop, wait and run it again. In one pass, report and exit.
 - **act**: go on with the steps below, for each thing it lists.
 

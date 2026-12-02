@@ -64,6 +64,15 @@ test('clean-up stops what serve started through the run contract', () => {
   assert.match(text('clean-up'), /`run\.serve-stop`/);
 });
 
+test('clean-up runs factory clean-up at the end of a session and after a merge, and covers merged PRs, worktrees and branches', () => {
+  const body = text('clean-up');
+  const description = body.match(/^description: (.*)$/m)?.[1] ?? '';
+  for (const trigger of [/session/, /merged/, /worktrees/, /branches/]) assert.match(description, trigger);
+  assert.match(body, /`factory clean-up --session`/);
+  assert.match(body, /`factory clean-up`/);
+  assert.match(body, /`factory clean-up -n`/);
+});
+
 test('the factory owns build, model-invoked by its name', () => {
   const front = text('build').match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
   assert.match(front, /^name: build$/m);
