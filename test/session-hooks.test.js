@@ -13,8 +13,9 @@ const repo = fileURLToPath(new URL('..', import.meta.url));
 const bin = join(repo, 'bin', 'factory.js');
 const read = (path) => readFileSync(join(repo, path), 'utf8');
 
-/** A project whose doctor fails on the manifest schema. */
-const failing = () => project(validManifest.replace('  check: ./check\n', ''));
+/** A project whose doctor fails on the manifest schema, pinning `pin`. */
+const failing = (pin = '0.1.0') => project(validManifest.replace('  check: ./check\n', '').replace('factory: 0.1.0', `factory: ${pin}`));
+const SHA = '0123456789abcdef0123456789abcdef01234567';
 const schemaFailure = '✗ manifest schema: run.check is missing\n    fix: add run.check to factory.yaml: the command that runs everything a PR must pass, as CI runs it';
 
 /**
@@ -119,6 +120,16 @@ for (const [agent, extra] of [
     const [call] = stub.calls();
     assert.deepEqual(call.args, ['-y', '--allow-git=root', 'github:lordalisat/software-factory#v0.1.0', 'doctor', '--session-start']);
   });
+
+  test(`the ${agent} SessionStart hook runs the doctor at the commit factory.yaml pins, when it pins one`, () => {
+    const stub = npxStub();
+    const { env, cwd } = extra(failing(SHA));
+    const [command] = sessionStartCommands(ADAPTERS[agent][0]);
+
+    spawnSync('sh', ['-c', command], { cwd, encoding: 'utf8', env: hookEnv(stub, env) });
+
+    assert.equal(stub.calls()[0].args[2], `github:lordalisat/software-factory#${SHA}`);
+  });
 }
 
 test('the codex SessionStart hook runs from the project root when the session starts in a subfolder', () => {
@@ -212,4 +223,21 @@ test('the pi extension notifies a warning-only doctor as a warning, and skips a 
 
   assert.equal(notes.length, 1);
   assert.equal(notes[0].level, 'warning');
+});
+
+test('the opencode plugin and the pi extension run the doctor at the release or the commit factory.yaml pins', async () => {
+  const { FactoryDoctor } = await import(join(repo, ADAPTERS.opencode[0]));
+  const handler = await piSessionStart();
+  const client = { tui: { showToast: async () => {} } };
+  const ctx = (cwd) => ({ cwd, hasUI: true, ui: { notify: () => {} } });
+
+  const refs = await withStub(async (stub) => {
+    for (const pin of ['0.1.0', SHA]) {
+      await (await FactoryDoctor({ client, directory: failing(pin) })).event({ event: { type: 'session.created' } });
+      await handler({ reason: 'startup' }, ctx(failing(pin)));
+    }
+    return stub.calls().map((call) => call.args[2].split('#')[1]);
+  });
+
+  assert.deepEqual(refs, ['v0.1.0', 'v0.1.0', SHA, SHA]);
 });
