@@ -7,7 +7,7 @@ description: "Prepare a project for the factory: run factory init with the perso
 
 `factory init` does the mechanical part: it writes the manifest, `factory.yaml`, scaffolds the check, serve and seed scripts for a stack it has a template for (.NET + React), installs the pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter (its session hook, and for Claude Code the skills mirror and a one-line `CLAUDE.md`), adds the CI workflow, the PR template and the devcontainer's skills restore, gitignores `.factory/`, and ends with the doctor. This skill makes the choices around it with the person.
 
-`factory` below is the CLI at the release being set up: `npx -y --allow-git=root 'github:lordalisat/software-factory#v<version>'`. Run it from the project's root, on a branch of its own.
+`factory` below is the CLI at the release being set up: `npx -y --allow-git=root 'github:lordalisat/software-factory#v<version>'`. Run it from the project's root, on a branch of its own. To try an unreleased fix instead, the person gives a full commit sha: run the CLI at `#<sha>`, and pass `--ref <sha>` to `factory init`.
 
 ## 1. Ask the person
 

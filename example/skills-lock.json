@@ -20,7 +20,7 @@
       "ref": "v0.2.0-rc.3",
       "sourceType": "github",
       "skillPath": "skills/build/SKILL.md",
-      "computedHash": "12205c4d9a633b21bec8ad66f1e4094c3ee665e942aecd98ff0da480829a7523"
+      "computedHash": "ea26de7b092fc3caf8674286c713270363ed4c811d7443a718262f88f1a58941"
     },
     "clean-up": {
       "source": "lordalisat/software-factory",
@@ -138,7 +138,7 @@
       "ref": "v0.2.0-rc.3",
       "sourceType": "github",
       "skillPath": "skills/setup-factory/SKILL.md",
-      "computedHash": "2a7edfc7fbea588bb9c01da38c878610945987dfafcff2bb10e6989ba5aba30e"
+      "computedHash": "4b02f34572057330bdf0d3ebb71c23351baf5988584dab47e4912fa37f1cd0c8"
     },
     "spec-review": {
       "source": "lordalisat/software-factory",

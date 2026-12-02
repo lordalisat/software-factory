@@ -7,7 +7,7 @@ description: "Take a batch from a ready spec to its PR: agree the batch, check t
 
 `build` keeps the order of the checkpoints around one **batch**. The project's pack does the rest through its **roles**: next batch, implement, close and, optionally, spec check. `build` runs next batch and spec check itself; `implement-and-review` runs implement until the before-PR checkpoint is clean, and `open-pr` runs close. You call them, the checkpoints judge, and the person decides.
 
-`factory` below is the CLI at the release the project's manifest, `factory.yaml`, pins: `npx -y --allow-git=root 'github:lordalisat/software-factory#v<factory>'`, with `<factory>` from the manifest. Run it from the project's root.
+`factory` below is the CLI at the release the project's manifest, `factory.yaml`, pins: `npx -y --allow-git=root 'github:lordalisat/software-factory#<ref>'`, where `<ref>` is `v<factory>`, with `<factory>` from the manifest, or `<factory>` itself when it's a commit sha. Run it from the project's root.
 
 ## 1. Read the roles, and refuse while a skill is shadowed
 
