@@ -23,7 +23,10 @@ const ghWith = (rules) => (args) => {
 };
 /** A runner that really runs the command, for the tests that read what it writes. */
 const realRun = (command, dir) => ({ status: spawnSync('sh', ['-c', command], { cwd: dir }).status, ms: 0 });
-const RULESET = [{ type: 'pull_request', ruleset_id: 1 }];
+const RULESET = [
+  { type: 'pull_request', ruleset_id: 1 },
+  { type: 'required_status_checks', ruleset_id: 1, parameters: { strict_required_status_checks_policy: true, required_status_checks: [{ context: 'factory' }] } },
+];
 
 /** `factory readiness <args>` on the project in `dir`: its exit code and what it printed. */
 function readiness(dir, args = [], { run = runner().run, gh = ghWith(RULESET) } = {}) {
@@ -148,6 +151,18 @@ test("when gh can't tell whether the default branch has a ruleset, it says so ra
   assert.equal(status, 0);
   assert.ok(!findings.some((f) => /ruleset/.test(f)));
   assert.match(out, /^not checked: the ruleset on the default branch, as gh failed: gh auth login required$/m);
+});
+
+test('a ruleset that requires no factory status check is a finding naming the gap, and the ruleset init proposes as the fix', () => {
+  const prOnly = [{ type: 'pull_request', ruleset_id: 1 }];
+  const otherCheck = [{ type: 'required_status_checks', ruleset_id: 1, parameters: { required_status_checks: [{ context: 'build' }] } }];
+
+  for (const rules of [prOnly, otherCheck]) {
+    const line = readiness(project(), [], { gh: ghWith(rules) }).findings.find((f) => /ruleset/.test(f));
+
+    assert.match(line ?? '', /the default branch's ruleset doesn't require the factory status check, so a PR that fails check can still merge; fix: .*factory init proposes/);
+  }
+  assert.ok(!readiness(project()).findings.some((f) => /ruleset/.test(f)));
 });
 
 test('configured external tools are listed, not reported as findings', () => {

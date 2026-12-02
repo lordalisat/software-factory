@@ -166,7 +166,7 @@ export function lineCoverage(path) {
   return found ? Math.round((sum('LH') / found) * 100) : undefined;
 }
 
-/** Whether there's a ruleset on the default branch, as gh reports the branch's rules. */
+/** Whether a ruleset on the default branch requires the factory status check, as gh reports the branch's rules. */
 function ruleset(gh, { find, unknown }) {
   let rules;
   try {
@@ -178,6 +178,12 @@ function ruleset(gh, { find, unknown }) {
   }
   if (!rules.length) {
     find('ruleset', 'no ruleset on the default branch', 'add a ruleset on the default branch that requires a PR and the factory check');
+  } else if (!rules.some((rule) => rule.parameters?.required_status_checks?.some(({ context }) => context === 'factory'))) {
+    find(
+      'ruleset',
+      "the default branch's ruleset doesn't require the factory status check, so a PR that fails check can still merge",
+      'require the factory status check, with branches up to date, in a ruleset on the default branch: the ruleset factory init proposes',
+    );
   }
 }
 
