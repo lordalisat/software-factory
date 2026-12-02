@@ -87,3 +87,28 @@ test('a project that doesn\'t list Claude Code needs no mirror', () => {
 
   assert.equal(mirrorResult(dir).status, 'pass');
 });
+
+const claudeOnly = () => project(validManifest.replace('agents: [claude-code, codex, opencode, pi]', 'agents: [claude-code]'));
+
+test("a project's own skill in .agents/skills, outside the lock, that Claude Code is missing fails, with a fix that links it", () => {
+  for (const dir of [project(), claudeOnly()]) {
+    install(dir, 'deploy');
+
+    assert.deepEqual(mirrorResult(dir).problems, [
+      {
+        key: '.claude/skills/deploy',
+        message: ".claude/skills/deploy is missing, so Claude Code doesn't see deploy",
+        fix: 'link it with ln -s ../../.agents/skills/deploy .claude/skills/deploy, and commit the link',
+      },
+    ]);
+  }
+});
+
+test("a project's own skill linked into .claude/skills passes, with Claude Code alone or with other agents", () => {
+  for (const dir of [project(), claudeOnly()]) {
+    install(dir, 'deploy');
+    mirror(dir, 'deploy');
+
+    assert.equal(mirrorResult(dir).status, 'pass');
+  }
+});

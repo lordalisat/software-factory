@@ -26,6 +26,9 @@ A skill we don't own, installed in projects from its own source at the commit th
 An owned skill that takes an upstream skill's name and wraps it, while the upstream skill is installed under a prefixed name the override calls.
 _Avoid_: Fork (a fork copies upstream; an override calls it)
 
+**Project skill**:
+A skill of the project's own: a folder it commits under `.agents/skills/`, or an entry in its skills lock the release doesn't pin. The factory leaves it alone, but none may share the name of a skill the release pins.
+
 **Shadowing**:
 A personal skill with the same name as a skill the project pins, which some agents prefer over the project's.
 

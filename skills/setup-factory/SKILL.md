@@ -5,7 +5,7 @@ description: "Prepare a project for the factory: run factory init with the perso
 
 # Set up the factory
 
-`factory init` does the mechanical part: it writes the manifest, `factory.yaml`, scaffolds the check, serve and seed scripts for a stack it has a template for (.NET + React), installs the pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter (its session hook, and for Claude Code the skills mirror and a one-line `CLAUDE.md`), adds the CI workflow, the PR template and the devcontainer's skills restore, gitignores `.factory/`, and ends with the doctor. This skill makes the choices around it with the person.
+`factory init` does the mechanical part: it writes the manifest, `factory.yaml`, scaffolds the check, serve and seed scripts for a stack it has a template for (.NET + React), installs the pinned skills and the pack with the skills CLI, runs the pack's setup step, writes each listed agent's adapter (its session hook, and for Claude Code the skills mirror and a one-line `CLAUDE.md`), adds the CI workflow, the PR template and the devcontainer's skills restore, gitignores `.factory/` and each pinned skill by name (a skill of the project's own, committed under `.agents/skills/`, stays tracked), and ends with the doctor. This skill makes the choices around it with the person.
 
 `factory` below is the CLI at the release being set up: `npx -y --allow-git=root 'github:lordalisat/software-factory#v<version>'`. Run it from the project's root, on a branch of its own. To try an unreleased fix instead, the person gives a full commit sha: run the CLI at `#<sha>`, and pass `--ref <sha>` to `factory init`.
 
@@ -44,7 +44,7 @@ Done when the person has applied each, or said they will.
 
 ## 5. Leave the doctor passing
 
-Run `factory doctor`. Fix each `✗` line as its fix says, and run it again. A `skills lock` line naming a skill the project pins itself, outside the release, goes away by listing its name under `skills` in the manifest. A rule the project can't pass yet becomes an accepted exception in the manifest only with the person's agreement and a reason.
+Run `factory doctor`. Fix each `✗` line as its fix says, and run it again. A `skills lock` line naming a skill folder the project commits, named like one the release pins, goes away by renaming the project's skill: its folder and the `name:` in its `SKILL.md`. A rule the project can't pass yet becomes an accepted exception in the manifest only with the person's agreement and a reason.
 
 Commit the setup and open its PR the way the project opens PRs; `open-pr` needs a batch, and setup isn't one.
 

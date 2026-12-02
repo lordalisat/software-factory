@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { doctor as runDoctor } from '../src/doctor.js';
@@ -99,9 +99,8 @@ test('upgrade moves the lock: a moved pin, owned skills at the new tag, and a dr
   assert.deepEqual(remove.args, ['--yes', 'skills@1.9.0', 'remove', 'grilling', '--agent', 'claude-code', 'codex', 'opencode', 'pi', '-y']);
 });
 
-test("upgrade keeps the project's own skills, the ones the manifest lists under skills", async () => {
+test("upgrade removes only the pins the old release had, never the project's own lock entries", async () => {
   const dir = await initialised();
-  writeFileSync(join(dir, 'factory.yaml'), `${read(dir, 'factory.yaml')}skills: [ui-sdk]\n`);
   const lock = JSON.parse(read(dir, 'skills-lock.json'));
   lock.skills['ui-sdk'] = { source: 'vercel-labs/ui', ref: 'main', sourceType: 'github', computedHash: 'abc' };
   writeFileSync(join(dir, 'skills-lock.json'), JSON.stringify(lock));
@@ -113,15 +112,40 @@ test("upgrade keeps the project's own skills, the ones the manifest lists under 
   assert.deepEqual(calls.find((c) => c.args[2] === 'remove').args.slice(3, 4), ['grilling']);
 });
 
-test("upgrade moves an older init's .gitignore folder lines to the contents patterns", async () => {
+test('upgrade rewrites the .gitignore block of pinned skills, so a dropped pin is no longer ignored', async () => {
   const dir = await initialised();
-  writeFileSync(join(dir, '.gitignore'), read(dir, '.gitignore').replace('.claude/skills/*', '.claude/skills/').replace('.agents/skills/*', '.agents/skills/'));
+  assert.ok(read(dir, '.gitignore').split('\n').includes('.agents/skills/grilling'));
 
-  await runUpgrade(dir, nextRelease('0.2.0'));
+  runUpgrade(dir, nextRelease('0.2.0'));
 
   const lines = read(dir, '.gitignore').split('\n');
-  assert.ok(lines.includes('.claude/skills/*') && lines.includes('.agents/skills/*'));
-  assert.ok(!lines.includes('.claude/skills/') && !lines.includes('.agents/skills/'));
+  assert.ok(!lines.includes('.agents/skills/grilling') && !lines.includes('.claude/skills/grilling'));
+  assert.ok(lines.includes('.agents/skills/tdd') && lines.includes('.claude/skills/tdd'));
+});
+
+test("upgrade from a release before the block takes every lock entry as the old release's, as its doctor allowed no other", async () => {
+  const dir = await initialised();
+  writeFileSync(join(dir, '.gitignore'), '.factory/\n.agents/skills/\n.claude/skills/*\n');
+
+  const { calls } = runUpgrade(dir, nextRelease('0.2.0'));
+
+  assert.deepEqual(calls.find((c) => c.args[2] === 'remove').args.slice(3, 4), ['grilling']);
+  const lines = read(dir, '.gitignore').split('\n');
+  assert.ok(!lines.includes('.agents/skills/') && !lines.includes('.claude/skills/*'));
+  assert.ok(lines.includes('.agents/skills/tdd'));
+});
+
+test("after upgrade, a project's own committed skill reaches Claude Code, and the doctor passes", async () => {
+  const dir = await initialised();
+  mkdirSync(join(dir, '.agents/skills/deploy'), { recursive: true });
+  writeFileSync(join(dir, '.agents/skills/deploy/SKILL.md'), '---\nname: deploy\n---\n');
+  const next = nextRelease('0.2.0');
+
+  const { status, out } = runUpgrade(dir, next);
+
+  assert.equal(status, 0, out);
+  assert.equal(readlinkSync(join(dir, '.claude/skills/deploy')), '../../.agents/skills/deploy');
+  assert.deepEqual(failing(dir, next), []);
 });
 
 test('upgrade replaces the CI workflow copies with the new release templates', async () => {

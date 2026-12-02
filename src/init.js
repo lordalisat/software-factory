@@ -4,7 +4,7 @@
 // a template for, it scaffolds the run contract's `./check`, `./serve` and `./seed` (stacks.js). It proposes
 // the ruleset and the upgrade token secret, and applies neither. It ends with the doctor.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { doctorCommand } from './doctor.js';
 import { fail } from './fail.js';
@@ -13,7 +13,7 @@ import { AGENT_NAMES, agentProgram } from './headless.js';
 import { MANIFEST, readManifest } from './manifest.js';
 import { questionProblems, setupStep } from './packs.js';
 import { atCommit, COMMIT, pinOf, thisRelease } from './release.js';
-import { pinsFor, SKILLS_CLI } from './skills.js';
+import { ownSkillClashes, pinsFor, sharedSkills, SKILLS_CLI } from './skills.js';
 import { detectStack, STACK_SCRIPTS, stackScript } from './stacks.js';
 
 export const USAGE = `usage: factory init [--pack <pack>] [--agents <agent>,…] [--ref <commit sha>] [-- <the pack's setup step's arguments>]`;
@@ -26,13 +26,14 @@ export const ADAPTERS = {
   pi: [['adapters/pi/factory-doctor.ts', '.pi/extensions/factory-doctor.ts']],
 };
 
+/** The lines earlier releases ignored the installed skills with, as globs over both folders; init removes them. */
+const IGNORED_BEFORE = ['.agents/skills/', '.claude/skills/', '.agents/skills/*', '.claude/skills/*'];
 /**
- * The lines init gitignores. The installed skills' folders ignore their contents, not themselves, so a project
- * can re-include a skill of its own with `!.claude/skills/<name>/`; git can't re-include under an ignored folder.
+ * The marker lines around the .gitignore block that ignores each pinned skill by name, in both skills folders, so
+ * any other skill there, the project's own, is tracked. A name without a trailing slash also ignores the mirror's links.
  */
-const IGNORED = ['.factory/', '.agents/skills/*', '.claude/skills/*'];
-/** The lines earlier releases ignored the installed skills with, each with the line that replaces it. */
-const IGNORED_BEFORE = { '.agents/skills/': '.agents/skills/*', '.claude/skills/': '.claude/skills/*' };
+const BLOCK_START = '# factory: the skills the release pins, which the skills CLI restores; factory init and upgrade rewrite this block';
+const BLOCK_END = "# end of the factory's skills";
 
 /** The ruleset init proposes: the factory job required on the default branch, with branches up to date (spec decision 13). */
 const RULESET = {
@@ -139,7 +140,8 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
  * an exit code when the skills CLI fails, and nothing otherwise.
  */
 export function install(cwd, { pack, agents, release, run, out, err }) {
-  ignore(cwd, IGNORED);
+  const pins = pinsFor(pack, release);
+  ignore(cwd, pins.map(({ name }) => name));
   const has = (path) => existsSync(join(cwd, path));
   const shipped = (path) => readFileSync(join(release.root, path), 'utf8');
   for (const [source, target] of agents.flatMap((agent) => ADAPTERS[agent])) {
@@ -154,9 +156,23 @@ export function install(cwd, { pack, agents, release, run, out, err }) {
 
   // The skills CLI links skills only into agent folders that exist (spec decision 18).
   if (agents.includes('claude-code')) mkdirSync(join(cwd, '.claude'), { recursive: true });
-  for (const skillArgs of installs(pinsFor(pack, release))) {
+  for (const skillArgs of installs(pins)) {
     const failed = skillsCli(['add', ...skillArgs], { cwd, agents, run, err });
     if (failed) return failed;
+  }
+  if (agents.includes('claude-code')) mirrorShared(cwd);
+}
+
+/**
+ * Link each skill folder under .agents/skills that Claude Code lacks into .claude/skills, as the skills CLI mirrors
+ * the pins: the project's own skills, whose links the project commits, so a fresh clone has them.
+ */
+function mirrorShared(cwd) {
+  for (const name of sharedSkills(cwd)) {
+    const link = join(cwd, '.claude', 'skills', name);
+    if (lstatSync(link, { throwIfNoEntry: false })) continue;
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(join('..', '..', '.agents', 'skills', name), link);
   }
 }
 
@@ -241,29 +257,33 @@ function installs(pins) {
 }
 
 /**
- * The folders under .claude/skills and .agents/skills, of skills named like one of `pins`, that hold files git
- * tracks: the project's own skills, which installing the pins would replace. Outside a git repo there are none.
+ * Gitignore `.factory/` and each skill in `names` by name, in the block between the markers, written where the
+ * block was or at the end; drop the globs of IGNORED_BEFORE.
  */
-function ownSkillClashes(git, pins) {
-  const folders = pins.flatMap(({ name }) => [`.claude/skills/${name}`, `.agents/skills/${name}`]);
-  let tracked;
-  try {
-    tracked = git(['ls-files', '--', ...folders]).split('\n').filter(Boolean);
-  } catch {
-    return [];
-  }
-  return folders.filter((folder) => tracked.some((file) => file.startsWith(`${folder}/`)));
-}
-
-/** Add each of `lines` the project's .gitignore lacks, replacing the lines of IGNORED_BEFORE in place. */
-function ignore(cwd, lines) {
+function ignore(cwd, names) {
   const file = join(cwd, '.gitignore');
   const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
-  const text = before.split('\n').map((line) => IGNORED_BEFORE[line.trim()] ?? line).join('\n');
-  const have = text.split('\n').map((l) => l.trim());
-  const missing = lines.filter((line) => !have.includes(line));
-  const after = missing.length ? `${text}${text && !text.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n` : text;
+  const lines = before.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  const block = [BLOCK_START, ...names.flatMap((name) => [`.agents/skills/${name}`, `.claude/skills/${name}`]), BLOCK_END];
+  const [start, end] = [lines.indexOf(BLOCK_START), lines.indexOf(BLOCK_END)];
+  const kept = start >= 0 && end > start ? [...lines.slice(0, start), null, ...lines.slice(end + 1)] : [...lines, null];
+  const outside = kept.filter((line) => !IGNORED_BEFORE.includes(line?.trim()));
+  if (!outside.some((line) => line?.trim() === '.factory/')) outside.splice(outside.indexOf(null), 0, '.factory/');
+  const after = `${outside.flatMap((line) => line ?? block).join('\n')}\n`;
   if (after !== before) writeFileSync(file, after);
+}
+
+/**
+ * The skills the project's .gitignore block names: the pins of the release that last wrote it, or null without
+ * a block, as an earlier release left the project.
+ */
+export function ignoredPins(cwd) {
+  const file = join(cwd, '.gitignore');
+  const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  const [start, end] = [lines.indexOf(BLOCK_START), lines.indexOf(BLOCK_END)];
+  if (start < 0 || end < start) return null;
+  return lines.slice(start + 1, end).flatMap((line) => line.match(/^\.agents\/skills\/(.+)$/)?.[1] ?? []);
 }
 
 /**

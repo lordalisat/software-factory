@@ -17,9 +17,9 @@ From npm 12, npm doesn't fetch packages from git unless told to, so `--allow-git
 - **manifest**: `factory.yaml` exists and is valid YAML.
 - **manifest schema**: it matches the manifest's schema.
 - **run contract**: every run contract command exists and is executable. It runs none of them, and never `check`.
-- **skills lock**: `skills-lock.json` holds exactly the skills the release pins for the backbone, the factory and the manifest's pack: none missing, none extra, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name. It also holds the release's owned skills and the pack's, from this repo at the release's tag (or at the commit the manifest pins, when it pins one), each with the content hash of the release's own folder. The project's own skills, the ones the manifest lists under `skills`, may be in the lock too; one named like a skill the release pins fails, as a name clash.
+- **skills lock**: `skills-lock.json` holds every skill the release pins for the backbone, the factory and the manifest's pack: none missing, each from the pinned source and commit, and overrides' upstream copies under their `upstream-` name. It also holds the release's owned skills and the pack's, from this repo at the release's tag (or at the commit the manifest pins, when it pins one), each with the content hash of the release's own folder. Any other entry is the project's own and passes; one named like a pin is that pin's entry, and fails unless it matches the pin. A skill folder the project commits under `.agents/skills/` or `.claude/skills/` with a pin's name fails too, as init refuses it (checked through git; outside a git repo it passes).
 - **installed skills**: each skill installed under `.agents/skills/` (or `.claude/skills/` when `claude-code` is the only agent listed, where the skills CLI installs them then) matches its hash in the lock. A skill not installed yet passes; `npx skills install` restores it.
-- **skills mirror**: when the manifest lists `claude-code` with at least one agent that reads `.agents/skills/` (`codex`, `opencode` or `pi`), each skill in the lock that's installed under `.agents/skills/` is also in `.claude/skills/` with the same content, and none is only there, so Claude Code sees the same skills as Codex, OpenCode and Pi. The skills CLI mirrors them as links with `--agent claude-code`.
+- **skills mirror**: when the manifest lists `claude-code`, each skill folder under `.agents/skills/` is also in `.claude/skills/` with the same content, so Claude Code sees the same skills as Codex, OpenCode and Pi; with at least one agent that reads `.agents/skills/` (`codex`, `opencode` or `pi`), so is each skill in the lock, and none is only in `.claude/skills/`. The skills CLI mirrors the pins as links with `--agent claude-code`; init and upgrade link the project's own skills, as `.claude/skills/<name>` → `../../.agents/skills/<name>`, which the project commits.
 - **pack roles**: the pack template of the manifest's pack names a skill for each role (next batch, implement, close, and optionally spec check), and each is one the release pins or the pack owns, for that pack.
 - **pack setup**: the pack template's setup check passes on the project, such as the Pocock pack's issue tracker and triage label docs. The doctor reports the check's own problems and fixes.
 - **CI workflow**: `.github/workflows/factory.yml` and `.github/workflows/factory-upgrade.yml` are the release's workflow templates (`templates/factory.yml` and `templates/factory-upgrade.yml`), byte for byte.
@@ -94,7 +94,7 @@ To set it up in a project, add a ruleset on the default branch that requires the
 
 ## Upgrades
 
-Upgrades are PRs. `factory upgrade`, run from the newer release (`npx --package=git+https://github.com/lordalisat/software-factory.git#v<version> factory upgrade`), moves the manifest's `factory:` release, the skills lock and both workflow copies together: it removes skills the new release no longer pins (but not the project's own, under the manifest's `skills`), installs every pin again with the skills CLI, rewrites each listed agent's adapter and the devcontainer restore, runs the pack's setup step, and ends with the doctor. It writes the PR's body to `.factory/upgrade-pr.md`: the move, the section of `UPGRADING.md` for each release it crosses, and the doctor's failures when there are any. It refuses to move a project to an older release.
+Upgrades are PRs. `factory upgrade`, run from the newer release (`npx --package=git+https://github.com/lordalisat/software-factory.git#v<version> factory upgrade`), moves the manifest's `factory:` release, the skills lock and both workflow copies together: it removes, with the skills CLI's `remove`, each skill the old release pinned and the new one doesn't (the old pins are the names in `.gitignore`'s block, or, from a release before the block, every lock entry), never a project's own, installs every pin again with the skills CLI, rewrites each listed agent's adapter and the devcontainer restore, runs the pack's setup step, and ends with the doctor. It writes the PR's body to `.factory/upgrade-pr.md`: the move, the section of `UPGRADING.md` for each release it crosses, and the doctor's failures when there are any. It refuses to move a project to an older release.
 
 `factory upgrade --ref <sha>`, run from that commit of this repo (`npx -y --allow-git=root 'github:lordalisat/software-factory#<sha>' upgrade --ref <sha>`), moves the project to the commit instead, to try a fix before its release: the manifest pins the sha, and the owned skills are locked at it. A commit isn't ordered against releases, so a project pinned to a commit may move to any release, and to another commit only with `--ref`.
 
@@ -108,7 +108,7 @@ Releases follow semver. `UPGRADING.md` has a section for every major version, an
 
 The owned skills (`skills/` and each pack's `skills/`) are pinned too: a project locks them from this repo at the release's tag (`lordalisat/software-factory@v<version>`), or at the commit it pins (`@<sha>`), and the doctor checks each lock entry's hash against the release's own folder. Changing an owned skill changes `example/skills-lock.json`'s hash for it, so `./check` fails until the example's lock is updated: `node scripts/lock-owned.js` rewrites the example's owned entries from the release's folders, new owned skills included.
 
-A project doesn't commit its installed skills: the contents of `.agents/skills/` and `.claude/skills/` are gitignored (`.agents/skills/*`, `.claude/skills/*`, so a project can commit a skill of its own there by re-including it, as `!.claude/skills/<name>/`), and the skills CLI (pinned at 1.9.0, since `install` is still experimental) restores them from the lock. The devcontainer's post-create step runs `npx --yes skills@1.9.0 install --frozen-lockfile --agent <the manifest's agents>` (init adds it to `postCreateCommand`, or to the script in the repo that names), so opening it is enough; CI runs the same restore, frozen.
+A project doesn't commit its installed skills: each pinned skill is gitignored by name in `.agents/skills/` and `.claude/skills/`, in a block between marker comments that init and upgrade rewrite when the pins change (with no trailing slash, so the mirror's links are ignored too), and the skills CLI (pinned at 1.9.0, since `install` is still experimental) restores them from the lock. The devcontainer's post-create step runs `npx --yes skills@1.9.0 install --frozen-lockfile --agent <the manifest's agents>` (init adds it to `postCreateCommand`, or to the script in the repo that names), so opening it is enough; CI runs the same restore, frozen.
 
 ## Pack templates
 
@@ -133,7 +133,7 @@ The backbone's and the factory's own skills live in `skills/<name>/`, one folder
 
 ## The manifest
 
-`factory.yaml` at a project's root holds the release, the pack, the run contract, the project's supported agents, its own skills and its accepted exceptions:
+`factory.yaml` at a project's root holds the release, the pack, the run contract, the project's supported agents and its accepted exceptions:
 
 ```yaml
 factory: 0.1.0 # the release this project pins, or a full commit sha of this repo to try a fix before its release
@@ -152,8 +152,6 @@ run: # the run contract: one command per role
     report: coverage/lcov.info # the lcov or Cobertura report it writes
 
 agents: [claude-code, codex, opencode, pi]
-
-skills: [ui-sdk] # optional: the project's own skills in skills-lock.json, which the release doesn't pin
 
 exceptions: # optional: rules this project is excused from; the list can only shrink
   - rule: run contract

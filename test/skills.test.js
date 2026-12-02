@@ -7,7 +7,8 @@ import { thisRelease } from '../src/release.js';
 
 const pins = () => thisRelease().pins;
 const { ref } = thisRelease();
-import { lockFor, project, ruleResult, validManifest, writeLock } from './fixtures.js';
+import { doctor as runDoctor } from '../src/doctor.js';
+import { home, lockFor, project, ruleResult, validManifest, writeLock } from './fixtures.js';
 
 test('the release lists each pinned skill with its source, commit, install name and part', () => {
   for (const pin of pins()) {
@@ -36,12 +37,11 @@ test('a missing lock fails, with a fix', () => {
   assert.deepEqual(lockResult(dir).problems.map((p) => p.message), ['skills-lock.json is missing']);
 });
 
-test('a lock entry missing, extra, or at another commit fails, naming the skill', () => {
+test('a lock entry missing or at another commit fails, naming the skill', () => {
   const dir = project();
   const skills = lockFor(pinsFor('pocock'));
   delete skills.tdd;
   skills.grilling.commit = 'abc';
-  skills['my-own'] = { source: 'me/skills', commit: 'def' };
   writeLock(dir, skills);
 
   const result = lockResult(dir);
@@ -52,7 +52,6 @@ test('a lock entry missing, extra, or at another commit fails, naming the skill'
     [
       'tdd is pinned by the release but not in skills-lock.json',
       `grilling is locked at mattpocock/skills@abc, not mattpocock/skills@${pinsFor('pocock')[0].commit} as the release pins`,
-      "my-own is in the lock but the release doesn't pin it",
     ],
   );
   assert.match(result.problems[0].fix, /npx skills add mattpocock\/skills@[0-9a-f]{40} --skill tdd$/);
@@ -194,32 +193,26 @@ test("the lock entry the release builds for each pin is one the lock check accep
   }
 });
 
-const withProjectSkills = (...names) => `${validManifest}skills: [${names.join(', ')}]\n`;
 const uiSdk = { source: 'vercel-labs/ui', ref: 'main', sourceType: 'github', computedHash: 'abc' };
 
-test("a lock entry the manifest lists under skills is the project's own, not extra", () => {
-  const dir = project(withProjectSkills('ui-sdk'));
+test("a lock entry the release doesn't pin is the project's own, and passes", () => {
+  const dir = project();
   writeLock(dir, { ...lockFor(pinsFor('pocock')), 'ui-sdk': uiSdk });
 
   assert.equal(lockResult(dir).status, 'pass');
 });
 
-test("a lock entry neither the release pins nor the manifest lists is still extra", () => {
-  const dir = project(withProjectSkills('ui-sdk'));
-  writeLock(dir, { ...lockFor(pinsFor('pocock')), 'ui-sdk': uiSdk, stale: uiSdk });
+test("a project entry named like a pin fails, as the pin's entry at another source", () => {
+  const dir = project();
+  writeLock(dir, { ...lockFor(pinsFor('pocock')), tdd: uiSdk });
 
-  assert.deepEqual(lockResult(dir).problems.map((p) => p.message), ["stale is in the lock but the release doesn't pin it"]);
-  assert.match(lockResult(dir).problems[0].fix, /or list it under skills in factory\.yaml/);
-});
-
-test('a project skill named like one the release pins fails, as a name clash', () => {
-  const dir = project(withProjectSkills('tdd'));
-
-  assert.deepEqual(lockResult(dir).problems.map((p) => p.message), ['tdd is listed under skills in factory.yaml, but the release pins a skill of that name']);
+  assert.deepEqual(lockResult(dir).problems.map((p) => p.message), [
+    `tdd is locked at vercel-labs/ui@no commit, not mattpocock/skills@${pinsFor('pocock').find((p) => p.name === 'tdd').commit} as the release pins`,
+  ]);
 });
 
 test("a project skill's installed copy is checked against its lock hash like any other", () => {
-  const dir = project(withProjectSkills('ui-sdk'));
+  const dir = project();
   mkdirSync(join(dir, '.agents', 'skills', 'ui-sdk'), { recursive: true });
   writeFileSync(join(dir, '.agents', 'skills', 'ui-sdk', 'SKILL.md'), 'edited');
   writeLock(dir, { ...lockFor(pinsFor('pocock')), 'ui-sdk': uiSdk });
@@ -228,8 +221,30 @@ test("a project skill's installed copy is checked against its lock hash like any
   assert.deepEqual(ruleResult(dir, 'skills mirror').problems.map((p) => p.key), ['.claude/skills/ui-sdk']);
 });
 
-test('skills in the manifest must be a list of names', () => {
-  const dir = project(`${validManifest}skills: ui-sdk\n`);
+test('skills is not a manifest key: the factory tells its skills from the project\'s itself', () => {
+  const dir = project(`${validManifest}skills: [ui-sdk]\n`);
 
-  assert.deepEqual(ruleResult(dir, 'manifest schema').problems.map((p) => p.message), ['skills is a string, not a list']);
+  assert.deepEqual(ruleResult(dir, 'manifest schema').problems.map((p) => p.message), ['skills is not a manifest key']);
+});
+
+/** git in a project that tracks `tracked`: `ls-files -- <paths>` lists those under the paths; anything else fails. */
+const tracking = (tracked) => (args) => {
+  if (args[0] !== 'ls-files') throw new Error('fatal: not a git repository');
+  const paths = args.slice(args.indexOf('--') + 1);
+  return tracked.filter((file) => paths.some((path) => file.startsWith(`${path}/`))).map((f) => `${f}\n`).join('');
+};
+
+test("a tracked skill folder named like a pin fails the lock, naming it, so a commit can't bring a clash in quietly", () => {
+  const dir = project();
+  const git = tracking(['.agents/skills/clean-up/SKILL.md', '.agents/skills/deploy/SKILL.md', 'src/app.js']);
+
+  const result = runDoctor(dir, { home: home(), git }).find((r) => r.rule === 'skills lock');
+
+  assert.deepEqual(result.problems, [
+    {
+      key: '.agents/skills/clean-up',
+      message: '.agents/skills/clean-up is a skill the project commits, named like clean-up, which the release pins',
+      fix: "rename the project's skill: its folder and the name: in its SKILL.md",
+    },
+  ]);
 });
