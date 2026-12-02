@@ -43,6 +43,13 @@ test('a project without a devcontainer, lint, tests or coverage names each with 
   }
 });
 
+test("a project without a devcontainer is told CI then runs check on the bare runner, without the project's toolchain", () => {
+  const line = readiness(project()).findings.find((f) => /no devcontainer/.test(f));
+
+  assert.match(line, /CI runs check on the bare runner/);
+  assert.match(line, /fix: add \.devcontainer\/devcontainer\.json/);
+});
+
 test("on example/, every finding is one the example really lacks: no linter, typecheck, end-to-end tests, format check, standards or glossary", () => {
   // A copy, so the coverage report the fake writes doesn't race example.test.js's real one.
   const example = mkdtempSync(join(tmpdir(), 'factory-example-'));

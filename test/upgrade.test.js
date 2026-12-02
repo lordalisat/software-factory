@@ -123,6 +123,15 @@ test('upgrade rewrites the .gitignore block of pinned skills, so a dropped pin i
   assert.ok(lines.includes('.agents/skills/tdd') && lines.includes('.claude/skills/tdd'));
 });
 
+test("upgrade gitignores Claude Code's worktrees for a project that listed claude-code before init did", async () => {
+  const dir = await initialised();
+  writeFileSync(join(dir, '.gitignore'), read(dir, '.gitignore').replace('.claude/worktrees/\n', ''));
+
+  runUpgrade(dir, nextRelease('0.2.0'));
+
+  assert.ok(read(dir, '.gitignore').split('\n').includes('.claude/worktrees/'));
+});
+
 test("upgrade from a release before the block takes every lock entry as the old release's, as its doctor allowed no other", async () => {
   const dir = await initialised();
   writeFileSync(join(dir, '.gitignore'), '.factory/\n.agents/skills/\n.claude/skills/*\n');

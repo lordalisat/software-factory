@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -77,6 +77,27 @@ test('the workflow fetches the public factory at the pinned release with no toke
   const doctor = stepRunning('factory', /factory doctor/);
   assert.match(runStep(doctor, '0.2.0-rc.3').stdout, new RegExp(`^npx --yes --allow-git=root --package=${FACTORY.replaceAll('.', '\\.').replace('+', '\\+')}#v0\\.2\\.0-rc\\.3 factory doctor$`, 'm'));
   assert.match(template, /sh -c "\$\(yq '\.run\.check' factory\.yaml\)"/);
+});
+
+test("the factory job runs check in the project's devcontainer, and on the bare runner only when it has none", () => {
+  const steps = jobs.factory.steps;
+  const contract = steps.find((step) => step.id === 'contract');
+  const inContainer = steps.find((step) => step.uses?.startsWith('devcontainers/ci@'));
+  const bare = steps.find((step) => /yq '\.run\.check'/.test(step.run ?? '') && step !== contract);
+
+  assert.match(inContainer.uses, /^devcontainers\/ci@v\d+\.\d+\.\d+$/, 'pinned to a release');
+  assert.equal(inContainer.with.runCmd, '${{ steps.contract.outputs.check }}');
+  assert.equal(inContainer.with.push, 'never');
+  assert.match(inContainer.if, /steps\.contract\.outputs\.devcontainer == 'true'/);
+  assert.match(bare.if, /steps\.contract\.outputs\.devcontainer == 'false'/);
+  assert.ok(steps.indexOf(contract) > steps.findIndex((step) => /factory doctor/.test(step.run ?? '')), 'after the skills restore and the doctor');
+
+  const dir = mkdtempSync(join(tmpdir(), 'factory-contract-'));
+  const step = (script) => runStep(`cd ${dir} && ${script}`, './check --all').output;
+  assert.equal(step(contract.run), 'check<<FACTORY_CHECK\n./check --all\nFACTORY_CHECK\ndevcontainer=false\n');
+  mkdirSync(join(dir, '.devcontainer'));
+  writeFileSync(join(dir, '.devcontainer/devcontainer.json'), '{}');
+  assert.match(step(contract.run), /^devcontainer=true$/m);
 });
 
 test('both jobs fetch the factory at the commit factory.yaml pins, when it pins one', () => {

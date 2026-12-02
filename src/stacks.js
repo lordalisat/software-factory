@@ -1,10 +1,11 @@
 // Stack templates (spec decision 22): for a stack the release has a template for, `factory init` scaffolds the
-// run contract's `./check`, `./serve` and `./seed` from `templates/stacks/<stack>/`, with the project's paths
-// filled into each script's `{{blank}}`s. The first stack is .NET + React.
+// run contract's `./check`, `./serve` and `./seed`, and `./dev`, through which they run in the devcontainer from the
+// host, from `templates/stacks/<stack>/`, with the project's paths filled into each script's `{{blank}}`s. The first
+// stack is .NET + React.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
-export const STACK_SCRIPTS = ['check', 'serve', 'seed'];
+export const STACK_SCRIPTS = ['check', 'serve', 'seed', 'dev'];
 
 const SKIPPED = new Set(['node_modules', 'bin', 'obj', 'dist', 'build', '.git', '.factory', '.agents', '.claude']);
 const DEPTH = 4;

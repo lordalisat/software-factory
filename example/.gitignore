@@ -1,5 +1,6 @@
 .factory/
 reports/
+.claude/worktrees/
 # factory: the skills the release pins, which the skills CLI restores; factory init and upgrade rewrite this block
 .agents/skills/grilling
 .claude/skills/grilling

@@ -65,7 +65,7 @@ You need Node 22 or later, `gh` signed in, and one of the agents. Each release i
 factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-rc.3' "$@"; }
 ```
 
-1. Add the scripts the factory runs, at the repo's root: `./check`, which runs everything a PR must pass; `./serve` and `./serve stop` when the project is an app or service; `./seed` when it has screens to seed. A .NET + React repo gets these from init.
+1. Add the scripts the factory runs, at the repo's root: `./check`, which runs everything a PR must pass; `./serve` and `./serve stop` when the project is an app or service; `./seed` when it has screens to seed. A .NET + React repo gets these from init, with `./dev`, through which they run themselves in the devcontainer when run on the host.
 2. On a branch, run init:
 
    ```sh

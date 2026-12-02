@@ -11,6 +11,9 @@ The backbone, the factory and the Pocock pack: `factory init`, `upgrade`, `readi
 - The Pocock pack's `implement` looks before it hands off: when `run.ui` lists widths and the work changes what a user sees, it serves the app, opens each touched screen at each width in a browser it can drive, fixes what's visibly broken, and stops the app. Its summary names the screens it looked at.
 - A change that adds a state a screen can show adds data in that state to `run.seed` in the same batch: the Pocock pack's `implement` does it, and `experience-review` makes a seed missing a state the diff adds a hard finding. Other states the seed lacks stay gaps.
 - The before-PR checkpoint runs a changed build environment (`.devcontainer/`, a Dockerfile or compose file, a run contract command's script, `.github/workflows/`) and records each command's exit code and output's tail under a new `## Environment` section, or why there was nothing to run. A failure fails the checkpoint; `factory before-pr record` requires the section, and `show --json` hands it on as `environment`.
+- `factory dev <command>…` runs a command in the project's devcontainer, from the main checkout or a worktree (in the main checkout's container, in the worktree's folder), handling rootless Podman. The .NET + React stack template ships `./dev`, and its `./check`, `./serve` and `./seed` run through it on the host. The AGENTS.md template says to run toolchain commands through it.
+- The `factory` CI job runs the run contract's `check` in the project's devcontainer (`devcontainers/ci`), so it has the toolchain `check` needs; only a project with no devcontainer runs it on the bare runner, and `factory readiness` says so.
+- `factory init` and `upgrade` gitignore `.claude/worktrees/`, where Claude Code makes worktrees, when `claude-code` is listed.
 
 ### Agent trial
 
