@@ -113,10 +113,20 @@ test('with --ref <sha>, init pins the factory to that commit: the manifest, and 
   const { status, out, err, calls } = await runInit(dir, ['--ref', SHA]);
 
   assert.equal(status, 0, out + err);
-  assert.match(read(dir, 'factory.yaml'), new RegExp(`^factory: ${SHA}\n`));
+  assert.match(read(dir, 'factory.yaml'), new RegExp(`^factory: "${SHA}"\n`), 'quoted, so YAML never reads a sha as a number');
   const lock = JSON.parse(read(dir, 'skills-lock.json')).skills;
   assert.equal(lock.build.ref, SHA);
   assert.ok(calls.some(({ args }) => args.includes(`lordalisat/software-factory@${SHA}`)));
+  assert.deepEqual(doctor(dir).filter((r) => !['pass', 'skip'].includes(r.status)), []);
+});
+
+test('a sha YAML would read as a number, such as 1234567e…, still pins: init quotes it', async () => {
+  const numeric = '1234567e89012345678901234567890123456789';
+  const dir = fresh();
+
+  const { status, out, err } = await runInit(dir, ['--ref', numeric]);
+
+  assert.equal(status, 0, out + err);
   assert.deepEqual(doctor(dir).filter((r) => !['pass', 'skip'].includes(r.status)), []);
 });
 

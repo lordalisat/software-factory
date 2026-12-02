@@ -216,7 +216,7 @@ test('with --ref <sha>, upgrade moves a project to that commit of the factory: t
   const { status, out, err } = runUpgrade(dir, next, ['--ref', SHA]);
 
   assert.equal(status, 0, out + err);
-  assert.match(read(dir, 'factory.yaml'), new RegExp(`^factory: ${SHA}$`, 'm'));
+  assert.match(read(dir, 'factory.yaml'), new RegExp(`^factory: "${SHA}"$`, 'm'), 'quoted, so YAML never reads a sha as a number');
   assert.equal(JSON.parse(read(dir, 'skills-lock.json')).skills.build.ref, SHA);
   assert.deepEqual(failing(dir, next), []);
   assert.match(read(dir, '.factory/upgrade-pr.md'), new RegExp(`factory 0\\.1\\.0 to ${SHA}`));

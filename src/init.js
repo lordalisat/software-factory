@@ -210,7 +210,8 @@ function manifestFor(cwd, flags, release, stack) {
   const has = (script) => stack || existsSync(join(cwd, script));
   const serve = has('serve') ? '  serve: ./serve\n  serve-stop: ./serve stop\n' : '';
   const seed = has('seed') ? '  seed: ./seed\n' : '';
-  const text = `factory: ${version}
+  // A sha is quoted: YAML would read one like 1234567e89… as a number.
+  const text = `factory: ${COMMIT.test(version) ? `"${version}"` : version}
 pack: ${pack}
 run:
   check: ./check

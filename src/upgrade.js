@@ -45,7 +45,11 @@ export function upgrade(args, { cwd, env, out, err, git = gitIn(cwd), run = spaw
   if (installed) return installed;
 
   const text = readFileSync(join(cwd, MANIFEST), 'utf8');
-  writeIn(cwd, MANIFEST, text.replace(/^factory:([ \t]*)(["']?)[^\s#"']+\2/m, `factory:$1$2${to}$2`));
+  writeIn(cwd, MANIFEST, text.replace(/^factory:([ \t]*)(["']?)[^\s#"']+\2/m, (_, space, quote) => {
+    // A sha is quoted: YAML would read one like 1234567e89… as a number. A version needs no quotes.
+    const q = COMMIT.test(to) ? quote || '"' : '';
+    return `factory:${space}${q}${to}${q}`;
+  }));
   try {
     setupStep(release.packs[pack], cwd);
   } catch (error) {
