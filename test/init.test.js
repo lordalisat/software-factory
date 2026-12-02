@@ -192,6 +192,17 @@ test("init adds the restore to a devcontainer's own post-create step", async () 
   });
 });
 
+test("init adds the restore to the script a devcontainer's post-create step runs, once", async () => {
+  const container = JSON.stringify({ image: 'x', postCreateCommand: '.devcontainer/post-create.sh' });
+  const dir = fresh({ '.devcontainer/devcontainer.json': container, '.devcontainer/post-create.sh': '#!/bin/sh\nset -e\nnpm ci' });
+
+  await runInit(dir, ['--agents', 'codex']);
+  await runInit(dir);
+
+  assert.equal(read(dir, '.devcontainer/devcontainer.json'), container);
+  assert.equal(read(dir, '.devcontainer/post-create.sh'), '#!/bin/sh\nset -e\nnpm ci\nnpx --yes skills@1.9.0 install --frozen-lockfile --agent codex\n');
+});
+
 test('init gitignores .factory/, where runs keep their state, and the installed skills', async () => {
   const dir = fresh({ '.gitignore': 'node_modules/\n' });
 

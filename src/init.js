@@ -4,7 +4,7 @@
 // a template for, it scaffolds the run contract's `./check`, `./serve` and `./seed` (stacks.js). It proposes
 // the ruleset and the upgrade token secret, and applies neither. It ends with the doctor.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { doctorCommand } from './doctor.js';
 import { fail } from './fail.js';
@@ -142,7 +142,7 @@ export function install(cwd, { pack, agents, release, run, out, err }) {
   const restore = `npx --yes ${SKILLS_CLI} install --frozen-lockfile --agent ${agents.join(' ')}`;
   const devcontainer = withRestore(cwd, restore);
   if (devcontainer.problem) out(`${devcontainer.problem}\n`);
-  else writeIn(cwd, '.devcontainer/devcontainer.json', devcontainer.text);
+  else writeIn(cwd, devcontainer.path, devcontainer.text);
 
   // The skills CLI links skills only into agent folders that exist (spec decision 18).
   if (agents.includes('claude-code')) mkdirSync(join(cwd, '.claude'), { recursive: true });
@@ -279,14 +279,16 @@ function mergeHooks(mine, theirs) {
 }
 
 /**
- * The project's devcontainer.json with `restore` in its post-create step: `{ text }`, or `{ problem }` when it
- * can't be added safely (JSON with comments, or a post-create step that isn't one command).
+ * The file that runs `restore` in the project's devcontainer post-create step, with it added: `{ path, text }`.
+ * That's devcontainer.json, or the script in the repo its post-create step runs. It's `{ problem }` when it can't
+ * be added safely (JSON with comments, or a post-create step that isn't one command).
  */
 function withRestore(cwd, restore) {
-  const file = join(cwd, '.devcontainer', 'devcontainer.json');
+  const path = '.devcontainer/devcontainer.json';
+  const file = join(cwd, path);
   if (!existsSync(file)) {
     const container = { name: 'factory', image: 'mcr.microsoft.com/devcontainers/javascript-node:24', postCreateCommand: restore };
-    return { text: `${JSON.stringify(container, null, 2)}\n` };
+    return { path, text: `${JSON.stringify(container, null, 2)}\n` };
   }
   const manual = { problem: `! add the skills restore to .devcontainer/devcontainer.json's postCreateCommand by hand: ${restore}` };
   let container;
@@ -297,11 +299,20 @@ function withRestore(cwd, restore) {
   }
   const step = container.postCreateCommand;
   if (step !== undefined && typeof step !== 'string') return manual;
+  const script = step?.trim().replace(/^\.\//, '');
+  if (script && /^[\w./-]+$/.test(script) && existsSync(join(cwd, script)) && statSync(join(cwd, script)).isFile()) {
+    const text = readFileSync(join(cwd, script), 'utf8');
+    if (text.includes(`${SKILLS_CLI} install`)) return { path: script, text: text.replace(RESTORE_LINE, restore) };
+    return { path: script, text: `${text}${text && !text.endsWith('\n') ? '\n' : ''}${restore}\n` };
+  }
   if (step?.includes(`${SKILLS_CLI} install`)) {
-    container.postCreateCommand = step.replace(/npx --yes \S+ install --frozen-lockfile --agent [^&;|]*?(?=\s*(?:&&|;|\||$))/, restore);
+    container.postCreateCommand = step.replace(RESTORE_LINE, restore);
   } else container.postCreateCommand = step ? `${step} && ${restore}` : restore;
-  return { text: `${JSON.stringify(container, null, 2)}\n` };
+  return { path, text: `${JSON.stringify(container, null, 2)}\n` };
 }
+
+/** The skills restore in a post-create step or script, up to the end of its command. */
+const RESTORE_LINE = /npx --yes \S+ install --frozen-lockfile --agent [^&;|\n]*?(?=\s*(?:&&|;|\||$))/m;
 
 /** Ask `question`, `{ flag, about, choices, default? }`, until the answer is one of its choices; Enter takes the default. */
 async function choose(prompt, out, { flag, about, choices, default: fallback }) {
