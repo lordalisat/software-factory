@@ -198,7 +198,16 @@ test('init gitignores .factory/, where runs keep their state, and the installed 
   await runInit(dir);
   await runInit(dir);
 
-  assert.equal(read(dir, '.gitignore'), 'node_modules/\n.factory/\n.agents/skills/\n.claude/skills/\n');
+  assert.equal(read(dir, '.gitignore'), 'node_modules/\n.factory/\n.agents/skills/*\n.claude/skills/*\n');
+});
+
+test("init ignores the installed skills' contents, not their folders, so a project can re-include its own skill", async () => {
+  const dir = fresh({ '.gitignore': 'node_modules/\n.claude/skills/\n.factory/\n.agents/skills/\n!.claude/skills/ui-sdk/\n' });
+
+  await runInit(dir);
+  await runInit(dir);
+
+  assert.equal(read(dir, '.gitignore'), 'node_modules/\n.claude/skills/*\n.factory/\n.agents/skills/*\n!.claude/skills/ui-sdk/\n');
 });
 
 test('init proposes the ruleset and the upgrade token secret, and applies neither', async () => {

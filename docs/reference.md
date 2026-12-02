@@ -100,7 +100,7 @@ Releases follow semver. `UPGRADING.md` has a section for every major version, an
 
 The owned skills (`skills/` and each pack's `skills/`) are pinned too: a project locks them from this repo at the release's tag (`lordalisat/software-factory@v<version>`), and the doctor checks each lock entry's hash against the release's own folder. Changing an owned skill changes `example/skills-lock.json`'s hash for it, so `./check` fails until the example's lock is updated: `node scripts/lock-owned.js` rewrites the example's owned entries from the release's folders, new owned skills included.
 
-A project doesn't commit its installed skills: `.agents/skills/` and `.claude/skills/` are gitignored, and the skills CLI (pinned at 1.9.0, since `install` is still experimental) restores them from the lock. The devcontainer's post-create step runs `npx --yes skills@1.9.0 install --frozen-lockfile --agent <the manifest's agents>`, so opening it is enough; CI runs the same restore, frozen.
+A project doesn't commit its installed skills: the contents of `.agents/skills/` and `.claude/skills/` are gitignored (`.agents/skills/*`, `.claude/skills/*`, so a project can commit a skill of its own there by re-including it, as `!.claude/skills/<name>/`), and the skills CLI (pinned at 1.9.0, since `install` is still experimental) restores them from the lock. The devcontainer's post-create step runs `npx --yes skills@1.9.0 install --frozen-lockfile --agent <the manifest's agents>`, so opening it is enough; CI runs the same restore, frozen.
 
 ## Pack templates
 

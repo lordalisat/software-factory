@@ -26,7 +26,13 @@ export const ADAPTERS = {
   pi: [['adapters/pi/factory-doctor.ts', '.pi/extensions/factory-doctor.ts']],
 };
 
-const IGNORED = ['.factory/', '.agents/skills/', '.claude/skills/'];
+/**
+ * The lines init gitignores. The installed skills' folders ignore their contents, not themselves, so a project
+ * can re-include a skill of its own with `!.claude/skills/<name>/`; git can't re-include under an ignored folder.
+ */
+const IGNORED = ['.factory/', '.agents/skills/*', '.claude/skills/*'];
+/** The lines earlier releases ignored the installed skills with, each with the line that replaces it. */
+const IGNORED_BEFORE = { '.agents/skills/': '.agents/skills/*', '.claude/skills/': '.claude/skills/*' };
 
 /** The ruleset init proposes: the factory job required on the default branch, with branches up to date (spec decision 13). */
 const RULESET = {
@@ -237,13 +243,15 @@ function ownSkillClashes(git, pins) {
   return folders.filter((folder) => tracked.some((file) => file.startsWith(`${folder}/`)));
 }
 
-/** Add each of `lines` the project's .gitignore lacks. */
+/** Add each of `lines` the project's .gitignore lacks, replacing the lines of IGNORED_BEFORE in place. */
 function ignore(cwd, lines) {
   const file = join(cwd, '.gitignore');
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  const text = before.split('\n').map((line) => IGNORED_BEFORE[line.trim()] ?? line).join('\n');
   const have = text.split('\n').map((l) => l.trim());
   const missing = lines.filter((line) => !have.includes(line));
-  if (missing.length) writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`);
+  const after = missing.length ? `${text}${text && !text.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n` : text;
+  if (after !== before) writeFileSync(file, after);
 }
 
 /** Write AGENTS.md from `template`, or add the template's sections to one that doesn't mention `open-pr`. */

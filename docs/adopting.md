@@ -47,7 +47,7 @@ After `--` come the pack's setup options.
 It writes, and keeps any of these the project already has:
 
 - `factory.yaml`, the manifest: the release, the pack, the run contract with a default per role, and the agents;
-- `skills-lock.json`, and the pinned skills installed under `.agents/skills/` (and linked into `.claude/skills/` for Claude Code), both gitignored, with `.factory/`, where runs and before-PR results live. A skill the project pins itself with `npx skills add` stays in the lock: list its name under `skills` in `factory.yaml`, so the doctor and `factory upgrade` treat it as the project's own;
+- `skills-lock.json`, and the pinned skills installed under `.agents/skills/` (and linked into `.claude/skills/` for Claude Code), both gitignored as `.agents/skills/*` and `.claude/skills/*` (replacing the folder lines earlier releases wrote), with `.factory/`, where runs and before-PR results live. A skill the project pins itself with `npx skills add` stays in the lock: list its name under `skills` in `factory.yaml`, so the doctor and `factory upgrade` treat it as the project's own;
 - `AGENTS.md`, saying to build with `build` and finish with `open-pr` (appended to an existing `AGENTS.md` that doesn't mention `open-pr`), and for Claude Code a one-line `CLAUDE.md` that imports it;
 - each listed agent's adapter, the session hook that runs the doctor: `.claude/settings.json`, `.codex/hooks.json`, `.opencode/plugins/factory-doctor.ts` and `.pi/extensions/factory-doctor.ts`, merged into the JSON files the project has;
 - `.github/workflows/factory.yml` and `.github/workflows/factory-upgrade.yml`, copies of the release's workflow templates, never to be edited;
@@ -58,6 +58,8 @@ It writes, and keeps any of these the project already has:
 It then prints the commands for the upgrade token secret and the ruleset, without running them, and ends with the doctor. It's safe to run again.
 
 If the project commits a skill of its own under `.claude/skills/` or `.agents/skills/` with the name of one the release pins, such as `clean-up`, init stops before writing anything and names it: rename the project's skill, its folder and the `name:` in its `SKILL.md`, then run init again.
+
+To keep committing a skill of the project's own under those folders, re-include it in `.gitignore` after init's lines, such as `!.claude/skills/<name>/`.
 
 Instead of running it yourself, you can let your agent do this and steps 3 to 5: init installs the `setup-factory` skill, so once it has run, ask the agent to set up the factory. The skill asks for the release, pack, agents and tracker, reruns init, fits the run contract with you, and applies the secret and the ruleset only when you say yes.
 
