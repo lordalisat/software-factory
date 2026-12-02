@@ -15,7 +15,11 @@ test("the example's devcontainer restores the pinned skills for each of its agen
 });
 
 test("the example doesn't commit installed skills, which its devcontainer and CI restore, or run state", () => {
-  assert.deepEqual(read('.gitignore').split('\n').filter(Boolean), ['.factory/', '.agents/skills/*', '.claude/skills/*', 'reports/']);
+  const lines = read('.gitignore').split('\n');
+  assert.ok(lines.includes('.factory/'));
+  for (const name of Object.keys(JSON.parse(read('skills-lock.json')).skills)) {
+    assert.ok(lines.includes(`.agents/skills/${name}`) && lines.includes(`.claude/skills/${name}`), name);
+  }
 });
 
 test("the example's coverage command writes an lcov report to the path its manifest names", () => {

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { doctorCommand } from './doctor.js';
 import { fail } from './fail.js';
 import { gitIn } from './git.js';
-import { install, skillsCli, spawnRun, writeIn } from './init.js';
+import { ignoredPins, install, skillsCli, spawnRun, writeIn } from './init.js';
 import { MANIFEST, readManifest, VERSION } from './manifest.js';
 import { setupStep } from './packs.js';
 import { atCommit, COMMIT, pinOf, thisRelease } from './release.js';
@@ -37,8 +37,11 @@ export function upgrade(args, { cwd, env, out, err, git = gitIn(cwd), run = spaw
   if (VERSION.test(from) && VERSION.test(to) && compare(from, to) > 0) return fail(err, `${MANIFEST} pins factory ${from}, which is newer than ${to}; run factory upgrade from a newer release`);
   const { pack, agents } = manifest;
 
-  const kept = [...pinsFor(pack, release).map((pin) => pin.name), ...(Array.isArray(manifest.skills) ? manifest.skills : [])];
-  const dropped = Object.keys(readLock(cwd).skills ?? {}).filter((name) => !kept.includes(name));
+  // The old release's pins are the names its .gitignore block lists. A release before the block allowed no other
+  // lock entries, so then they are all of them. A project's own entry was never a pin, so it stays.
+  const kept = pinsFor(pack, release).map((pin) => pin.name);
+  const locked = Object.keys(readLock(cwd).skills ?? {});
+  const dropped = (ignoredPins(cwd) ?? locked).filter((name) => locked.includes(name) && !kept.includes(name));
   const removed = dropped.length ? skillsCli(['remove', ...dropped], { cwd, agents, run, err }) : undefined;
   if (removed) return removed;
   const installed = install(cwd, { pack, agents, release, run, out, err });

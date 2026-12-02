@@ -274,22 +274,29 @@ test("init adds the restore to the script a devcontainer's post-create step runs
   assert.equal(read(dir, '.devcontainer/post-create.sh'), '#!/bin/sh\nset -e\nnpm ci\nnpx --yes skills@1.9.0 install --frozen-lockfile --agent codex\n');
 });
 
-test('init gitignores .factory/, where runs keep their state, and the installed skills', async () => {
+/** The .gitignore block that ignores each skill the release pins for the Pocock pack, by name. */
+const pinnedBlock = () =>
+  [
+    '# factory: the skills the release pins, which the skills CLI restores; factory init and upgrade rewrite this block',
+    ...pinsFor('pocock').flatMap(({ name }) => [`.agents/skills/${name}`, `.claude/skills/${name}`]),
+    '# end of the factory\'s skills',
+  ].join('\n');
+
+test('init gitignores .factory/, where runs keep their state, and each pinned skill by name', async () => {
   const dir = fresh({ '.gitignore': 'node_modules/\n' });
 
   await runInit(dir);
   await runInit(dir);
 
-  assert.equal(read(dir, '.gitignore'), 'node_modules/\n.factory/\n.agents/skills/*\n.claude/skills/*\n');
+  assert.equal(read(dir, '.gitignore'), `node_modules/\n.factory/\n${pinnedBlock()}\n`);
 });
 
-test("init ignores the installed skills' contents, not their folders, so a project can re-include its own skill", async () => {
-  const dir = fresh({ '.gitignore': 'node_modules/\n.claude/skills/\n.factory/\n.agents/skills/\n!.claude/skills/ui-sdk/\n' });
+test("init drops an earlier release's globs over the skills folders, so a project's own skill there is tracked", async () => {
+  const dir = fresh({ '.gitignore': 'node_modules/\n.claude/skills/\n.factory/\n.agents/skills/*\n.claude/skills/*\n.agents/skills/\n!.claude/skills/ui-sdk/\n' });
 
   await runInit(dir);
-  await runInit(dir);
 
-  assert.equal(read(dir, '.gitignore'), 'node_modules/\n.claude/skills/*\n.factory/\n.agents/skills/*\n!.claude/skills/ui-sdk/\n');
+  assert.equal(read(dir, '.gitignore'), `node_modules/\n.factory/\n!.claude/skills/ui-sdk/\n${pinnedBlock()}\n`);
 });
 
 test('init proposes the ruleset and the upgrade token secret, and applies neither', async () => {
