@@ -1,11 +1,11 @@
 ---
 name: implement
-description: "The Pocock pack's implement role: build a batch's tickets, or the fixes a before-PR checkpoint or a PR's review asked for, test-first, and commit them, leaving the review to the before-PR checkpoint that follows. Use when build or babysit runs the implement role."
+description: "The Pocock pack's implement role: build a batch's tickets, or the fixes a before-PR checkpoint or a PR's review asked for, test-first, and commit them, leaving the review to the before-PR checkpoint that follows. Use when implement-and-review runs the implement role."
 ---
 
 # Implement
 
-The Pocock pack's override of `upstream-implement`, the upstream implement skill ([ADR 0001](https://github.com/lordalisat/software-factory/blob/main/docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It changes one thing: it doesn't review its own work. Whoever runs this role, `build` or `babysit`, runs the whole before-PR checkpoint right after, and that checkpoint includes `code-review`.
+The Pocock pack's override of `upstream-implement`, the upstream implement skill ([ADR 0001](https://github.com/lordalisat/software-factory/blob/main/docs/adr/0001-upstream-skills-with-wrapping-overrides.md)). It changes one thing: it doesn't review its own work. `implement-and-review`, which runs this role for `build` and `babysit`, runs the whole before-PR checkpoint right after, and that checkpoint includes `code-review`.
 
 ## 1. Take the inputs
 

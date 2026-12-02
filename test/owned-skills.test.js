@@ -79,25 +79,64 @@ test("build reads the roles from the pinned release and names no pack's skill or
   assert.equal(pocock, null);
 });
 
-test('build refuses while a skill it uses is shadowed, naming every review it runs (A4)', () => {
+test('build refuses while a skill it uses is shadowed, naming every skill it hands on to (A4)', () => {
   const body = text('build');
   const shadowed = body.split('\n').find((line) => line.includes('`factory find-shadowed`'));
-  for (const skill of ['build', 'spec-review', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up', 'open-pr']) {
+  for (const skill of ['build', 'spec-review', 'implement-and-review', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up', 'open-pr']) {
     assert.ok(shadowed.includes(`\`${skill}\``), skill);
   }
 });
 
-test('build agrees the batch, then checks the spec before building, then runs the before-PR checkpoint (A6)', () => {
+test('build agrees the batch, checks the spec, then hands the batch to implement-and-review and open-pr (A6)', () => {
   const body = text('build');
-  const order = ['Go on only on a yes', '`spec-review` skill', 'implement role with the batch', '`factory before-pr record', 'close role', 'Finish with the `open-pr` skill'];
+  const order = ['Go on only on a yes', '`spec-review` skill', 'Run the `implement-and-review` skill with the batch', 'Finish with the `open-pr` skill, giving it the spec\'s path and the batch'];
   const at = order.map((phrase) => body.indexOf(phrase));
   assert.ok(at.every((i) => i >= 0), JSON.stringify(Object.fromEntries(order.map((p, i) => [p, at[i]]))));
   assert.deepEqual([...at].sort((a, b) => a - b), at);
   assert.match(body, /stop before writing any code/);
 });
 
-test("build's reviews fall back to factory review on axes it has (A12)", () => {
-  const axes = [...text('build').matchAll(/`factory review ([\w-]+)/g)].map((m) => m[1]);
+test('build leaves the checkpoint to implement-and-review and the close role to open-pr', () => {
+  const body = text('build');
+  assert.doesNotMatch(body, /factory before-pr|factory review|Run the close role/);
+});
+
+test('the factory owns implement-and-review, model-invoked by its name', () => {
+  const front = text('implement-and-review').match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
+  assert.match(front, /^name: implement-and-review$/m);
+  assert.match(front, /^description: .+/m);
+  assert.doesNotMatch(front, /disable-model-invocation/);
+});
+
+test("implement-and-review takes a batch or a list of fixes, reads the roles, and names no pack's skill (ADR 0005)", () => {
+  const body = text('implement-and-review');
+  assert.match(body, /`factory roles`/);
+  assert.match(body, /a batch's tickets/);
+  assert.match(body, /a list of fixes/);
+  assert.match(body, /spec's path/);
+  assert.equal(body.match(/pocock|packs\/|`batch`|close-batch|to-tickets|`triage`|frontier|`implement`/gi), null);
+});
+
+test('implement-and-review refuses while a skill it uses is shadowed (A4)', () => {
+  const shadowed = text('implement-and-review').split('\n').find((line) => line.includes('`factory find-shadowed`'));
+  for (const skill of ['implement-and-review', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up']) {
+    assert.ok(shadowed.includes(`\`${skill}\``), skill);
+  }
+  assert.match(shadowed, /implement role's skill/);
+});
+
+test('implement-and-review implements, then runs the before-PR checkpoint, sending fails back through the implement role until clean', () => {
+  const body = text('implement-and-review');
+  const order = ['Run the implement role with', '`run.check`', '`factory before-pr record', "**On fail**: run the implement role with the spec's path and the findings to fix", 'five cycles', '`clean-up` skill'];
+  const at = order.map((phrase) => body.indexOf(phrase));
+  assert.ok(at.every((i) => i >= 0), JSON.stringify(Object.fromEntries(order.map((p, i) => [p, at[i]]))));
+  assert.deepEqual([...at].sort((a, b) => a - b), at);
+  assert.match(body, /`factory before-pr show` exits 0/);
+  assert.match(body, /impact: <label>/);
+});
+
+test("implement-and-review's reviews fall back to factory review on axes it has (A12)", () => {
+  const axes = [...text('implement-and-review').matchAll(/`factory review ([\w-]+)/g)].map((m) => m[1]);
   assert.deepEqual(axes.sort(), ['code-review', 'experience-review', 'security']);
   for (const axis of axes) assert.ok(AXES[axis], axis);
 });

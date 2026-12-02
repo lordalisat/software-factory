@@ -22,7 +22,7 @@ export const installedIn = (agents) => (agents.length > 0 && agents.every((agent
 /** Where a project installs this release's owned skills from: this repo, at the release's tag. */
 const OWNED_SOURCE = 'lordalisat/software-factory';
 /** The owned skills under skills/ that are the factory's (spec decision 3); the rest are the backbone's. */
-const FACTORY_OWNED = ['babysit', 'build', 'open-pr'];
+const FACTORY_OWNED = ['babysit', 'build', 'implement-and-review', 'open-pr'];
 
 /**
  * The skills a project on pack `pack` must lock, for `release` (release.js): the backbone's, the factory's and

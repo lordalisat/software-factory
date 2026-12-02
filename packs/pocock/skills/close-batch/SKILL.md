@@ -1,11 +1,11 @@
 ---
 name: close-batch
-description: "The Pocock pack's close role: make a built batch's closing changes on its branch and return the PR's closing lines. Use when build has a batch ready for its PR."
+description: "The Pocock pack's close role: make a built batch's closing changes on its branch and return the PR's closing lines. Use when open-pr has a batch ready for its PR."
 ---
 
 # Close a batch
 
-`build` calls this once the batch passes the before-PR checkpoint, before `open-pr`. You get the batch as `batch` returned it: ticket paths for a markdown tracker, issue numbers for GitHub.
+`open-pr` calls this once the batch passes the before-PR checkpoint, before it writes the PR body. You get the batch as `batch` returned it: ticket paths for a markdown tracker, issue numbers for GitHub.
 
 From the project's root, run `close.js` from this skill's folder with the batch:
 

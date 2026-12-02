@@ -34,19 +34,30 @@ test("the example's agent instructions say finish with open-pr instead of listin
 test('open-pr refuses while a skill it uses is shadowed, and stops on a failing doctor, naming the rule (A4)', () => {
   const body = text();
   const shadowed = body.split('\n').find((line) => line.includes('`factory find-shadowed`'));
-  for (const skill of ['open-pr', 'babysit', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up']) {
+  for (const skill of ['open-pr', 'babysit', 'implement-and-review']) {
     assert.ok(shadowed.includes(`\`${skill}\``), skill);
   }
+  assert.match(shadowed, /close role's skill/);
+  assert.match(body, /`factory roles`/);
   assert.match(body, /`factory doctor`/);
   assert.match(body, /names the rule/);
 });
 
-test('open-pr requires before-PR results for HEAD and runs the checkpoint again when the branch changed since', () => {
+test('open-pr requires before-PR results for HEAD and runs the checkpoint through implement-and-review when the branch changed since', () => {
   const body = text();
   assert.match(body, /`factory before-pr show`/);
-  assert.match(body, /step 5/);
-  assert.match(body, /`build` skill/);
+  assert.match(body, /`implement-and-review` skill/);
+  assert.doesNotMatch(body, /step 5 of the `build` skill/);
   assert.match(body, /failed.*stop/is);
+});
+
+test("open-pr runs the pack's close role with the batch before writing the body, carrying the results over close's commit", () => {
+  const body = text();
+  const order = ['Run the close role with the batch', '`factory before-pr carry`', 'Write the body', 'open.js --title'];
+  const at = order.map((phrase) => body.indexOf(phrase));
+  assert.ok(at.every((i) => i >= 0), JSON.stringify(Object.fromEntries(order.map((p, i) => [p, at[i]]))));
+  assert.deepEqual([...at].sort((a, b) => a - b), at);
+  assert.match(body, /without a batch, ask the person which tickets the PR closes/i);
 });
 
 test("open-pr doesn't rebase or bring the branch up to date with the default branch", () => {

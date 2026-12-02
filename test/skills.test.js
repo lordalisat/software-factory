@@ -155,6 +155,7 @@ test('the release lists its owned skills, by part, and the pack\'s, locked from 
       ['spec-review', 'backbone', 'lordalisat/software-factory', ref, 'skills/spec-review'],
       ['babysit', 'factory', 'lordalisat/software-factory', ref, 'skills/babysit'],
       ['build', 'factory', 'lordalisat/software-factory', ref, 'skills/build'],
+      ['implement-and-review', 'factory', 'lordalisat/software-factory', ref, 'skills/implement-and-review'],
       ['open-pr', 'factory', 'lordalisat/software-factory', ref, 'skills/open-pr'],
       ['batch', 'pocock', 'lordalisat/software-factory', ref, 'packs/pocock/skills/batch'],
       ['close-batch', 'pocock', 'lordalisat/software-factory', ref, 'packs/pocock/skills/close-batch'],

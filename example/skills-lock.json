@@ -6,7 +6,7 @@
       "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/babysit/SKILL.md",
-      "computedHash": "33e2537f24f3507b040cc088f36762a16e880206f1c51c3fa47238dbaca73552"
+      "computedHash": "ce25cea2019c63756674533542765f3d77f885054b239d8c1302167e37d02fef"
     },
     "batch": {
       "source": "lordalisat/software-factory",
@@ -20,7 +20,7 @@
       "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/build/SKILL.md",
-      "computedHash": "0cc21f84c43caf7ce7cac526711afa4b186cc147edd109e730688ac2678141bf"
+      "computedHash": "12205c4d9a633b21bec8ad66f1e4094c3ee665e942aecd98ff0da480829a7523"
     },
     "clean-up": {
       "source": "lordalisat/software-factory",
@@ -34,7 +34,7 @@
       "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "packs/pocock/skills/close-batch/SKILL.md",
-      "computedHash": "ff6e9fa42d4d3219fa3bfb0ea599f628e6d3325a60abd0fff8254a4cad5f95fc"
+      "computedHash": "95ff9eac5ce5d579444e48d0e78929a933d615f52d6a839a0d6849830c54435a"
     },
     "code-review": {
       "source": "lordalisat/software-factory",
@@ -87,14 +87,21 @@
       "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "packs/pocock/skills/implement/SKILL.md",
-      "computedHash": "b8e53992dbc5a9f7c6134da9e08315f3327a041cca941be7483f50a0ae3397af"
+      "computedHash": "2ea0fe175d5f825745d4c88a86658e6a2169830dc19bf2adaa5bc094a507285b"
+    },
+    "implement-and-review": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.2.0-rc.2",
+      "sourceType": "github",
+      "skillPath": "skills/implement-and-review/SKILL.md",
+      "computedHash": "452b8ba4d2fa132cb1c0d33e7206d648c78ab5b5c2512b2e7278914c8a751ad5"
     },
     "open-pr": {
       "source": "lordalisat/software-factory",
       "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/open-pr/SKILL.md",
-      "computedHash": "807cf0d4ed8e37bc5e07c106d84b0610a1838a0eee5140f81f23122a85daed74"
+      "computedHash": "fd318715e07e80469c41508817e395d54355ce877649226d200800a44a13b1fe"
     },
     "prototype": {
       "source": "mattpocock/skills",
