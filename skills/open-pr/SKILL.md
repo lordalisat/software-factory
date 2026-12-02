@@ -25,7 +25,7 @@ Commit any work left on the branch first. Then run `factory before-pr show`.
 
 - **Exit 0**: HEAD's results passed. Go on.
 - **No results for HEAD**: the branch changed since the checkpoint last ran. Run the `implement-and-review` skill with nothing to build and the spec's path (the latest results' `spec:` line has it when you weren't given it): it runs the checkpoint until it's clean. Then run `factory before-pr show` again.
-- **The results failed**: stop, and show the person the failed sections: the check's failures and each review's hard findings. A PR doesn't open on a failing check.
+- **The results failed**: stop, and show the person the failed sections: the check's failures, the environment run's, and each review's hard findings. A PR doesn't open on a failing check.
 
 Done when `factory before-pr show` exits 0.
 
@@ -53,7 +53,7 @@ Then, from the project's root, run `open.js` from this skill's folder:
 node <this skill's folder>/open.js --title "<the PR's title>" --body <body file> --results <results file> --closing <closing lines file>
 ```
 
-It refuses results that aren't for HEAD or didn't pass. It writes the results, with their impact label, under `## Evidence`, and under `## Batch` a `Spec:` line (CI's reviews read the spec from it; none when the results' spec is `none`) and the closing lines. Then it opens the PR with `gh` and prints its URL. When it can't, it says why and leaves the filled body in the body file: fix what it named and run it again.
+It refuses results that aren't for HEAD or didn't pass. It writes the results, with their impact label, under `## Evidence` (results recorded before the `## Environment` section existed say none was recorded), and under `## Batch` a `Spec:` line (CI's reviews read the spec from it; none when the results' spec is `none`) and the closing lines. Then it opens the PR with `gh` and prints its URL. When it can't, it says why and leaves the filled body in the body file: fix what it named and run it again.
 
 Done when it prints the PR's URL.
 

@@ -127,10 +127,22 @@ test("it opens the PR with the head commit's results and impact label as evidenc
   assert.match(body, /## Batch\n\nSpec: docs\/specs\/search\.md\n\n\.tickets\/03-filters\.md\n\.tickets\/04-paging\.md\n/);
   const evidence = body.slice(body.indexOf('## Evidence'), body.indexOf('## Batch'));
   assert.ok(evidence.includes(`commit: ${HEAD}`));
-  for (const section of ['Check', 'Standards', 'Spec', 'Experience', 'Security']) assert.ok(evidence.includes(`### ${section}\n`), section);
+  for (const section of ['Check', 'Environment', 'Standards', 'Spec', 'Experience', 'Security']) assert.ok(evidence.includes(`### ${section}\n`), section);
   assert.match(evidence, /security: pass/);
   assert.match(evidence, /### Impact\n\nimpact: low\n\nA small change to one handler\.\n/);
   assert.doesNotMatch(body, /open-pr fills this in/);
+});
+
+test("results recorded before the Environment section say in the evidence that no environment run was recorded", () => {
+  const shown = JSON.parse(RESULTS);
+  const old = { ...shown, environment: null, text: shown.text.replace(/## Environment\n[\s\S]*?(?=## Standards)/, '') };
+  const s = stubs();
+  const { status, stderr } = open(files({ results: JSON.stringify(old) }), s.dir);
+
+  assert.equal(status, 0, stderr);
+  const body = s.calls().find((c) => c.program === 'gh').stdin;
+  const evidence = body.slice(body.indexOf('## Evidence'), body.indexOf('## Batch'));
+  assert.match(evidence, /### Environment\n\nNot recorded: these results predate the Environment section\.\n/);
 });
 
 test('without a spec, the PR gets no Spec: line, so CI runs the Standards axis only', () => {

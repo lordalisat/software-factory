@@ -94,14 +94,14 @@
       "ref": "v0.2.0-rc.3",
       "sourceType": "github",
       "skillPath": "skills/implement-and-review/SKILL.md",
-      "computedHash": "452b8ba4d2fa132cb1c0d33e7206d648c78ab5b5c2512b2e7278914c8a751ad5"
+      "computedHash": "9ba1cdbe46645c93f155fee2d035e8186d1f5a2e540721da4617844c040c7780"
     },
     "open-pr": {
       "source": "lordalisat/software-factory",
       "ref": "v0.2.0-rc.3",
       "sourceType": "github",
       "skillPath": "skills/open-pr/SKILL.md",
-      "computedHash": "fd318715e07e80469c41508817e395d54355ce877649226d200800a44a13b1fe"
+      "computedHash": "af75ea7d8ee27f3c7bf2a92a5be5d52931fde8488bba589a9b43239168b193bc"
     },
     "prototype": {
       "source": "mattpocock/skills",

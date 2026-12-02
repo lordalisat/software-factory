@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,7 @@ test('factory roles without a valid manifest says so, and exits 1', () => {
 
 // factory before-pr: the before-PR checkpoint's results, recorded against the commit they ran on (spec decisions 8, 9).
 
-const results = (verdict = 'pass', headings = ['Check', 'Standards', 'Spec', 'Experience', 'Security']) =>
+const results = (verdict = 'pass', headings = ['Check', 'Environment', 'Standards', 'Spec', 'Experience', 'Security']) =>
   `before-pr: ${verdict}\nspec: specs/login.md\n\n${headings.map((h) => `## ${h}\n\n${h} found nothing.\n`).join('\n')}\n## Impact\n\nimpact: low\n`;
 
 /** Run `factory before-pr <args>` against `r`; `<file>` in args is a results file holding `text`. */
@@ -105,7 +105,8 @@ test("results aren't recorded or shown over uncommitted changes, since they didn
 test("results missing a review, the verdict or the spec line aren't recorded, naming what's missing", () => {
   const r = repo([['c2', ['src/app.js']]]);
   const cases = [
-    [results('pass', ['Check', 'Standards', 'Spec', 'Security']), /## Experience/],
+    [results('pass', ['Check', 'Environment', 'Standards', 'Spec', 'Security']), /## Experience/],
+    [results('pass', ['Check', 'Standards', 'Spec', 'Experience', 'Security']), /## Environment/],
     [results('maybe'), /before-pr: pass \| fail/],
     [results().replace('spec: specs/login.md\n', ''), /spec:/],
   ];
@@ -124,8 +125,23 @@ test('show --json hands on the parsed results: commit, verdict, spec, impact and
   const { status, out } = run(r, ['show', '--json']);
   assert.equal(status, 0);
   const shown = JSON.parse(out);
-  assert.deepEqual({ ...shown, text: undefined }, { verdict: 'pass', commit: 'c2', spec: 'specs/login.md', impact: 'low', passed: true, text: undefined });
+  assert.deepEqual(
+    { ...shown, text: undefined },
+    { verdict: 'pass', commit: 'c2', spec: 'specs/login.md', impact: 'low', environment: 'Environment found nothing.', passed: true, text: undefined },
+  );
   assert.equal(shown.text, run(r, ['show']).out);
+});
+
+test('results recorded before the Environment section existed are still shown, with no environment', () => {
+  const r = repo([['c2', ['src/app.js']]]);
+  const old = results('pass', ['Check', 'Standards', 'Spec', 'Experience', 'Security']).replace('before-pr: pass\n', 'before-pr: pass\ncommit: c2\n');
+  mkdirSync(join(r.top, '.factory', 'before-pr'), { recursive: true });
+  writeFileSync(join(r.top, '.factory', 'before-pr', 'c2.md'), old);
+
+  const { status, out } = run(r, ['show', '--json']);
+  assert.equal(status, 0);
+  assert.equal(JSON.parse(out).environment, null);
+  assert.equal(JSON.parse(out).text, old);
 });
 
 test('show --json gives no spec for "spec: none", and still exits 1 on failing results', () => {
@@ -202,4 +218,16 @@ test("a failed checkpoint's fixes go back through the implement role", () => {
 
   assert.match(skill, /\*\*On fail\*\*: run the implement role with the spec's path and the findings to fix/);
   assert.doesNotMatch(skill, /\*\*On fail\*\*: fix every failure/);
+});
+
+test('the checkpoint runs a changed build environment and records its output under ## Environment, failing on a failure', () => {
+  const skill = implementAndReview();
+  const step = skill.slice(skill.indexOf('**The environment run**'), skill.indexOf('3. **The reviews**'));
+
+  for (const touched of ['`.devcontainer/`', 'Dockerfile', 'compose file', '`.github/workflows/`', 'run contract']) assert.ok(step.includes(touched), touched);
+  for (const run of ['npx @devcontainers/cli@0.72.0 build', 'docker build', '`run.serve-stop`', 'CI run']) assert.ok(step.includes(run), run);
+  assert.match(step, /tail/);
+  assert.match(step, /nothing to run/);
+  assert.match(skill, /## Check\n *<pass, or the check's failures>\n\n *## Environment\n/);
+  assert.match(skill, /\*\*pass\*\* only when the check and the environment run passed/);
 });

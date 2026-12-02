@@ -15,6 +15,10 @@ spec: docs/spec.md
 
 passed
 
+## Environment
+
+nothing to run: the diff touches no build environment
+
 ## Standards
 
 ${findings.map((f) => `- ${f}`).join('\n') || 'none'}

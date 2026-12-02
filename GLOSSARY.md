@@ -42,7 +42,7 @@ _Avoid_: Gate (for the general idea)
 The checkpoint before building: an agent judges whether a spec has what's needed to build from.
 
 **Before-PR checkpoint**:
-The checkpoint before a PR is opened: the check and the code, experience and security reviews, run on the branch.
+The checkpoint before a PR is opened: the check, a run of any build environment the diff changes, and the code, experience and security reviews, run on the branch.
 _Avoid_: Gate, ship-check
 
 **Doctor**:

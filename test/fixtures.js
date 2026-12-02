@@ -100,7 +100,7 @@ export const repo = (commits, { dirty = false, diff = '', top = mkdtempSync(join
 export function shownResults({ head, verdict = 'pass', spec = 'docs/specs/search.md' }) {
   const r = repo([[head, ['src/app.js']]]);
   const file = join(mkdtempSync(join(tmpdir(), 'factory-results-')), 'results.md');
-  const sections = ['Check', 'Standards', 'Spec', 'Experience', 'Security'].map((s) => `## ${s}\n${s === 'Security' ? 'security: pass' : 'No findings.'}\n`);
+  const sections = ['Check', 'Environment', 'Standards', 'Spec', 'Experience', 'Security'].map((s) => `## ${s}\n${s === 'Security' ? 'security: pass' : 'No findings.'}\n`);
   const impact = '## Impact\nimpact: low\nA small change to one handler.\n';
   writeFileSync(file, [`before-pr: ${verdict}`, `spec: ${spec}`, '', ...sections, impact].join('\n'));
   let out = '';

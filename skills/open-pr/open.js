@@ -40,9 +40,11 @@ try {
 } catch {
   fail(`${resultsFile} isn't what \`factory before-pr show --json\` prints: save its output and pass that`);
 }
-const { commit, spec, passed } = results;
-// The results' own headings go one level down, so they sit inside `## Evidence`.
-const evidence = results.text.trim().replace(/^(#+ )/gm, '#$1');
+const { commit, spec, passed, environment } = results;
+// The results' own headings go one level down, so they sit inside `## Evidence`. Results recorded before the
+// Environment section existed (`environment: null`) say so, rather than leave the reader to notice it's missing.
+const recorded = results.text.trim().replace(/^(#+ )/gm, '#$1');
+const evidence = environment === null ? `${recorded}\n\n### Environment\n\nNot recorded: these results predate the Environment section.` : recorded;
 
 /** Replace the content of `## <heading>` up to the next `## ` heading, or append the section; drop it when `content` is empty. */
 function section(text, heading, content) {

@@ -10,7 +10,7 @@ import { repo, validManifest } from './fixtures.js';
 // The agent judges it under `## Impact`; `factory before-pr record` weighs the diff's size and paths, and the
 // coverage of its changed lines where the run contract has `coverage`, and records the label with the results.
 
-const REVIEWS = ['Check', 'Standards', 'Spec', 'Experience', 'Security'].map((h) => `## ${h}\n\nNothing found.\n`).join('\n');
+const REVIEWS = ['Check', 'Environment', 'Standards', 'Spec', 'Experience', 'Security'].map((h) => `## ${h}\n\nNothing found.\n`).join('\n');
 const results = (impact = 'impact: low\n\nA small change to one handler.\n') =>
   `before-pr: pass\nspec: specs/login.md\n\n${REVIEWS}${impact === null ? '' : `\n## Impact\n\n${impact}`}`;
 
