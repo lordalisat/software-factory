@@ -17,6 +17,7 @@ The backbone, the factory and the Pocock pack: `factory init`, `upgrade`, `readi
 - The Pocock pack's setup step also writes `docs/agents/domain.md`, how the engineering skills read `GLOSSARY.md`, `GLOSSARY-MAP.md` and `docs/adr/`, use the glossary's vocabulary and flag ADR conflicts: single-context by default, or `--domain multi`, which init asks about. It keeps one the project has, and adds a "Domain docs" pointer under `## Agent skills` in AGENTS.md when it lacks one. Its setup check requires the doc.
 - The Claude Code adapter adds `.claude/agents/reviewer.md`, a lean `reviewer` agent: it reads and runs (Read, Grep, Glob, Bash) and can't edit. The review skills start their sub-agents as it where the agent supports agent types, instead of as general-purpose agents. init and upgrade stop on a project's own file of that name unless it's identical; the doctor's new **agent files** rule checks it's the release's.
 - `retro` and the Pocock pack's `implement` carry the upstream skills' steps themselves instead of wrapping `upstream-retro` and `upstream-implement`, which only a person may start; those two are no longer pinned. Pins only a person may start are marked `userOnly: true`, and the doctor's pack roles rule fails a role whose skill an agent may not start. The README names the skills that are the person's to run.
+- `open-pr`'s `open.js` takes over the branch's open PR, such as the setup PR when the first batch is built on its branch: it fills that PR's body, and its title when given `--title`, instead of failing.
 
 ### Agent trial
 

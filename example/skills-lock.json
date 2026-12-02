@@ -101,7 +101,7 @@
       "ref": "v0.2.0-rc.3",
       "sourceType": "github",
       "skillPath": "skills/open-pr/SKILL.md",
-      "computedHash": "af75ea7d8ee27f3c7bf2a92a5be5d52931fde8488bba589a9b43239168b193bc"
+      "computedHash": "d71ac9f239c992fa8bc5aa40a0a6cd4f4d8407932a2953868e1654743a609622"
     },
     "prototype": {
       "source": "mattpocock/skills",
