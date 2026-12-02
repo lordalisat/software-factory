@@ -11,7 +11,7 @@ const CLI = '@devcontainers/cli@0.72.0';
  * `factory dev <args>` from `cwd`: `running` is the id of the main checkout's running container, or none;
  * `runtimes` the programs installed, each with its `--version` output.
  */
-function runDev(args, { cwd = MAIN, running = '', runtimes = { docker: 'Docker version 27.3.1' }, upStatus = 0 } = {}) {
+function runDev(args, { cwd = MAIN, running = '', runtimes = { docker: 'Docker version 27.3.1' }, upStatus = 0, upMessage = '', psError = '' } = {}) {
   const calls = [];
   const git = (argv) => {
     assert.deepEqual(argv, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
@@ -20,8 +20,11 @@ function runDev(args, { cwd = MAIN, running = '', runtimes = { docker: 'Docker v
   const exec = (program, argv, options = {}) => {
     calls.push({ program, argv, env: options.env, stdio: options.stdio });
     if (argv[0] === '--version') return program in runtimes ? { status: 0, stdout: `${runtimes[program]}\n` } : { error: { code: 'ENOENT' } };
-    if (argv[0] === 'ps') return { status: 0, stdout: running ? `${running}\n` : '' };
-    if (argv.includes('up')) return { status: upStatus, stdout: upStatus ? '' : '[2 ms] Start\n{"outcome":"success","containerId":"c0ffee","remoteUser":"vscode"}\n' };
+    if (argv[0] === 'ps') return psError ? { status: 125, stdout: '', stderr: `${psError}\n` } : { status: 0, stdout: running ? `${running}\n` : '' };
+    if (argv.includes('up')) {
+      const failed = JSON.stringify({ outcome: 'error', message: upMessage, description: 'An error occurred setting up the container.' });
+      return { status: upStatus, stdout: upStatus ? (upMessage ? `[3 ms] Start\n${failed}\n` : '') : '[2 ms] Start\n{"outcome":"success","containerId":"c0ffee","remoteUser":"vscode"}\n' };
+    }
     return { status: 7 };
   };
   let err = '';
@@ -67,10 +70,31 @@ test('with rootless Podman, or docker that is Podman, it maps the user and build
   }
 });
 
-test('it names the fix when there is no command, no container runtime, the devcontainer fails to start, or the worktree is outside the main checkout', () => {
-  assert.equal(runDev([]).status, 2);
+test("with no command, it opens the container user's login shell, bash or else sh, in the folder", () => {
+  const { calls } = runDev([], { running: 'abc123' });
+
+  assert.deepEqual(execCall(calls).argv.slice(-4), ['/workspaces/shop', 'sh', '-c', 'if command -v bash >/dev/null; then exec bash -l; else exec sh -l; fi']);
+});
+
+test("when the container runtime doesn't answer, it says so with the runtime's own error, and doesn't try to start the devcontainer", () => {
+  const error = 'Cannot connect to Podman. dial unix /run/podman.sock: connect: operation not permitted';
+  const { status, err, calls } = runDev(['ls'], { runtimes: { podman: 'podman version 5.2.0' }, psError: error });
+
+  assert.equal(status, 1);
+  assert.match(err, /^podman doesn't answer: Cannot connect to Podman\. dial unix \/run\/podman\.sock: connect: operation not permitted; start it/);
+  assert.doesNotMatch(err, /\.devcontainer/);
+  assert.ok(!calls.some((c) => c.argv.includes('up')));
+});
+
+test("when the devcontainer doesn't start, it shows the devcontainer CLI's own message", () => {
+  const { err } = runDev(['ls'], { upStatus: 1, upMessage: 'Command failed: docker build -f Dockerfile' });
+
+  assert.match(err, /the devcontainer didn't start: Command failed: docker build -f Dockerfile\. Fix \.devcontainer\/ until/);
+});
+
+test('it names the fix when there is no container runtime, the devcontainer fails to start, or the worktree is outside the main checkout', () => {
   assert.match(runDev(['ls'], { runtimes: {} }).err, /no container runtime: install podman or docker/);
-  assert.match(runDev(['ls'], { upStatus: 1 }).err, /the devcontainer didn't start: fix \.devcontainer\/ until `npx @devcontainers\/cli@0\.72\.0 up --workspace-folder \/home\/me\/shop` passes/);
+  assert.match(runDev(['ls'], { upStatus: 1 }).err, /the devcontainer didn't start\. Fix \.devcontainer\/ until `npx @devcontainers\/cli@0\.72\.0 up --workspace-folder \/home\/me\/shop` passes/);
   const outside = runDev(['ls'], { cwd: '/home/me/shop-fix' });
   assert.equal(outside.status, 1);
   assert.match(outside.err, /\/home\/me\/shop-fix is outside the main checkout \/home\/me\/shop/);

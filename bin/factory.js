@@ -43,9 +43,10 @@ commands:
                      a locked or dirty one, saying why; delete merged branches gone on origin; prune; fast-forward the
                      default branch when it's checked out and clean; never deletes unmerged work or kills a process;
                      --session only runs run.serve-stop in this checkout; -n prints the plan and changes nothing
-  dev <command>…     run a command in the project's devcontainer, starting it when it isn't running; from a worktree, in
-                     the main checkout's container (found by its devcontainer.local_folder label), in the worktree's
-                     folder there; with Podman, it maps the container's user to yours and builds without BuildKit
+  dev [<command>…]   run a command in the project's devcontainer, starting it when it isn't running; with none, open the
+                     container user's login shell (bash, else sh); from a worktree, in the main checkout's container
+                     (found by its devcontainer.local_folder label), in the worktree's folder there; with Podman, it
+                     maps the container's user to yours and builds without BuildKit
   find-shadowed <skill>…
                      name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]

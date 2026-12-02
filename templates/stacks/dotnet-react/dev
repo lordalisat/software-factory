@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a command in the project's devcontainer: ./dev <command>…, from the main checkout or a worktree under it.
+# Run a command in the project's devcontainer: ./dev <command>…, from the main checkout or a worktree under it; ./dev alone opens a shell there.
 # It's `factory dev` at the release factory.yaml pins; ./check, ./serve and ./seed run themselves through it on the host.
 set -euo pipefail
 pin=$(sed -n 's/^factory: *//p' "$(dirname "$0")/factory.yaml")
