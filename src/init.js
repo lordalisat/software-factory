@@ -112,7 +112,6 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
   if (manifest.text?.includes('test-one: ./check --one') && has('check') && !readFileSync(join(cwd, 'check'), 'utf8').includes('--one')) {
     out("! run.test-one is ./check --one, but ./check doesn't mention --one: point run.test-one in factory.yaml at the project's command that runs a single test\n");
   }
-  ignore(cwd, IGNORED);
   if (writeAgentsFile(cwd, shipped('templates/AGENTS.md'))) {
     out("! init added its section to the project's AGENTS.md: check it for steps before a PR, which open-pr and implement-and-review now do, and remove them\n");
   }
@@ -132,11 +131,12 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
 }
 
 /**
- * What init and upgrade both bring to `release`: each of `agents`' adapter, the CI workflows, the devcontainer
+ * What init and upgrade both bring to `release`: the .gitignore lines, each of `agents`' adapter, the CI workflows, the devcontainer
  * restore, and the skills the release pins for `pack`, installed with the skills CLI through `run`. It returns
  * an exit code when the skills CLI fails, and nothing otherwise.
  */
 export function install(cwd, { pack, agents, release, run, out, err }) {
+  ignore(cwd, IGNORED);
   const has = (path) => existsSync(join(cwd, path));
   const shipped = (path) => readFileSync(join(release.root, path), 'utf8');
   for (const [source, target] of agents.flatMap((agent) => ADAPTERS[agent])) {

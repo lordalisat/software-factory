@@ -113,6 +113,17 @@ test("upgrade keeps the project's own skills, the ones the manifest lists under 
   assert.deepEqual(calls.find((c) => c.args[2] === 'remove').args.slice(3, 4), ['grilling']);
 });
 
+test("upgrade moves an older init's .gitignore folder lines to the contents patterns", async () => {
+  const dir = await initialised();
+  writeFileSync(join(dir, '.gitignore'), read(dir, '.gitignore').replace('.claude/skills/*', '.claude/skills/').replace('.agents/skills/*', '.agents/skills/'));
+
+  await runUpgrade(dir, nextRelease('0.2.0'));
+
+  const lines = read(dir, '.gitignore').split('\n');
+  assert.ok(lines.includes('.claude/skills/*') && lines.includes('.agents/skills/*'));
+  assert.ok(!lines.includes('.claude/skills/') && !lines.includes('.agents/skills/'));
+});
+
 test('upgrade replaces the CI workflow copies with the new release templates', async () => {
   const dir = await initialised();
   const next = nextRelease('0.2.0');
