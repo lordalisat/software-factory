@@ -141,12 +141,12 @@ test('on the host, check, serve and seed run themselves in the devcontainer thro
   const { dir, run } = scaffolded();
   mkdirSync(join(dir, '.devcontainer'));
   writeFileSync(join(dir, '.devcontainer/devcontainer.json'), '{}');
-  writeFileSync(join(dir, 'dev'), `#!/bin/sh\necho "dev $*" >> "${dir}/calls"\n`, { mode: 0o755 });
+  writeFileSync(join(dir, 'factory.yaml'), 'factory: 0.2.0\npack: pocock\n');
 
   for (const [script, ...args] of [['check', '--one', 'Chores.Tests'], ['serve', 'stop'], ['seed', 'many']]) {
     const { status, calls } = run(script, ...args);
     assert.equal(status, 0);
-    assert.equal(calls.at(-1), `dev ./${script} ${args.join(' ')}`);
+    assert.equal(calls.at(-1).replace(/ \[.*$/, ''), `npx -y --allow-git=root github:lordalisat/software-factory#v0.2.0 dev ./${script} ${args.join(' ')}`);
   }
   assert.ok(!readFileSync(join(dir, 'calls'), 'utf8').includes('dotnet'), 'nothing ran on the host');
 });
