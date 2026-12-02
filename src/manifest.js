@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { thisRelease } from './release.js';
+import { COMMIT, thisRelease } from './release.js';
 import { AGENT_NAMES as AGENTS } from './headless.js';
 
 export const MANIFEST = 'factory.yaml';
@@ -23,8 +23,10 @@ export const VERSION = /^\d+\.\d+\.\d+(-rc\.\d+)?$/;
 
 /** The manifest's schema, for a release whose packs are `packs`. */
 const schemaFor = (packs) => object('the manifest', {
-  factory: shaped(string('the release this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
-    VERSION.test(v),
+  factory: shaped(
+    string('the release this project pins, such as 0.1.0, or a commit of the factory to try before its release'),
+    'a version like 1.2.3 or a full commit sha',
+    (v) => VERSION.test(v) || COMMIT.test(v),
   ),
   pack: oneOf('the pack this project writes its specs with', packs),
   run: object('the run contract: one command per role', {
