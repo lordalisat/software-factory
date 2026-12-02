@@ -230,6 +230,19 @@ test("init runs the pack's setup step with the arguments after --, such as the G
   assert.equal(read(dir, 'docs/agents/issue-tracker.md'), read(release.root, 'packs/pocock/setup/issue-tracker-github.md'));
 });
 
+test("init runs the skills CLI with its temp folder in the project's gitignored .factory/, for a sandbox that lets git write only there", async () => {
+  const dir = fresh();
+
+  const { calls } = await runInit(dir);
+
+  assert.ok(calls.length);
+  for (const call of calls) {
+    assert.deepEqual(call.env, { TMPDIR: join(dir, '.factory', 'tmp') });
+    assert.ok(call.tmpExists, 'the folder exists before the skills CLI runs');
+  }
+  assert.match(read(dir, '.gitignore'), /^\.factory\/$/m);
+});
+
 test('init stops when the skills CLI fails, naming the command', async () => {
   const dir = fresh();
 

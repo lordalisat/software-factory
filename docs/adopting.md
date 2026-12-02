@@ -22,6 +22,16 @@ factory() { npx -y --allow-git=root 'github:lordalisat/software-factory#v0.2.0-r
 
 Replace `v0.2.0-rc.3` with the latest release tag (`git ls-remote --tags https://github.com/lordalisat/software-factory`).
 
+Under a sandbox that lets git write only inside the project, `npx` can't fetch the CLI from git (it exits 128 before the factory runs). Fetch the tag's tarball instead, and run the CLI from it:
+
+```sh
+mkdir -p ~/factory-cli && curl -sL https://github.com/lordalisat/software-factory/archive/refs/tags/v0.2.0-rc.3.tar.gz | tar -xz -C ~/factory-cli --strip-components 1
+(cd ~/factory-cli && npm ci)
+factory() { node ~/factory-cli/bin/factory.js "$@"; }
+```
+
+The skills CLI that init and upgrade run keeps its temp files, the skills' repos it clones, in the project's gitignored `.factory/tmp`, so it works under that sandbox too.
+
 ## 2. Run `factory init`
 
 From the project's root, on a new branch:

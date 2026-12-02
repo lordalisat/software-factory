@@ -115,13 +115,14 @@ export function shownResults({ head, verdict = 'pass', spec = 'docs/specs/search
  * A fake skills CLI, as `run(program, args, { cwd })` calls it, for the Pocock pack of `release`: `skills add`
  * writes each skill's lock entry, installs it under .agents/skills, and links it into .claude/skills only when
  * that folder already exists, as the real one does; `skills remove` takes each named skill out of the lock and
- * both folders. It records each call, with whether .claude existed then.
+ * both folders. It records each call, with whether .claude existed then, the environment it added, and whether
+ * its TMPDIR existed then.
  */
 export function skillsCli({ status = 0, release = thisRelease() } = {}) {
   const pins = Object.fromEntries(pinsFor('pocock', release).map((pin) => [pin.name, pin]));
   const calls = [];
-  const run = (program, args, { cwd }) => {
-    calls.push({ program, args, claudeFolder: existsSync(join(cwd, '.claude')) });
+  const run = (program, args, { cwd, env = {} }) => {
+    calls.push({ program, args, claudeFolder: existsSync(join(cwd, '.claude')), env, tmpExists: Boolean(env.TMPDIR && existsSync(env.TMPDIR)) });
     if (status) return { status };
     const command = args[2];
     assert.ok(program === 'npx' && ['add', 'remove'].includes(command), `unexpected ${program} ${args.join(' ')}`);

@@ -48,8 +48,8 @@ const RULESET = {
   ],
 };
 
-/** Run `program` with `args` in `cwd`, showing its output: the shape `init` takes as `run`. */
-export const spawnRun = (program, args, { cwd }) => spawnSync(program, args, { cwd, stdio: 'inherit' });
+/** Run `program` with `args` in `cwd`, with `env` added to this process's, showing its output: the shape `init` takes as `run`. */
+export const spawnRun = (program, args, { cwd, env }) => spawnSync(program, args, { cwd, env: { ...process.env, ...env }, stdio: 'inherit' });
 
 /** Whether `program` is on the PATH in `env`. */
 const onPathIn = (env) => (program) => (env?.PATH ?? '').split(delimiter).some((dir) => dir && existsSync(join(dir, program)));
@@ -154,11 +154,14 @@ export function install(cwd, { pack, agents, release, run, out, err }) {
 
 /**
  * Run the skills CLI with `args` for `agents` through `run`: nothing when it succeeds, or the exit code after
- * telling `err` which command failed.
+ * telling `err` which command failed. Its temp folder, where it clones the skills' repos, is the project's
+ * gitignored `.factory/tmp`, so it runs under a sandbox that lets git write only inside the project.
  */
 export function skillsCli(args, { cwd, agents, run, err }) {
   const argv = ['--yes', SKILLS_CLI, ...args, '--agent', ...agents, '-y'];
-  const { status, error } = run('npx', argv, { cwd });
+  const tmp = join(cwd, '.factory', 'tmp');
+  mkdirSync(tmp, { recursive: true });
+  const { status, error } = run('npx', argv, { cwd, env: { TMPDIR: tmp } });
   if (status !== 0) return fail(err, `npx ${argv.join(' ')} exited ${status ?? error?.code}; fix that and run the command again`);
 }
 
