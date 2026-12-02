@@ -22,7 +22,7 @@ A private GitHub repo that `factory init --pack pocock --agents claude-code,code
 
    For each agent it creates `trial/vX.Y.Z-rc.N-<agent>` from the scratch repo's `origin/HEAD`, starts the agent with the trial's prompt, and hands you the session. Answer what `build` and `open-pr` ask, as a person would; end the session once the PR is open, or once the agent can't go on. It then checks the doctor passes, HEAD's before-PR results passed and the branch has a PR, and records `- <agent>: pass|fail — <candidate>, <PR or what failed>` under `## vX.Y.Z` in `RELEASE-NOTES.md`. Name agents after the flags to try only those.
 4. Add to an agent's line what you saw that the checks can't, such as a skill the agent didn't find or a step it skipped.
-5. When an agent failed: fix it and go again from step 1 with the next candidate, or take the agent off the supported list (its entry in `src/headless.js`, its adapter and its mentions in the README) and say why in its line.
+5. When an agent failed: fix it and go again from step 1 with the next candidate, or take the agent off the supported list (its entry in `src/headless.js`, its adapter and its mentions in the README and `docs/reference.md`) and say why in its line.
 6. Set `version` to `X.Y.Z`, then `node scripts/agent-trial.js verdict`. It exits 1, naming why, until every supported agent passed and any agent that failed has left the list with a note.
 7. Close the trial PRs, commit the version and the notes to `main`, and push the tag `vX.Y.Z`. If projects must change something, `UPGRADING.md` has a section for it.
 

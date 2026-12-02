@@ -4,7 +4,7 @@ This guide takes a project that has no factory to one where `factory doctor` pas
 
 Chores is the worked example throughout: the project this process was first used on, whose run commands are `./check`, `./serve` and `./seed`. Each paragraph about Chores is an example; do the same with your project's own commands and files.
 
-Terms are defined in [`GLOSSARY.md`](../GLOSSARY.md). The README describes each command and rule in full.
+Terms are defined in [`GLOSSARY.md`](../GLOSSARY.md). [`reference.md`](reference.md) describes each command and rule in full.
 
 ## 1. Before you start
 
