@@ -77,6 +77,21 @@ test('after factory upgrade, the doctor passes at the new release', async () => 
   assert.match(out, /^✓ CI workflow$/m, 'it ends with the doctor');
 });
 
+test("upgrade rewrites an earlier release's reviewer agent, and stops on the project's own", async () => {
+  const dir = await initialised();
+  const agent = join(dir, '.claude/agents/reviewer.md');
+  writeFileSync(agent, read(dir, '.claude/agents/reviewer.md').replace(/\n---\n[\s\S]*$/, '\n---\nAn earlier body.\n'));
+
+  assert.equal(runUpgrade(dir, nextRelease('0.2.0')).status, 0);
+  assert.equal(readFileSync(agent, 'utf8'), read(base.root, 'adapters/claude-code/agents/reviewer.md'));
+
+  writeFileSync(agent, '---\nname: reviewer\n---\nOurs.\n');
+  const { status, err } = runUpgrade(dir, nextRelease('0.3.0'));
+  assert.equal(status, 1);
+  assert.match(err, /upgrade stopped, having written nothing: the project has its own \.claude\/agents\/reviewer\.md/);
+  assert.match(read(dir, 'factory.yaml'), /^factory: 0\.2\.0$/m);
+});
+
 test('upgrade moves the manifest release, keeping the rest of the manifest as it was', async () => {
   const dir = await initialised();
   writeFileSync(join(dir, 'factory.yaml'), read(dir, 'factory.yaml').replace('factory: 0.1.0', 'factory: 0.1.0 # pinned\n# ours'));

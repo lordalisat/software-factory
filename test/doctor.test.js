@@ -17,6 +17,7 @@ test('a conforming project passes every rule, one result per rule', () => {
       ['pack roles', 'pass'],
       ['pack setup', 'pass'],
       ['CI workflow', 'pass'],
+      ['agent files', 'pass'],
       ['accepted exceptions', 'pass'],
       ['shadowing', 'pass'],
     ],

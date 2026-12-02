@@ -17,7 +17,7 @@ Run the `upstream-code-review` skill with the fixed point, and with these instru
 - With a spec's path, the Spec axis reviews against that spec.
 - Without one, run only the Standards axis, and report the Spec axis as "no spec given".
 
-It starts each axis in a fresh context: a sub-agent where the agent has them. An agent without them runs `factory review code-review [<spec-path>]` instead, which runs the brief below in a fresh headless session. A session that `factory review` started is already that fresh context: run the brief there.
+It starts each axis in a fresh context: a sub-agent where the agent has them. Start each axis's sub-agent as the `reviewer` agent where your agent supports agent types: it reads and runs, and can't edit. An agent without them runs `factory review code-review [<spec-path>]` instead, which runs the brief below in a fresh headless session. A session that `factory review` started is already that fresh context: run the brief there.
 
 In CI, `factory review code-review` runs the same brief headless, with the spec from the PR's `Spec:` line, and posts its report as a PR comment. It's advisory and never blocks a merge.
 

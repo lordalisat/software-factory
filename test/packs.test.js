@@ -96,7 +96,7 @@ test("the Pocock pack's implement wraps upstream-implement, leaving the review t
  */
 function releaseWith(template, files = {}, name = 'pocock') {
   const root = mkdtempSync(join(tmpdir(), 'release-'));
-  for (const shared of ['package.json', 'pins.yaml', 'skills', 'templates']) symlinkSync(join(repo, shared), join(root, shared));
+  for (const shared of ['package.json', 'pins.yaml', 'skills', 'templates', 'adapters']) symlinkSync(join(repo, shared), join(root, shared));
   const dir = join(root, 'packs', name);
   mkdirSync(join(dir, 'skills', 'own'), { recursive: true });
   writeFileSync(join(dir, 'skills', 'own', 'SKILL.md'), '---\nname: own\n---\n');

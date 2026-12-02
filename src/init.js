@@ -12,7 +12,7 @@ import { gitIn } from './git.js';
 import { AGENT_NAMES, agentProgram } from './headless.js';
 import { MANIFEST, readManifest } from './manifest.js';
 import { questionProblems, setupStep } from './packs.js';
-import { atCommit, COMMIT, pinOf, thisRelease } from './release.js';
+import { AGENT_FILES, atCommit, COMMIT, FACTORY_WRITES, pinOf, thisRelease } from './release.js';
 import { ownSkillClashes, pinsFor, sharedSkills, SKILLS_CLI } from './skills.js';
 import { detectStack, STACK_SCRIPTS, stackScript } from './stacks.js';
 
@@ -20,7 +20,10 @@ export const USAGE = `usage: factory init [--pack <pack>] [--agents <agent>,…]
 
 /** Each agent's adapter files: `[source in the release, target in the project]`. JSON ones are merged into the project's own. */
 export const ADAPTERS = {
-  'claude-code': [['adapters/claude-code/settings.json', '.claude/settings.json']],
+  'claude-code': [
+    ['adapters/claude-code/settings.json', '.claude/settings.json'],
+    ...Object.entries(AGENT_FILES['claude-code']).map(([path, source]) => [source, path]),
+  ],
   codex: [['adapters/codex/hooks.json', '.codex/hooks.json']],
   opencode: [['adapters/opencode/factory-doctor.ts', '.opencode/plugins/factory-doctor.ts']],
   pi: [['adapters/pi/factory-doctor.ts', '.pi/extensions/factory-doctor.ts']],
@@ -94,6 +97,8 @@ export async function init(args, { cwd, env, out, err, git = gitIn(cwd), run = s
         "For each, rename the project's skill, its folder and the name: in its SKILL.md, then run factory init again",
     );
   }
+  const ownFiles = ownAgentFiles(cwd, agents, release);
+  if (ownFiles) return fail(err, `init stopped, having written nothing: ${ownFiles}, then run factory init again`);
   const given = (flag) => setupArgs.some((arg) => arg === `--${flag}` || arg.startsWith(`--${flag}=`));
   if (prompt) {
     const [malformed] = questionProblems(release.packs[pack]);
@@ -161,6 +166,23 @@ export function install(cwd, { pack, agents, release, run, out, err }) {
     if (failed) return failed;
   }
   if (agents.includes('claude-code')) mirrorShared(cwd);
+}
+
+/**
+ * What's wrong when the project has a file of its own where one of `agents`' adapters writes one (AGENT_FILES), or
+ * nothing. A copy that is the release's, or that an earlier release wrote, is the factory's.
+ */
+export function ownAgentFiles(cwd, agents, release) {
+  const own = agents
+    .flatMap((agent) => Object.entries(AGENT_FILES[agent] ?? {}))
+    .filter(([path, source]) => {
+      if (!existsSync(join(cwd, path))) return false;
+      const text = readFileSync(join(cwd, path), 'utf8');
+      return text !== readFileSync(join(release.root, source), 'utf8') && !text.includes(FACTORY_WRITES);
+    })
+    .map(([path]) => path);
+  if (!own.length) return;
+  return `the project has its own ${own.join(', ')}, where the factory writes its own for its review skills. Rename the project's: its file and the name: in it`;
 }
 
 /**

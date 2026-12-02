@@ -229,6 +229,29 @@ test("when the default test-one is ./check --one and ./check doesn't mention --o
   assert.doesNotMatch((await runInit(kept)).out, warning, "not when the manifest is the project's");
 });
 
+test('with Claude Code listed, init writes the release\'s reviewer agent', async () => {
+  const dir = fresh();
+
+  await runInit(dir);
+
+  assert.equal(read(dir, '.claude/agents/reviewer.md'), read(release.root, 'adapters/claude-code/agents/reviewer.md'));
+});
+
+test("init keeps a project's own reviewer agent that is the release's, and stops on one that isn't, having written nothing", async () => {
+  const same = fresh({ '.claude/agents/reviewer.md': read(release.root, 'adapters/claude-code/agents/reviewer.md') });
+  assert.equal((await runInit(same)).status, 0);
+
+  const ours = fresh({ '.claude/agents/reviewer.md': '---\nname: reviewer\n---\nOurs.\n' });
+  const { status, err, calls } = await runInit(ours);
+
+  assert.equal(status, 1);
+  assert.match(err, /init stopped, having written nothing: the project has its own \.claude\/agents\/reviewer\.md/);
+  assert.match(err, /Rename the project's/);
+  assert.deepEqual(calls, []);
+  assert.ok(!existsSync(join(ours, 'factory.yaml')));
+  assert.equal(read(ours, '.claude/agents/reviewer.md'), '---\nname: reviewer\n---\nOurs.\n');
+});
+
 test("init merges its session hook into the project's own Claude Code settings, once", async () => {
   const dir = fresh({ '.claude/settings.json': JSON.stringify({ permissions: { allow: ['Bash(ls)'] } }) });
 

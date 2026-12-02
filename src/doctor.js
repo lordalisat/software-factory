@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { gitIn } from './git.js';
 import { programOf, whyNotRunnable } from './commands.js';
 import { questionProblems, roleProblems, setupProblems } from './packs.js';
-import { atCommit, COMMIT, refOf, thisRelease } from './release.js';
+import { AGENT_FILES, atCommit, COMMIT, refOf, thisRelease } from './release.js';
 import { shadowingProblems } from './shadowing.js';
 import { clashProblems, hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock, sharedSkills } from './skills.js';
 import { COMMAND_KEYS, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
@@ -65,7 +65,7 @@ export function doctor(dir, { home = homedir(), release = thisRelease(), git = g
     result('manifest schema', schemaProblems),
     ...RULES.map(({ rule, needs, warns, problems }) => {
       if (excused.has(rule) && EXCUSABLE.includes(rule)) return { rule, status: 'excused', reason: excused.get(rule), problems: [] };
-      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, release, git }), warns) : skip(rule);
+      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, release, git, manifest }), warns) : skip(rule);
     }),
   ];
 }
@@ -106,6 +106,7 @@ const RULES = [
   },
   { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { release }) => setupProblems(release.packs[pack], dir) },
   { rule: 'CI workflow', needs: 'factory', problems: (version, dir, { release }) => workflowProblems(version, dir, release) },
+  { rule: 'agent files', needs: 'agents', problems: (agents, dir, { release, manifest }) => agentFileProblems(agents, dir, release, manifest.factory) },
   { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir, { git }) => acceptedExceptions(exceptions, dir, git) },
   {
     rule: 'shadowing',
@@ -200,6 +201,33 @@ function workflowProblems(version, dir, release) {
       },
     ];
   });
+}
+
+/**
+ * Problems with the files the listed `agents`' adapters copy whole (AGENT_FILES), such as Claude Code's reviewer agent:
+ * each must be the release's, byte for byte, like the CI workflows.
+ */
+function agentFileProblems(agents, dir, release, version) {
+  const at = `the factory at ${refOf(String(version))}`;
+  return agents
+    .flatMap((agent) => Object.entries(AGENT_FILES[agent] ?? {}))
+    .flatMap(([path, source]) => {
+      let copy;
+      try {
+        copy = readFileSync(join(dir, path), 'utf8');
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return [{ key: path, message: `${path} is missing`, fix: `run factory upgrade, which writes it, or copy ${source} from ${at}` }];
+      }
+      if (copy === readFileSync(join(release.root, source), 'utf8')) return [];
+      return [
+        {
+          key: path,
+          message: `${path} differs from the factory's ${source}`,
+          fix: `replace ${path} with ${source} from ${at}, and don't edit the copy; give a reviewer of the project's own another name`,
+        },
+      ];
+    });
 }
 
 /** Problems with the run contract's commands: each must exist and be executable. It runs none of them. */

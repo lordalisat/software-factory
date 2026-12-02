@@ -37,7 +37,7 @@ Each **cycle** runs on the committed branch, against the default branch (`origin
    - `experience-review` when the diff touches a UI (`run.ui` isn't empty, and the diff changes what a user sees); otherwise its section says "nothing to review" and why;
    - `security-review`, reporting under `## Security`.
 
-   Start them as parallel sub-agents where the agent has them. Without sub-agents, run each through `factory review`: `factory review code-review <spec-path>`, `factory review experience-review <spec-path>` and `factory review security`.
+   Start them as parallel sub-agents where the agent has them. Start each review's sub-agent as the `reviewer` agent where your agent supports agent types: it reads and runs, and can't edit. Without sub-agents, run each through `factory review`: `factory review code-review <spec-path>`, `factory review experience-review <spec-path>` and `factory review security`.
 3. **The impact label**: judge the PR's **impact**, low, medium or high, from the diff against the default branch and the reviews: what could break, for whom, and how hard it would be to notice and undo. Write it as a first line `impact: <label>`, then your reason in a sentence or two. Nothing merges on it; it's evidence for the person.
 4. **Record** the cycle, passed or failed. Write the results to a file outside the repository, each report unchanged under its heading:
 
