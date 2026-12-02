@@ -46,7 +46,7 @@ test('factory doctor names a run contract command that is missing, and exits 1',
     '✓ manifest\n' +
       '✓ manifest schema\n' +
       "✗ run contract: run.serve runs ./serve, which doesn't exist\n" +
-      '    fix: add ./serve to the project, or point run.serve in factory.yaml at the command that serves the app on a throwaway database\n' +
+      '    fix: add ./serve to the project, or point run.serve in factory.yaml at the command that serves the app or service on a throwaway database\n' +
       "✗ run contract: run.serve-stop runs ./serve, which doesn't exist\n" +
       '    fix: add ./serve to the project, or point run.serve-stop in factory.yaml at the command that stops what serve started\n' +
       '✓ skills lock\n' +

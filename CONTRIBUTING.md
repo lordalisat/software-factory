@@ -2,7 +2,7 @@
 
 ## Feeding findings back
 
-Projects use this repo's backbone, factory and pack. When working on one shows that something here should change, that finding comes back as a GitHub issue on this repo. Read access is enough to open one.
+Projects use this repo's backbone, factory and pack. When working on one shows that something here should change, that finding comes back as a GitHub issue on this repo.
 
 Usually `retro` opens it for you: it routes each finding to its part, and opens an issue for any that belong to the pack, the factory or the backbone. You can also open one by hand.
 
@@ -24,4 +24,4 @@ Triage in this repo turns an accepted issue into a ticket in `.scratch/` and clo
 
 ## Working on this repo
 
-Run `npm ci`, then `./check` (the lint and the tests). It's what CI runs on every PR. Tickets live in `.scratch/`; see `docs/agents/issue-tracker.md`.
+Run `npm ci`, then `./check` (the lint and the tests). It's what CI runs on every PR. Tickets live in `.scratch/`; see `docs/agents/issue-tracker.md`. Releasing, with the agent trial, is in `RELEASING.md`.

@@ -1,10 +1,15 @@
 #!/usr/bin/env node
-// The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`.
+// The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`, or a promise of one.
 import { beforePr } from '../src/before-pr.js';
 import { doctorCommand } from '../src/doctor.js';
+import { init } from '../src/init.js';
 import { AXES, reviewCommand } from '../src/review.js';
+import { readinessCommand } from '../src/readiness.js';
+import { retro } from '../src/retro.js';
 import { roles } from '../src/roles.js';
+import { answer, run } from '../src/run.js';
 import { findShadowed } from '../src/shadowing.js';
+import { upgrade } from '../src/upgrade.js';
 
 const USAGE = `usage: factory <command>
 
@@ -12,6 +17,13 @@ commands:
   doctor [--session-start]
                      verify this project's structure against its pinned release, one line per conformance rule;
                      --session-start prints only failures and warnings, as session hook JSON, and always exits 0
+  init [--pack <pack>] [--agents <agent>,…] [-- <setup step arguments>]
+                     prepare this project: the manifest, the pinned skills and the pack (with its setup step), each
+                     agent's adapter, the CI workflow, the PR template and the devcontainer restore; it proposes the
+                     ruleset and the upgrade token secret, and ends with the doctor
+  upgrade            run from a newer release, move this project to it: the manifest's release, the skills lock and the
+                     CI workflow copies together, and each agent's adapter; it writes the upgrade PR's body, with
+                     the notes of each release it crosses, to .factory/upgrade-pr.md, and ends with the doctor
   roles              print the skill filling each of the factory's roles, from this release's template of the manifest's pack
   before-pr record <results-file> | show [--json] | carry <path>…
                      record the before-PR checkpoint's results for HEAD; show HEAD's, exiting 1 unless they passed
@@ -20,15 +32,33 @@ commands:
   find-shadowed <skill>…
                      name each given skill a personal skills folder shadows; exits 1 if any is
   review <axis> [<spec-path>] [--agent <agent>] [--base <ref>]
-                     run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session`;
+                     run one review (${Object.keys(AXES).join(', ')}) in a fresh headless agent session
+  run <spec-path> [<item>…] [--parallel N]
+                     build batches to PRs with no one at the keyboard: the pack's next-batch role plans the run, you
+                     approve it once, then each batch runs build headless in Claude Code in a fresh container from the
+                     project's devcontainer, N at a time (2 by default); with items, they are the one batch to build;
+                     needs FACTORY_GITHUB_TOKEN and CLAUDE_CODE_OAUTH_TOKEN; a batch that asks a question is blocked
+  run --resume [<run>] [--parallel N]
+                     continue the batches the agent's usage limit paused, each from its journal in a fresh container
+  answer <batch> [<answer>…]
+                     resume a run's batch blocked on a question (<run>/<place>, or a place in the latest run) in a fresh
+                     container, from where it stopped, with your answer; without one, it shows the question and asks
+  retro [<run>] [--agent <agent>]
+                     gather what a run produced (the latest by default) into <run>/retro.md: the digest, the commits,
+                     the before-PR findings per cycle, the PRs' comments, the questions and answers and the impact
+                     labels; then run the retro override on it in a headless session of your agent
+  readiness [--quick]
+                     report what this project lacks for agents to build good code, most limiting first, and exit 0;
+                     it runs check, test one and coverage once each, and asks gh for the default branch's ruleset;
+                     --quick runs none of them`;
 
-const COMMANDS = { doctor: doctorCommand, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand };
+const COMMANDS = { doctor: doctorCommand, init, upgrade, roles, 'before-pr': beforePr, 'find-shadowed': findShadowed, review: reviewCommand, run, answer, retro, readiness: readinessCommand };
 
 const [command, ...args] = process.argv.slice(2);
 const io = { cwd: process.cwd(), env: process.env, out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) };
 
 if (Object.hasOwn(COMMANDS, command)) {
-  process.exitCode = COMMANDS[command](args, io);
+  process.exitCode = await COMMANDS[command](args, io);
 } else if (!command || ['help', '-h', '--help'].includes(command)) {
   console.log(USAGE);
 } else {

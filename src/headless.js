@@ -33,14 +33,14 @@ export const AGENT_NAMES = Object.keys(AGENTS);
 export const keysFor = (agent) => AGENTS[agent].keys;
 
 /** The secrets a CI job holds. */
-const SECRETS = ['FACTORY_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'];
+const SECRETS = ['GH_TOKEN', 'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'];
 
 /**
  * Run `prompt` in a fresh headless session of supported agent `agent`, in `cwd`.
  * `runsApp` lets the session run commands, to serve the app; otherwise Claude Code and Codex only read.
  * Locally the session gets `env` and the terminal. With `ci`, it reads a diff anyone with push access wrote, so
- * it gets only the keys it runs on (no factory or GitHub token, and no git config from the environment, which
- * can carry the factory token), and its output is captured with every secret in `env` redacted.
+ * it gets only the keys it runs on (no GitHub token, and no git config from the environment, which can carry
+ * a token), and its output is captured with every secret in `env` redacted.
  * Returns `{ program, status, error, report }`: `error` is the spawn error's code when the program couldn't run,
  * and `report` the redacted output, in CI only. `spawn` is spawnSync's shape; tests pass a recording one.
  */

@@ -10,6 +10,7 @@ import { AGENT_NAMES as AGENTS } from './headless.js';
 export const MANIFEST = 'factory.yaml';
 
 const string = (about) => ({ type: 'string', about });
+const command = (about) => ({ ...string(about), command: true });
 const object = (about, keys) => ({ type: 'object', about, keys });
 const list = (about, items) => ({ type: 'list', about, items });
 const optional = (schema) => ({ ...schema, optional: true });
@@ -17,21 +18,32 @@ const nonEmpty = (schema) => ({ ...schema, nonEmpty: true });
 const oneOf = (about, values) => ({ type: 'string', about, values });
 const shaped = (schema, is, test) => ({ ...schema, shape: { is, test } });
 
+/** A release's version: 1.2.3, or a release candidate such as 1.2.3-rc.1, which the agent trial pins before a release. */
+export const VERSION = /^\d+\.\d+\.\d+(-rc\.\d+)?$/;
+
 /** The manifest's schema, for a release whose packs are `packs`. */
 const schemaFor = (packs) => object('the manifest', {
   factory: shaped(string('the release this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
-    /^\d+\.\d+\.\d+$/.test(v),
+    VERSION.test(v),
   ),
   pack: oneOf('the pack this project writes its specs with', packs),
   run: object('the run contract: one command per role', {
-    check: string('the command that runs everything a PR must pass, as CI runs it'),
-    serve: string('the command that serves the app on a throwaway database'),
-    'serve-stop': string('the command that stops what serve started'),
-    seed: optional(string('the command that seeds data in every state a screen can show')),
-    'test-one': string('the command that runs a single test file or name'),
+    check: command('the command that runs everything a PR must pass, as CI runs it'),
+    serve: optional(command('the command that serves the app or service on a throwaway database')),
+    'serve-stop': optional(command('the command that stops what serve started')),
+    seed: optional(command('the command that seeds data in every state a screen can show')),
+    'test-one': command('the command that runs a single test file or name'),
     ui: list(
       'the widths in pixels the UI is reviewed at, such as [390, 1280], or [] when there is no UI',
       shaped({ type: 'number', about: 'a width in pixels' }, 'a positive whole number', (n) => Number.isInteger(n) && n > 0),
+    ),
+    coverage: optional(
+      object('the tests with coverage, and the report they write', {
+        command: command('the command that runs the tests with coverage'),
+        report: string(
+          'the path of the lcov or Cobertura report the coverage command writes, such as coverage/lcov.info',
+        ),
+      }),
     ),
   }),
   agents: nonEmpty(list('the supported agents this project uses, such as [claude-code, codex]', oneOf('a supported agent', AGENTS)),
@@ -50,10 +62,11 @@ const schemaFor = (packs) => object('the manifest', {
 /** The schema's shape, for what doesn't depend on a release's packs. */
 const schema = schemaFor([]);
 
-/** The run contract's roles that hold a command, such as check and serve (not ui). */
-export const COMMAND_ROLES = Object.entries(schema.keys.run.keys)
-  .filter(([, node]) => node.type === 'string')
-  .map(([role]) => role);
+/** The run contract's keys that hold a command, under `run`, such as check, serve and coverage.command (not ui). */
+export const COMMAND_KEYS = (function commandKeys(node, key) {
+  if (node.command) return [key];
+  return node.type === 'object' ? Object.entries(node.keys).flatMap(([name, child]) => commandKeys(child, key ? `${key}.${name}` : name)) : [];
+})(schema.keys.run, '');
 
 /** What the manifest key `key` (like `run.seed`) holds, as the schema describes it. */
 export function about(key) {
@@ -92,7 +105,26 @@ export function validate(manifest, release = thisRelease()) {
       },
     ];
   }
-  return problemsIn(manifest, schemaFor(Object.keys(release.packs)), '');
+  return [...problemsIn(manifest, schemaFor(Object.keys(release.packs)), ''), ...serveProblems(manifest.run)];
+}
+
+/**
+ * Problems with `run`'s serve and serve-stop, which are optional alone: a project whose `ui` names widths needs
+ * both, to serve the UI for review, and one that names `serve` needs `serve-stop`, to stop what it started.
+ */
+function serveProblems(run) {
+  if (typeOf(run) !== 'object') return [];
+  const missing = (name, why, fix) =>
+    run[name] === undefined
+      ? [{ key: `run.${name}`, message: `run.${name} is missing, and ${why}`, fix: `add run.${name} to ${MANIFEST}, or ${fix}: ${about(`run.${name}`)}` }]
+      : [];
+  if (Array.isArray(run.ui) && run.ui.length) {
+    const why = 'run.ui names widths to review the UI at';
+    const fix = 'set run.ui to [] when the project has no UI';
+    return [...missing('serve', why, fix), ...missing('serve-stop', why, fix)];
+  }
+  if (run.serve !== undefined) return missing('serve-stop', 'run.serve names a command that serves the app', 'remove run.serve');
+  return [];
 }
 
 /** Whether `section`, a top-level key such as `run`, has none of `problems`, as `validate` returned them. */

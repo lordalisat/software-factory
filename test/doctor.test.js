@@ -148,7 +148,7 @@ test('a key the manifest does not know fails, listing the keys it could be', () 
     {
       key: 'run.sed',
       message: 'run.sed is not a manifest key',
-      fix: 'remove run.sed from factory.yaml, or rename it to one of run.check, run.serve, run.serve-stop, run.seed, run.test-one, run.ui',
+      fix: 'remove run.sed from factory.yaml, or rename it to one of run.check, run.serve, run.serve-stop, run.seed, run.test-one, run.ui, run.coverage',
     },
   ]);
 });
@@ -162,6 +162,68 @@ test('a pack that is not a known pack fails, naming the packs there are', () => 
       key: 'pack',
       message: 'pack is openspec, not one of pocock',
       fix: 'set pack to one of pocock in factory.yaml: the pack this project writes its specs with',
+    },
+  ]);
+});
+
+const withCoverage = (coverage) => validManifest.replace('  ui: [390, 1280]', `  ui: [390, 1280]\n  coverage: ${coverage}`);
+
+test('a run contract may name a coverage command and the report it writes', () => {
+  const result = ruleResult(
+    project(withCoverage('{ command: ./coverage, report: coverage/lcov.info }'), { coverage: 'true' }),
+    'manifest schema',
+  );
+
+  assert.equal(result.status, 'pass');
+});
+
+test("a coverage role without its report's path fails, naming the key", () => {
+  const result = schemaResult(project(withCoverage('{ command: ./coverage }'), { coverage: 'true' }));
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(result.problems, [
+    {
+      key: 'run.coverage.report',
+      message: 'run.coverage.report is missing',
+      fix: 'add run.coverage.report to factory.yaml: the path of the lcov or Cobertura report the coverage command writes, such as coverage/lcov.info',
+    },
+  ]);
+});
+
+const noUi = validManifest.replace('  serve: ./serve\n  serve-stop: ./serve stop\n', '').replace('ui: [390, 1280]', 'ui: []');
+
+test('a project with no UI needs no serve or serve-stop', () => {
+  assert.equal(schemaResult(project(noUi)).status, 'pass');
+  assert.equal(ruleResult(project(noUi), 'run contract').status, 'pass');
+});
+
+test('a project with a UI needs serve and serve-stop, naming the UI as why', () => {
+  const result = schemaResult(project(noUi.replace('ui: []', 'ui: [390]')));
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(result.problems, [
+    {
+      key: 'run.serve',
+      message: 'run.serve is missing, and run.ui names widths to review the UI at',
+      fix: 'add run.serve to factory.yaml, or set run.ui to [] when the project has no UI: the command that serves the app or service on a throwaway database',
+    },
+    {
+      key: 'run.serve-stop',
+      message: 'run.serve-stop is missing, and run.ui names widths to review the UI at',
+      fix: 'add run.serve-stop to factory.yaml, or set run.ui to [] when the project has no UI: the command that stops what serve started',
+    },
+  ]);
+});
+
+test('serve without serve-stop fails, since what serve starts must be stoppable', () => {
+  const result = schemaResult(project(noUi.replace('  seed: ./seed\n', '  serve: ./serve\n  seed: ./seed\n')));
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(result.problems, [
+    {
+      key: 'run.serve-stop',
+      message: 'run.serve-stop is missing, and run.serve names a command that serves the app',
+      fix: 'add run.serve-stop to factory.yaml, or remove run.serve: the command that stops what serve started',
     },
   ]);
 });

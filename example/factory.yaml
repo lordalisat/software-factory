@@ -1,4 +1,4 @@
-factory: 0.1.0
+factory: 0.2.0-rc.2
 pack: pocock
 run:
   check: ./check
@@ -7,4 +7,5 @@ run:
   seed: ./seed
   test-one: node --test
   ui: [390, 1280]
+  coverage: { command: ./coverage, report: reports/lcov.info }
 agents: [claude-code, codex, opencode, pi]

@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { gitIn } from './git.js';
 import { programOf, whyNotRunnable } from './commands.js';
 import { roleProblems, setupProblems } from './packs.js';
-import { thisRelease, WORKFLOW_TEMPLATE as TEMPLATE } from './release.js';
+import { thisRelease } from './release.js';
 import { shadowingProblems } from './shadowing.js';
-import { hashProblems, lockProblems, mirrorProblems, pinsFor, readLock } from './skills.js';
-import { COMMAND_ROLES, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
+import { hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock } from './skills.js';
+import { COMMAND_KEYS, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
 
@@ -20,8 +20,8 @@ const MARKS = { pass: '✓', fail: '✗', warn: '!', skip: '-', excused: '~' };
  * systemMessage, the agent additionalContext. It then exits 0 whatever the doctor finds, so it never blocks
  * the session; CI is the enforcement.
  */
-export function doctorCommand(args, { cwd, env, out }) {
-  const results = doctor(cwd, { home: env.HOME || homedir() });
+export function doctorCommand(args, { cwd, env, out, git, release }) {
+  const results = doctor(cwd, { home: env.HOME || homedir(), git, release });
   const failed = results.some((r) => r.status === 'fail');
   const lines = results.flatMap(({ rule, status, reason, problems }) => {
     if (status === 'skip') return [`${MARKS.skip} ${rule}: skipped`];
@@ -79,12 +79,16 @@ const RULES = [
     needs: 'pack',
     problems: (pack, dir, { release }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, release))),
   },
-  { rule: 'installed skills', needs: 'pack', problems: (_, dir) => withLock(dir, (skills) => hashProblems(skills, dir), []) },
+  {
+    rule: 'installed skills',
+    needs: 'agents',
+    problems: (agents, dir) => withLock(dir, (skills) => hashProblems(skills, dir, installedIn(agents)), []),
+  },
   {
     rule: 'skills mirror',
     needs: 'agents',
     problems: (agents, dir) =>
-      agents.includes('claude-code') ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
+      needsMirror(agents) ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
   },
   { rule: 'pack roles', needs: 'pack', problems: (pack, _, { release }) => roleProblems(release.packs[pack]) },
   { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { release }) => setupProblems(release.packs[pack], dir) },
@@ -157,36 +161,36 @@ function defaultBranchExceptions(dir, git) {
   return { ref: ref.replace('refs/remotes/', ''), rules: Array.isArray(exceptions) ? exceptions.map((e) => e?.rule) : [] };
 }
 
-const WORKFLOW = join('.github', 'workflows', 'factory.yml');
-
 /**
- * Problems with the project's copy of the CI workflow: it must be this release's template, byte for byte (ADR 0002).
- * The doctor runs at the release the manifest pins, so the template it ships is the pinned release's.
+ * Problems with the project's copies of the CI workflows: each must be this release's template, byte for byte (ADR 0002).
+ * The doctor runs at the release the manifest pins, so the templates it ships are the pinned release's.
  */
 function workflowProblems(version, dir, release) {
   const at = `the factory at v${version}`;
-  let copy;
-  try {
-    copy = readFileSync(join(dir, WORKFLOW), 'utf8');
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    return [{ key: WORKFLOW, message: `${WORKFLOW} is missing`, fix: `add ${WORKFLOW}: copy ${TEMPLATE} from ${at}` }];
-  }
-  if (copy === release.workflowTemplate) return [];
-  return [
-    {
-      key: WORKFLOW,
-      message: `${WORKFLOW} differs from the workflow template of factory ${version}`,
-      fix: `replace ${WORKFLOW} with ${TEMPLATE} from ${at}, and don't edit the copy`,
-    },
-  ];
+  return Object.entries(release.workflows).flatMap(([path, { template, text }]) => {
+    let copy;
+    try {
+      copy = readFileSync(join(dir, path), 'utf8');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return [{ key: path, message: `${path} is missing`, fix: `add ${path}: copy ${template} from ${at}` }];
+    }
+    if (copy === text) return [];
+    return [
+      {
+        key: path,
+        message: `${path} differs from the workflow template of factory ${version}`,
+        fix: `replace ${path} with ${template} from ${at}, and don't edit the copy`,
+      },
+    ];
+  });
 }
 
 /** Problems with the run contract's commands: each must exist and be executable. It runs none of them. */
 function runContract(contract, dir) {
-  return COMMAND_ROLES.filter((role) => contract[role] !== undefined).flatMap((role) =>
-    notRunnable(`run.${role}`, contract[role], dir),
-  );
+  return COMMAND_KEYS.map((key) => [key, key.split('.').reduce((value, name) => value?.[name], contract)])
+    .filter(([, command]) => command !== undefined)
+    .flatMap(([key, command]) => notRunnable(`run.${key}`, command, dir));
 }
 
 /** A problem, as a list of zero or one, when the command at manifest key `key` can't run. */

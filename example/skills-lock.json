@@ -3,42 +3,42 @@
   "skills": {
     "babysit": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/babysit/SKILL.md",
       "computedHash": "598163e6d66a4c768b10abd5b4cd091e0309b80e9c2a098e4f229386aea960e4"
     },
     "batch": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "packs/pocock/skills/batch/SKILL.md",
       "computedHash": "b4b6092b0f5ac0c19bfc29559dda877d036555a72442add8803b1819f4b3747b"
     },
     "build": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/build/SKILL.md",
-      "computedHash": "e89e8aea340b1acbe2f9ef47dc2fafdee6de9f7ebbb501cc41e96a241bc2c54c"
+      "computedHash": "7135d53f11f8a260f5607442816416c0d317198999a59a4b181d805ab059ff38"
     },
     "clean-up": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/clean-up/SKILL.md",
-      "computedHash": "ac272282c9d6935226454ef02856efef6f49c0851677e4ad21d46d5a3cc79d45"
+      "computedHash": "54ef7012fef376cd59e737a0d3ab0bea4a13262c4a7b6998b5b64afec5b2b1f4"
     },
     "close-batch": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "packs/pocock/skills/close-batch/SKILL.md",
       "computedHash": "ff6e9fa42d4d3219fa3bfb0ea599f628e6d3325a60abd0fff8254a4cad5f95fc"
     },
     "code-review": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/code-review/SKILL.md",
       "computedHash": "603d50ae59c58ed2637909a82145df714988a181fc80b534f1df0f21f41a3a60"
@@ -61,7 +61,7 @@
     },
     "experience-review": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/experience-review/SKILL.md",
       "computedHash": "88bb43bade60b7f78c2620d55d713a9e588e20e84cccd0090ccd0f6027372a82"
@@ -92,10 +92,10 @@
     },
     "open-pr": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/open-pr/SKILL.md",
-      "computedHash": "295e8c7438c850281a5b1b26ee405f3550e1ff77953630654270337a130b8d40"
+      "computedHash": "807cf0d4ed8e37bc5e07c106d84b0610a1838a0eee5140f81f23122a85daed74"
     },
     "prototype": {
       "source": "mattpocock/skills",
@@ -115,21 +115,28 @@
     },
     "retro": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/retro/SKILL.md",
-      "computedHash": "3d3bd44e17558413903b4ee9883fd559d1f9508207ac3da6fe68900fe33c622c"
+      "computedHash": "0365db1125f71811ddebd41d03842d6943e0de10b87ab09f845e792779f98921"
     },
     "security-review": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/security-review/SKILL.md",
       "computedHash": "5a4e3bf1355f8d0a7201e38e48e22e2c681a16a326c3da0201621ee16272c0fb"
     },
+    "setup-factory": {
+      "source": "lordalisat/software-factory",
+      "ref": "v0.2.0-rc.2",
+      "sourceType": "github",
+      "skillPath": "skills/setup-factory/SKILL.md",
+      "computedHash": "36d71a7aef74ed3ec7deb79cd36dc873687dcc106b7498c3da0b9dd2f64c9643"
+    },
     "spec-review": {
       "source": "lordalisat/software-factory",
-      "ref": "v0.1.0",
+      "ref": "v0.2.0-rc.2",
       "sourceType": "github",
       "skillPath": "skills/spec-review/SKILL.md",
       "computedHash": "30bd32770547cbbc88bfa26bb2a781cc4cfdabd55dbc431825f33306e65995b5"

@@ -27,7 +27,7 @@ function stubs(output = 'security: pass\n', programs = ['claude', 'codex', 'open
       `#!${process.execPath}
 const { appendFileSync, readFileSync } = process.getBuiltinModule('node:fs');
 const stdin = ${JSON.stringify(program)} === 'gh' ? readFileSync(0, 'utf8') : undefined;
-const recorded = (k) => ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'FACTORY_TOKEN', 'GH_TOKEN'].includes(k) || k.startsWith('GIT_CONFIG_');
+const recorded = (k) => ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'GITHUB_TOKEN', 'GH_TOKEN'].includes(k) || k.startsWith('GIT_CONFIG_');
 const keys = Object.fromEntries(Object.keys(process.env).filter((k) => recorded(k) && process.env[k]).sort().map((k) => [k, process.env[k]]));
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ program: ${JSON.stringify(program)}, args: process.argv.slice(2), keys, stdin }) + '\\n');
 process.stdout.write(${JSON.stringify(program === 'gh' ? '' : output)});
@@ -42,7 +42,7 @@ process.exit(${status});
 /** Run `factory review ...` in `dir` with only the stubs on PATH, a temp HOME and `env` added. */
 function factoryReview(dir, stub, args, env = {}) {
   const base = Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !/^(GITHUB_|CI$|XDG_CONFIG_HOME$|ANTHROPIC_API_KEY$|OPENAI_API_KEY$|CODEX_API_KEY$|FACTORY_TOKEN$|GH_TOKEN$|GIT_CONFIG_)/.test(k)),
+    Object.entries(process.env).filter(([k]) => !/^(GITHUB_|CI$|XDG_CONFIG_HOME$|ANTHROPIC_API_KEY$|OPENAI_API_KEY$|CODEX_API_KEY$|GH_TOKEN$|GIT_CONFIG_)/.test(k)),
   );
   return spawnSync(process.execPath, [bin, 'review', ...args], {
     cwd: dir,
@@ -286,7 +286,7 @@ test('in CI, a verdict of fail still exits 0: the review never blocks a merge', 
 
 test('in CI, the agent gets only the keys it runs on, and its report never shows a secret the job holds', () => {
   const stub = stubs('security: fail\n- leaked ghp_secret and sk-test\n');
-  const { stdout } = factoryReview(project(), stub, ['security'], ci({ FACTORY_TOKEN: 'ghp_secret', GH_TOKEN: 'ghs_job', OPENAI_API_KEY: 'sk-openai' }));
+  const { stdout } = factoryReview(project(), stub, ['security'], ci({ GITHUB_TOKEN: 'ghp_secret', GH_TOKEN: 'ghs_job', OPENAI_API_KEY: 'sk-openai' }));
   const [agent, gh] = stub.calls();
 
   assert.deepEqual(agent.keys, { ANTHROPIC_API_KEY: 'sk-test' });
@@ -295,13 +295,12 @@ test('in CI, the agent gets only the keys it runs on, and its report never shows
   assert.match(gh.stdin, /- leaked \[redacted\] and \[redacted\]/);
 });
 
-test("in CI, the agent never sees the factory token through git's environment config", () => {
+test("in CI, the agent never sees a token through git's environment config", () => {
   const stub = stubs();
   factoryReview(project(), stub, ['security'], ci({
-    FACTORY_TOKEN: 'ghp_secret',
     GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: 'url.https://x-access-token:ghp_secret@github.com/lordalisat/software-factory.insteadOf',
-    GIT_CONFIG_VALUE_0: 'https://github.com/lordalisat/software-factory',
+    GIT_CONFIG_KEY_0: 'url.https://x-access-token:ghp_secret@github.com/.insteadOf',
+    GIT_CONFIG_VALUE_0: 'https://github.com/',
   }));
   const [agent] = stub.calls();
 

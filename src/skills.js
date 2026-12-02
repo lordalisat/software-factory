@@ -5,7 +5,19 @@ import { join, relative, sep } from 'node:path';
 import { thisRelease } from './release.js';
 
 export const LOCK = 'skills-lock.json';
+/** The skills CLI, pinned, since its `install` is still experimental. */
+export const SKILLS_CLI = 'skills@1.9.0';
 const INSTALLED = join('.agents', 'skills');
+const MIRROR = join('.claude', 'skills');
+
+/**
+ * Whether listed agents `agents` need Claude Code's mirror: Claude Code with an agent that reads .agents/skills.
+ * With Claude Code alone, the skills CLI installs into .claude/skills itself, and there is no .agents/skills.
+ */
+export const needsMirror = (agents) => agents.includes('claude-code') && agents.some((agent) => agent !== 'claude-code');
+
+/** Where the skills CLI installs the skills for listed agents `agents`. */
+export const installedIn = (agents) => (agents.length > 0 && agents.every((agent) => agent === 'claude-code') ? MIRROR : INSTALLED);
 
 /** Where a project installs this release's owned skills from: this repo, at the release's tag. */
 const OWNED_SOURCE = 'lordalisat/software-factory';
@@ -106,28 +118,26 @@ function ownedProblems(pin, entry, problem) {
 }
 
 /**
- * Problems with installed skills: each one under .agents/skills whose content differs from the lock's hash.
+ * Problems with installed skills: each one under `root` (installedIn) whose content differs from the lock's hash.
  * A skill not installed yet isn't a problem; the restore installs it.
  */
-export function hashProblems(skills, dir) {
+export function hashProblems(skills, dir, root = INSTALLED) {
   return Object.entries(skills).flatMap(([name, { computedHash }]) => {
-    const folder = join(dir, INSTALLED, name);
+    const folder = join(dir, root, name);
     if (!existsSync(join(folder, 'SKILL.md')) || folderHash(folder) === computedHash) return [];
     return [
       {
-        key: `${INSTALLED}/${name}`,
-        message: `${INSTALLED}/${name} differs from the hash in ${LOCK}`,
+        key: `${root}/${name}`,
+        message: `${root}/${name} differs from the hash in ${LOCK}`,
         fix: `undo the local edits with npx skills install, or change the skill upstream and move its pin`,
       },
     ];
   });
 }
 
-const MIRROR = join('.claude', 'skills');
-
 /**
- * Problems with Claude Code's mirror of the skills named `names` (spec decision 18): each installed under
- * .agents/skills must be in .claude/skills with the same content, and none may be there alone.
+ * Problems with Claude Code's mirror of the skills named `names` (spec decision 18), when the agents needsMirror:
+ * each installed under .agents/skills must be in .claude/skills with the same content, and none may be there alone.
  * A skill in neither isn't a problem; the restore installs both.
  */
 export function mirrorProblems(names, dir) {

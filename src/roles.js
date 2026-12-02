@@ -4,12 +4,15 @@ import { fail } from './fail.js';
 import { MANIFEST, readManifest, sectionValid, validate } from './manifest.js';
 import { thisRelease } from './release.js';
 
+/** The roles of the pack the manifest at `cwd` names, in `release`: `{ <role>: <skill> }`, or undefined without one. */
+export const packRoles = (cwd, release = thisRelease()) => release.packs[readManifest(cwd).manifest?.pack]?.roles;
+
 /** Print a `<role>: <skill>` line per role for the project at `cwd`; exits 1 when its manifest names no pack this release has. */
-export function roles(args, { cwd, out, err }) {
+export function roles(args, { cwd, out, err, release = thisRelease() }) {
   const { manifest } = readManifest(cwd);
   if (!manifest || !sectionValid(validate(manifest), 'pack')) {
     return fail(err, `${MANIFEST} names no pack this release has; run factory doctor for the fix`);
   }
-  for (const [role, skill] of Object.entries(thisRelease().packs[manifest.pack].roles)) out(`${role}: ${skill}\n`);
+  for (const [role, skill] of Object.entries(release.packs[manifest.pack].roles)) out(`${role}: ${skill}\n`);
   return 0;
 }
