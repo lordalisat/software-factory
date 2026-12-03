@@ -1,14 +1,20 @@
 // `factory clean-up`: what the clean-up skill runs. `--session` stops what this checkout served; with no flag it is
 // the sweep after a merge: it removes the worktrees and branches whose work is merged, running serve-stop in each
-// worktree first, and fast-forwards the default branch. It never deletes unmerged work and never kills a process
-// itself: the run contract's serve-stop stops what serve started, from the checkout it runs in.
+// worktree first, and fast-forwards the default branch. It never deletes unmerged work. The run contract's serve-stop
+// stops what serve started, from the checkout it runs in; the only processes clean-up signals itself are those a serve
+// recorded in the serving registry, once the checkout that served them is gone.
 
 import { spawnSync } from 'node:child_process';
-import { dirname, relative } from 'node:path';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fail as failWith } from './fail.js';
 import { gitIn } from './git.js';
 import { ghIn } from './gh.js';
 import { MANIFEST, readManifest } from './manifest.js';
+import { containerRuntime } from './run-session.js';
+
+/** The serving registry, in the main checkout: `<id>.json` per serve, `{ checkout, pids, container? }`. */
+export const SERVING = join('.factory', 'serving');
 
 export const USAGE = 'usage: factory clean-up [--session] [-n]';
 
@@ -20,18 +26,48 @@ function runCommand(command, dir) {
 
 const why = (error) => `${error.stderr ?? ''}`.trim() || error.message;
 
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Real process signalling: `terminate(pids, container)` sends SIGTERM and gives them up to five seconds to exit;
+ * `alive(pids, container)` returns those still running. PIDs in a container are signalled there, through the runtime.
+ */
+function realProcesses(env) {
+  const exec = (program, argv) => spawnSync(program, argv, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const signal = (pid, sig, container) => {
+    if (container) {
+      const runtime = containerRuntime({ exec, env })?.runtime;
+      return runtime ? exec(runtime, ['exec', container, 'kill', `-${sig}`, `${pid}`]).status === 0 : false;
+    }
+    try {
+      process.kill(pid, sig);
+      return true;
+    } catch (error) {
+      return error.code === 'EPERM';
+    }
+  };
+  const alive = (pids, container) => pids.filter((pid) => signal(pid, 0, container));
+  return {
+    alive,
+    terminate(pids, container) {
+      for (const pid of pids) signal(pid, container ? 'TERM' : 'SIGTERM', container);
+      for (let i = 0; i < 50 && alive(pids, container).length; i++) pause(100);
+    },
+  };
+}
+
 /**
  * Run `factory clean-up <args>`. Returns the exit code; writes the report through `out`.
  * `git(args, dir)` returns git's stdout in `dir` (the checkout `cwd` by default) and throws when git fails;
- * `gh(args)` returns gh's stdout; `run(command, dir)` runs a run contract command in `dir`, returning `{ status, stderr }`.
- * Each defaults to the real one; tests pass fakes.
+ * `gh(args)` returns gh's stdout; `run(command, dir)` runs a run contract command in `dir`, returning `{ status, stderr }`;
+ * `processes` signals what the serving registry records (see `realProcesses`). Each defaults to the real one; tests pass fakes.
  */
-export function cleanUp(args, { cwd, env, git = (a, dir = cwd) => gitIn(dir)(a), gh = ghIn(cwd, env), run = runCommand, out, err }) {
+export function cleanUp(args, { cwd, env, git = (a, dir = cwd) => gitIn(dir)(a), gh = ghIn(cwd, env), run = runCommand, processes = realProcesses(env), out, err }) {
   const fail = (message, code) => failWith(err, message, code);
   if (args.some((a) => !['--session', '-n'].includes(a))) return fail(USAGE, 2);
   const dry = args.includes('-n');
   try {
-    return args.includes('--session') ? session({ cwd, git, run, dry, out, fail }) : sweep({ cwd, git, gh, run, dry, out });
+    return args.includes('--session') ? session({ cwd, git, run, dry, out, fail }) : sweep({ cwd, git, gh, run, processes, dry, out });
   } catch (error) {
     return fail(`clean-up stopped: ${error.message.startsWith('git ') || error.message.startsWith('gh ') ? `${error.message.split('\n')[0]}: ` : ''}${why(error)}`);
   }
@@ -71,7 +107,7 @@ function worktrees(git, top) {
 }
 
 /** The after-merge sweep, from any checkout of the repo at `cwd`. */
-function sweep({ cwd, git, gh, run, dry, out }) {
+function sweep({ cwd, git, gh, run, processes, dry, out }) {
   const top = dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd).trim());
   const inMain = (args) => git(args, top);
   const base = inMain(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']).trim();
@@ -106,7 +142,7 @@ function sweep({ cwd, git, gh, run, dry, out }) {
   for (const w of others) {
     const label = `worktree ${name(w.path)}${w.branch ? ` (branch ${w.branch})` : ''}`;
     if (w.prunable) {
-      say(`${would('pruned', 'would prune')}: ${label}, whose folder is gone; anything it served may still run, and only its serve-stop could tell: stop it by hand`);
+      say(`${would('pruned', 'would prune')}: ${label}, whose folder is gone; anything it served may still run: stop it by hand, unless its serve recorded it in ${SERVING}`);
       continue;
     }
     if (!w.branch) {
@@ -172,6 +208,29 @@ function sweep({ cwd, git, gh, run, dry, out }) {
 
   if (!dry) inMain(['worktree', 'prune']);
 
+  for (const { file, entry } of servingEntries(top)) {
+    if (!entry) {
+      say(`kept: ${relative(top, file)}: not a serving entry ({ "checkout": <path>, "pids": [<pid>, …] })`);
+      continue;
+    }
+    const { checkout, pids, container } = entry;
+    if (existsSync(resolve(top, checkout))) continue;
+    const what = (list) => `PIDs ${list.join(', ')}${container ? ` in container ${container}` : ''}, which ${name(resolve(top, checkout))} served`;
+    if (dry) {
+      say(`would stop: ${what(pids)}, as its folder is gone`);
+      continue;
+    }
+    processes.terminate(pids, container);
+    const running = processes.alive(pids, container);
+    if (running.length) {
+      failed = true;
+      say(`not stopped: ${what(running)}, still run after SIGTERM: stop them by hand`);
+      continue;
+    }
+    rmSync(file);
+    say(`stopped: ${what(pids)}, as its folder is gone`);
+  }
+
   const onBranch = inMain(['symbolic-ref', '--short', 'HEAD']).trim();
   if (onBranch !== defaultBranch) say(`not fast-forwarded: the main checkout is on ${onBranch}, not ${defaultBranch}`);
   else if (inMain(['status', '--porcelain', '--untracked-files=no']).trim()) say(`not fast-forwarded: ${defaultBranch} has uncommitted changes in the main checkout`);
@@ -187,6 +246,23 @@ function sweep({ cwd, git, gh, run, dry, out }) {
 
   out(`clean-up${dry ? ' -n' : ''}: ${top}\n${lines.map((l) => `${l}\n`).join('')}`);
   return failed ? 1 : 0;
+}
+
+/** The serving registry's entries in the main checkout `top`, by file, each undefined when it isn't one. */
+function servingEntries(top) {
+  const folder = join(top, SERVING);
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder).filter((f) => f.endsWith('.json')).sort().map((f) => {
+    const file = join(folder, f);
+    try {
+      const entry = JSON.parse(readFileSync(file, 'utf8'));
+      const valid = typeof entry.checkout === 'string' && Array.isArray(entry.pids) && entry.pids.every((p) => Number.isInteger(p) && p > 1)
+        && (entry.container === undefined || typeof entry.container === 'string');
+      return { file, entry: valid ? entry : undefined };
+    } catch {
+      return { file, entry: undefined };
+    }
+  });
 }
 
 /** Whether commit `a` is an ancestor of commit `b`; false when either isn't known here. */
