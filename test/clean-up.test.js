@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validManifest } from './fixtures.js';
@@ -83,9 +83,9 @@ function repo({ worktrees = [], branches = [], main = {}, manifest = validManife
 }
 
 /** `factory clean-up <args>` from `cwd` in `r`: its exit code and what it printed. */
-function cleanUpIn(r, args = [], cwd = r.top) {
+function cleanUpIn(r, args = [], cwd = r.top, { processes } = {}) {
   let out = '';
-  const status = cleanUp(args, { cwd, env: {}, git: r.git, gh: r.gh, run: r.run, out: (s) => (out += s), err: (s) => (out += s) });
+  const status = cleanUp(args, { cwd, env: {}, git: r.git, gh: r.gh, run: r.run, processes, out: (s) => (out += s), err: (s) => (out += s) });
   return { status, out };
 }
 
@@ -150,6 +150,57 @@ test('a worktree whose folder is gone is pruned and reported, as what it served 
 
   assert.match(out, /^pruned: worktree \.claude\/worktrees\/gone \(branch gone\), whose folder is gone; anything it served may still run/m);
   assert.deepEqual(r.ran, []);
+});
+
+/** Write `entries` ({ id: entry }) to the main checkout's serving registry. */
+function serving(r, entries) {
+  mkdirSync(join(r.top, '.factory', 'serving'), { recursive: true });
+  for (const [id, entry] of Object.entries(entries)) writeFileSync(join(r.top, '.factory', 'serving', `${id}.json`), JSON.stringify(entry));
+}
+
+/** Fake process signalling: records each terminate, and reports the `stubborn` PIDs alive. */
+function fakeProcesses(stubborn = []) {
+  const terminated = [];
+  return {
+    terminated,
+    terminate: (pids, container) => terminated.push({ pids, container }),
+    alive: (pids) => pids.filter((pid) => stubborn.includes(pid)),
+  };
+}
+
+test("what serve started from a checkout that's gone is stopped from the serving registry, and its entry removed; live checkouts' entries are left alone", () => {
+  const r = repo({ worktrees: [{ branch: 'live', merged: false }] });
+  serving(r, {
+    gone: { checkout: '.claude/worktrees/gone', pids: [101, 102] },
+    boxed: { checkout: join(r.top, '.claude/worktrees/boxed'), pids: [7], container: 'abc123' },
+    live: { checkout: '.claude/worktrees/live', pids: [201] },
+    main: { checkout: '.', pids: [301] },
+  });
+  const processes = fakeProcesses();
+
+  const { status, out } = cleanUpIn(r, [], r.top, { processes });
+
+  assert.equal(status, 0, out);
+  assert.deepEqual(processes.terminated, [{ pids: [7], container: 'abc123' }, { pids: [101, 102], container: undefined }]);
+  assert.match(out, /^stopped: PIDs 101, 102, which \.claude\/worktrees\/gone served, as its folder is gone$/m);
+  assert.match(out, /^stopped: PIDs 7 in container abc123, which \.claude\/worktrees\/boxed served, as its folder is gone$/m);
+  assert.deepEqual(readdirSync(join(r.top, '.factory', 'serving')).sort(), ['live.json', 'main.json']);
+});
+
+test('a PID still running after SIGTERM is reported, its entry kept, and clean-up exits 1; -n only lists what it would stop', () => {
+  const r = repo();
+  serving(r, { gone: { checkout: '.claude/worktrees/gone', pids: [101, 102] } });
+
+  const dry = fakeProcesses();
+  const plan = cleanUpIn(r, ['-n'], r.top, { processes: dry });
+  assert.deepEqual(dry.terminated, []);
+  assert.match(plan.out, /^would stop: PIDs 101, 102, which \.claude\/worktrees\/gone served, as its folder is gone$/m);
+
+  const stubborn = fakeProcesses([102]);
+  const { status, out } = cleanUpIn(r, [], r.top, { processes: stubborn });
+  assert.equal(status, 1, out);
+  assert.match(out, /^not stopped: PIDs 102, which \.claude\/worktrees\/gone served, still run after SIGTERM: stop them by hand$/m);
+  assert.deepEqual(readdirSync(join(r.top, '.factory', 'serving')), ['gone.json']);
 });
 
 test('the default branch is fast-forwarded only when the main checkout is on it and clean; otherwise it says why', () => {

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { thisRelease } from '../src/release.js';
@@ -11,8 +11,11 @@ import { STACK_SCRIPTS, stackScript } from '../src/stacks.js';
 
 const blanks = { solution: 'Chores.sln', api: 'src/Chores.Api', web: 'src/chores-web', database: 'postgres', connection: 'Chores' };
 
-/** A project with the template's scripts filled with `blanks`, and fake tools; `failing` names a tool call that exits 1. */
-function scaffolded(overrides = {}, { failing = '' } = {}) {
+/**
+ * A project with the template's scripts filled with `blanks`, and fake tools; `failing` names a tool call that exits 1,
+ * and `env(dir)` is added to the scripts' environment. A fake sleep copies the serving registry's entry to `captured`.
+ */
+function scaffolded(overrides = {}, { failing = '', env: extra = () => ({}) } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'factory-stack-'));
   const stack = { name: 'dotnet-react', blanks: { ...blanks, ...overrides } };
   for (const script of STACK_SCRIPTS) writeFileSync(join(dir, script), stackScript(thisRelease().root, stack, script), { mode: 0o755 });
@@ -32,8 +35,12 @@ exit 0
       { mode: 0o755 },
     );
   }
+  writeFileSync(join(bin, 'sleep'), `#!/bin/sh
+for f in "${dir}"/.factory/serving/*.json; do [ -f "$f" ] && cp "$f" "${dir}/captured"; done
+exec /bin/sleep "$@"
+`, { mode: 0o755 });
   const run = (script, ...args) => {
-    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SERVE_WAIT: '1', API_PORT: '5981', WEB_PORT: '5982', DB_PORT: '5983' };
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, SERVE_WAIT: '1', API_PORT: '5981', WEB_PORT: '5982', DB_PORT: '5983', ...extra(dir) };
     const { status, stdout, stderr } = spawnSync(join(dir, script), args, { cwd: dir, env, encoding: 'utf8' });
     return { status, stdout, stderr, calls: existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : [] };
   };
@@ -93,6 +100,18 @@ test('serve starts a throwaway Postgres, runs the API against it and the web app
   assert.ok(!existsSync(join(dir, '.factory/serve/api.pid')) && !existsSync(join(dir, '.factory/serve/web.pid')));
   const alive = spawnSync('pgrep', ['-f', `${dir}/.fake-bin`], { encoding: 'utf8' }).stdout.trim();
   assert.equal(alive, '', 'the API and the web app were stopped');
+});
+
+test("serve records what it started in the main checkout's serving registry while it serves, and stop removes it", () => {
+  const { dir, run } = scaffolded({ database: 'none' }, { env: (dir) => ({ FACTORY_MAIN_CHECKOUT: dir, FACTORY_CONTAINER: 'c0ffee' }) });
+
+  const { status } = run('serve');
+
+  assert.equal(status, 1, 'the fake app never answers');
+  const entry = JSON.parse(readFileSync(join(dir, 'captured'), 'utf8'));
+  assert.deepEqual({ ...entry, pids: entry.pids.length }, { checkout: '.', pids: 2, container: 'c0ffee' });
+  assert.ok(entry.pids.every((pid) => Number.isInteger(pid) && pid > 1));
+  assert.deepEqual(readdirSync(join(dir, '.factory', 'serving')), [], 'stop removed it');
 });
 
 test('serve on SQLite keeps its database in .factory/serve, and needs no container', () => {

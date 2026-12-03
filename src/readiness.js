@@ -5,7 +5,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { programOf } from './commands.js';
 import { ghIn } from './gh.js';
 import { onPathIn } from './init.js';
@@ -136,7 +136,7 @@ export function readiness(dir, { quick, run, gh, onPath = () => true }) {
   return { findings, facts, skipped, unknown };
 }
 
-/** Time check and test one, each run once; test one runs the first test file. */
+/** Time check and test one, each run once; test one runs the first test it can take, when its argument is known. */
 function timeCommands(contract, dir, tests, run, { find, facts }) {
   const check = run(contract.check, dir);
   facts.push(`check: ${seconds(check.ms)}${check.status ? `, failing with exit ${check.status}` : ''}`);
@@ -144,10 +144,38 @@ function timeCommands(contract, dir, tests, run, { find, facts }) {
   if (check.ms > SLOW_CHECK_MS) find('check slow', `check takes ${seconds(check.ms)}`, `make ${contract.check} take under ${seconds(SLOW_CHECK_MS)}, as agents run it before each PR`);
 
   if (!tests.length) return;
-  const command = `${contract['test-one']} ${tests[0].path}`;
+  const argument = testOneArgument(contract['test-one'], dir, tests);
+  if (!argument) {
+    facts.push("test one: not timed: test-one's argument isn't known");
+    return;
+  }
+  const command = `${contract['test-one']} ${argument}`;
   const one = run(command, dir);
   facts.push(`test one: ${seconds(one.ms)} (${command})${one.status ? `, failing with exit ${one.status}` : ''}`);
   if (one.ms > SLOW_TEST_ONE_MS) find('test one slow', `test one takes ${seconds(one.ms)}`, `make a single test file run in under ${seconds(SLOW_TEST_ONE_MS)}, as agents run it after each change`);
+}
+
+/** Test runners whose arguments are test files. */
+const FILE_RUNNERS = /^(?:node --test|(?:npx |bunx )?(?:vitest|jest|mocha|pytest|rspec)|python3? -m pytest|bun test|deno test)\b/;
+
+/**
+ * What to pass `testOne` to run one of `tests`: a test file, or for the .NET + React stack template's check a .NET
+ * test filter (the test class) or a test file under its web app. Undefined when nothing says what it takes: a file
+ * only when it's a runner that takes files or its script's usage says so, as running it to ask could run every test.
+ */
+function testOneArgument(testOne, dir, tests) {
+  const program = programOf(testOne);
+  const script = program.includes('/') ? read(join(dir, program)) : '';
+  const web = script.includes('--one <test name filter | $web/<test file>>') && script.match(/^web="(.+)"$/m)?.[1];
+  if (web) {
+    for (const { path } of tests) {
+      if (path.endsWith('.cs')) return basename(path, '.cs');
+      if (path.startsWith(`${web}/`)) return path;
+    }
+    return undefined;
+  }
+  if (FILE_RUNNERS.test(testOne) || /^.*\b(?:usage|one test)\b.*\bfile\b/im.test(script)) return tests[0].path;
+  return undefined;
 }
 
 /** Run the coverage command once and read the line coverage from its report. */
@@ -178,7 +206,7 @@ export function lineCoverage(path) {
   return found ? Math.round((sum('LH') / found) * 100) : undefined;
 }
 
-/** Whether there's a ruleset on the default branch, as gh reports the branch's rules. */
+/** Whether a ruleset on the default branch requires the factory status check, as gh reports the branch's rules. */
 function ruleset(gh, { find, unknown }) {
   let rules;
   try {
@@ -190,6 +218,12 @@ function ruleset(gh, { find, unknown }) {
   }
   if (!rules.length) {
     find('ruleset', 'no ruleset on the default branch', 'add a ruleset on the default branch that requires a PR and the factory check');
+  } else if (!rules.some((rule) => rule.parameters?.required_status_checks?.some(({ context }) => context === 'factory'))) {
+    find(
+      'ruleset',
+      "the default branch's ruleset doesn't require the factory status check, so a PR that fails check can still merge",
+      'require the factory status check, with branches up to date, in a ruleset on the default branch: the ruleset factory init proposes',
+    );
   }
 }
 
@@ -235,11 +269,25 @@ function testFiles(dir) {
       else if (TEST_FILE.test(entry.name)) files.push(relative(dir, path));
     }
   })(dir);
-  return files.sort().map((path) => ({
-    path,
-    kind: /e2e|end-to-end|playwright|cypress/i.test(path) ? 'end-to-end' : /integration/i.test(path) ? 'integration' : 'unit',
-    count: (readFileSync(join(dir, path), 'utf8').match(TEST_CASE) ?? []).length,
-  }));
+  return files.sort().map((path) => {
+    const text = readFileSync(join(dir, path), 'utf8');
+    const integration = /integration/i.test(path) || (path.endsWith('.cs') && (text.includes('WebApplicationFactory') || hostsTheApp(dir, path)));
+    return {
+      path,
+      kind: /e2e|end-to-end|playwright|cypress/i.test(path) ? 'end-to-end' : integration ? 'integration' : 'unit',
+      count: (text.match(TEST_CASE) ?? []).length,
+    };
+  });
+}
+
+/** Whether the .NET project a test file is in (the nearest .csproj above it) references Microsoft.AspNetCore.Mvc.Testing. */
+function hostsTheApp(dir, path) {
+  for (let folder = dirname(join(dir, path)); folder.startsWith(dir); folder = dirname(folder)) {
+    const project = readdirSync(folder).find((f) => f.endsWith('.csproj'));
+    if (project) return read(join(folder, project)).includes('Microsoft.AspNetCore.Mvc.Testing');
+    if (folder === dir) break;
+  }
+  return false;
 }
 
 /** Whether a CI config runs check: the factory's workflow, which runs the run contract's check, or one naming it. */

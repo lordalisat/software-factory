@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { project, validManifest } from './fixtures.js';
 import { readinessCommand } from '../src/readiness.js';
+import { thisRelease } from '../src/release.js';
+import { stackScript } from '../src/stacks.js';
 
 /** A fake runner that records each command it's given and returns `result` for it: a passing run in a second. */
 const runner = (result = () => ({ status: 0, ms: 1000 })) => {
@@ -23,7 +25,10 @@ const ghWith = (rules) => (args) => {
 };
 /** A runner that really runs the command, for the tests that read what it writes. */
 const realRun = (command, dir) => ({ status: spawnSync('sh', ['-c', command], { cwd: dir }).status, ms: 0 });
-const RULESET = [{ type: 'pull_request', ruleset_id: 1 }];
+const RULESET = [
+  { type: 'pull_request', ruleset_id: 1 },
+  { type: 'required_status_checks', ruleset_id: 1, parameters: { strict_required_status_checks_policy: true, required_status_checks: [{ context: 'factory' }] } },
+];
 
 /** `factory readiness <args>` on the project in `dir`: its exit code and what it printed. */
 function readiness(dir, args = [], { run = runner().run, gh = ghWith(RULESET), onPath = () => true } = {}) {
@@ -84,7 +89,7 @@ test('findings are ranked most limiting first: no tests before no devcontainer b
 });
 
 test('it times check and test one once each, and a slow test one or a failing check is a finding', () => {
-  const dir = project(undefined, { 'test/a.test.js': "test('a', () => {})" });
+  const dir = project(undefined, { check: '# usage: ./check, or ./check --one <test file>', 'test/a.test.js': "test('a', () => {})" });
   const { run, calls } = runner((command) => (command === './check' ? { status: 2, ms: 3000 } : { status: 0, ms: 45_000 }));
 
   const { out, findings } = readiness(dir, [], { run });
@@ -94,6 +99,32 @@ test('it times check and test one once each, and a slow test one or a failing ch
   assert.match(out, /^test one: 45\.0s \(\.\/check --one test\/a\.test\.js\)$/m);
   assert.ok(findings.some((f) => /check fails \(exit 2\); fix: make \.\/check pass/.test(f)), findings.join('\n'));
   assert.ok(findings.some((f) => /test one takes 45\.0s; fix:/.test(f)), findings.join('\n'));
+});
+
+test("test one isn't timed when nothing says what test-one's argument is", () => {
+  const dir = project(undefined, { 'test/a.test.js': "test('a', () => {})" });
+  const { run, calls } = runner();
+
+  const { out } = readiness(dir, [], { run });
+
+  assert.deepEqual(calls, ['./check']);
+  assert.match(out, /^test one: not timed: test-one's argument isn't known$/m);
+});
+
+test("with the .NET + React stack template's check, test one takes a .NET test filter, or a test file under the web app", () => {
+  const stack = { name: 'dotnet-react', blanks: { solution: 'App.sln', api: 'src/Api', web: 'web', database: 'none', connection: 'Default' } };
+  const check = stackScript(thisRelease().root, stack, 'check').replace(/^#!.*\n/, '');
+  const dotnet = project(undefined, { check, 'tests/Api.Tests/ApiTests.cs': '[Fact] public void A() {}' });
+  const web = project(undefined, { check, 'web/src/App.test.tsx': "test('a', () => {})" });
+
+  const ran = (dir) => {
+    const { run, calls } = runner();
+    readiness(dir, [], { run });
+    return calls[1];
+  };
+
+  assert.equal(ran(dotnet), './check --one ApiTests');
+  assert.equal(ran(web), './check --one web/src/App.test.tsx');
 });
 
 test('tests are counted by kind, from their paths', () => {
@@ -106,6 +137,20 @@ test('tests are counted by kind, from their paths', () => {
   const { out } = readiness(dir, ['--quick']);
 
   assert.match(out, /^tests: 2 unit, 1 integration, 1 end-to-end, in 3 files$/m);
+});
+
+test('.NET tests in a project that references Mvc.Testing, or that use WebApplicationFactory, count as integration', () => {
+  const dir = project(undefined, {
+    'tests/Api.Tests/Api.Tests.csproj': '<PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.0" />',
+    'tests/Api.Tests/ApiTests.cs': '[Fact] public void A() {} [Fact] public void B() {}',
+    'tests/Web.Tests/Web.Tests.csproj': '<PackageReference Include="xunit" Version="2.9.0" />',
+    'tests/Web.Tests/HostTests.cs': 'class HostTests(WebApplicationFactory<Program> app) { [Fact] public void C() {} }',
+    'tests/Web.Tests/ModelTests.cs': '[Fact] public void D() {}',
+  });
+
+  const { out } = readiness(dir, ['--quick']);
+
+  assert.match(out, /^tests: 1 unit, 3 integration, 0 end-to-end, in 3 files$/m);
 });
 
 test('line coverage comes from the coverage role, its report read as lcov or Cobertura', () => {
@@ -148,6 +193,18 @@ test("when gh can't tell whether the default branch has a ruleset, it says so ra
   assert.equal(status, 0);
   assert.ok(!findings.some((f) => /ruleset/.test(f)));
   assert.match(out, /^not checked: the ruleset on the default branch, as gh failed: gh auth login required$/m);
+});
+
+test('a ruleset that requires no factory status check is a finding naming the gap, and the ruleset init proposes as the fix', () => {
+  const prOnly = [{ type: 'pull_request', ruleset_id: 1 }];
+  const otherCheck = [{ type: 'required_status_checks', ruleset_id: 1, parameters: { required_status_checks: [{ context: 'build' }] } }];
+
+  for (const rules of [prOnly, otherCheck]) {
+    const line = readiness(project(), [], { gh: ghWith(rules) }).findings.find((f) => /ruleset/.test(f));
+
+    assert.match(line ?? '', /the default branch's ruleset doesn't require the factory status check, so a PR that fails check can still merge; fix: .*factory init proposes/);
+  }
+  assert.ok(!readiness(project()).findings.some((f) => /ruleset/.test(f)));
 });
 
 test('configured external tools are listed, not reported as findings', () => {

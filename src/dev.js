@@ -47,9 +47,13 @@ export function dev(args, { cwd, env, git = gitIn(cwd), exec = (program, argv, o
   }
 
   // The devcontainer mounts the main checkout at /workspaces/<its folder's name>, so a worktree under it is there too.
-  const folder = join('/workspaces', basename(main), inMain);
+  // The command learns where the main checkout is and which container it runs in, so a serve can record what it
+  // started in the main checkout's serving registry for factory clean-up.
+  const mounted = join('/workspaces', basename(main));
+  const folder = join(mounted, inMain);
+  const remoteEnv = ['--remote-env', `FACTORY_MAIN_CHECKOUT=${mounted}`, '--remote-env', `FACTORY_CONTAINER=${container}`];
   const ran = cli(
-    ['exec', '--workspace-folder', main, '--container-id', container, '--docker-path', runtime, 'sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', folder, ...(args.length ? args : SHELL)],
+    ['exec', '--workspace-folder', main, '--container-id', container, '--docker-path', runtime, ...remoteEnv, 'sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', folder, ...(args.length ? args : SHELL)],
     { stdio: 'inherit' },
   );
   return ran.status ?? 1;

@@ -29,6 +29,8 @@ The backbone, the factory and the Pocock pack: `factory init`, `upgrade`, `readi
 - The .NET + React template's `./check`, `./serve` and `./seed` rerun in the devcontainer through one line, `. ./dev --rerun "$@"`.
 - The CI workflow's `factory` job also runs on a push to the default branch; with no API key, the review job posts one "review skipped" comment, updated on reruns.
 - `factory --version` (`-v`) prints the version; `factory clean-up` says "nothing to remove" when nothing qualifies. The README's first step sets `TMPDIR` for sandboxes that block the system temp folder.
+- `factory readiness` reports a default-branch ruleset that doesn't require the `factory` status check, gives test one an argument it can take (a .NET test filter or a web test file for the .NET + React template's `./check --one`, a file only when the runner or its usage takes files, else it isn't timed), and counts `WebApplicationFactory` tests as integration.
+- The serving registry: `run.serve` may record what it started in the main checkout's `.factory/serving/<id>.json`, and `factory clean-up` stops what an entry lists once its checkout is gone (`-n` lists it). The .NET + React template's `./serve` and `example/`'s record theirs; `factory dev` tells the command the main checkout's path and its container (`FACTORY_MAIN_CHECKOUT`, `FACTORY_CONTAINER`).
 
 ### Agent trial
 

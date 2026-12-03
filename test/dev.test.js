@@ -34,7 +34,7 @@ function runDev(args, { cwd = MAIN, running = '', runtimes = { docker: 'Docker v
 
 const execCall = (calls) => calls.find((c) => c.program === 'npx' && c.argv.includes('exec'));
 
-test("from a worktree, it runs the command in the main checkout's running container, in the worktree's folder", () => {
+test("from a worktree, it runs the command in the main checkout's running container, in the worktree's folder, naming the main checkout and the container to it", () => {
   const { status, calls } = runDev(['./check', '--one', 'x y'], { cwd: `${MAIN}/.claude/worktrees/fix`, running: 'abc123' });
 
   assert.equal(status, 7, "the command's exit code");
@@ -43,6 +43,7 @@ test("from a worktree, it runs the command in the main checkout's running contai
   const { argv, stdio } = execCall(calls);
   assert.deepEqual(argv, [
     '--yes', CLI, 'exec', '--workspace-folder', MAIN, '--container-id', 'abc123', '--docker-path', 'docker',
+    '--remote-env', 'FACTORY_MAIN_CHECKOUT=/workspaces/shop', '--remote-env', 'FACTORY_CONTAINER=abc123',
     'sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', '/workspaces/shop/.claude/worktrees/fix', './check', '--one', 'x y',
   ]);
   assert.equal(stdio, 'inherit');
