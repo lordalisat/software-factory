@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import { execSync } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { parse } from 'yaml';
@@ -32,4 +34,24 @@ test("the example's coverage command writes an lcov report to the path its manif
   execSync(command, { cwd: example, env, stdio: 'ignore' });
 
   assert.match(read(report), /^SF:.*server\.js$/m);
+});
+
+test("the example's serve records what it started in the main checkout's serving registry, and serve stop removes it", () => {
+  const main = mkdtempSync(join(tmpdir(), 'factory-example-main-'));
+  const example = join(main, 'example');
+  cpSync(fileURLToPath(new URL('../example/', import.meta.url)), example, { recursive: true });
+  const env = { ...process.env, FACTORY_MAIN_CHECKOUT: main, TMPDIR: main, PORT: '0' };
+  const entryAt = join(main, '.factory', 'serving', 'example.json');
+
+  try {
+    execSync('./serve', { cwd: example, env, stdio: 'ignore' });
+    const entry = JSON.parse(readFileSync(entryAt, 'utf8'));
+    assert.equal(entry.checkout, 'example');
+    assert.equal(entry.pids.length, 1);
+    assert.ok(Number.isInteger(entry.pids[0]) && entry.pids[0] > 1);
+  } finally {
+    execSync('./serve stop', { cwd: example, env, stdio: 'ignore' });
+  }
+
+  assert.ok(!existsSync(entryAt));
 });

@@ -31,9 +31,10 @@ main="${FACTORY_MAIN_CHECKOUT:-}"
 if [ -z "$main" ] && [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ]; then
   if common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then main="$(dirname "$common")"; fi
 fi
-if [ -n "$main" ]; then
-  checkout="${PWD#"$main"/}"
-  if [ "$PWD" = "$main" ]; then checkout=.; fi
+if [ -n "$main" ] && main="$(cd "$main" && pwd -P)"; then
+  here="$(pwd -P)"
+  checkout="${here#"$main"/}"
+  if [ "$here" = "$main" ]; then checkout=.; fi
   id="$(printf %s "$checkout" | tr -c 'a-zA-Z0-9_-' -)"
   if [ "$checkout" = . ]; then id=main; fi
   entry="$main/.factory/serving/$id.json"
