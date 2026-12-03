@@ -413,3 +413,9 @@ test("the Pocock pack's implement adds a new state as a named seed state, and op
   assert.match(text, /`url:`/);
   assert.match(text, /`login:`/);
 });
+
+test("the Pocock pack's implement checks for a browser it can drive before its look, and says how to get one", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  const look = text.slice(text.indexOf('## 3. Look at the screens'), text.indexOf('## 4. Report'));
+  assert.match(look, /npm i -g agent-browser && agent-browser install/);
+});

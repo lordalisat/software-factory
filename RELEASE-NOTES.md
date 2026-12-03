@@ -20,6 +20,7 @@ The backbone, the factory and the Pocock pack: `factory init`, `upgrade`, `readi
 - `open-pr`'s `open.js` takes over the branch's open PR, such as the setup PR when the first batch is built on its branch: it fills that PR's body, and its title when given `--title`, instead of failing.
 - The Pocock pack's `close-batch` ticks a resolved markdown ticket's acceptance checkboxes along with its `Status: resolved`.
 - The run contract's `serve` starts the app with no data and prints `url:` and, with sign-in, `login:` lines; `seed <state>` loads a named state (one is `empty`), and `seed` alone lists the states. `experience-review` loads each state the touched screens need by name, `empty` included, and opens the app at its `url:`; the Pocock pack's `implement` adds a new state as a named seed state. The .NET + React stack template's `serve` and `seed`, and the example's, follow it.
+- `experience-review` and the Pocock pack's `implement` check a browser they can drive is available before they look, naming `agent-browser` and how to install it when none is; `factory readiness` reports a missing one when `run.ui` lists widths.
 
 ### Agent trial
 

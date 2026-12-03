@@ -56,7 +56,7 @@ const RULESET = {
 export const spawnRun = (program, args, { cwd, env }) => spawnSync(program, args, { cwd, env: { ...process.env, ...env }, stdio: 'inherit' });
 
 /** Whether `program` is on the PATH in `env`. */
-const onPathIn = (env) => (program) => (env?.PATH ?? '').split(delimiter).some((dir) => dir && existsSync(join(dir, program)));
+export const onPathIn = (env) => (program) => (env?.PATH ?? '').split(delimiter).some((dir) => dir && existsSync(join(dir, program)));
 
 /**
  * `factory init` in the project at `cwd`. `run(program, args, { cwd })` runs the skills CLI and returns `{ status }`;

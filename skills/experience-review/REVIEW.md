@@ -23,7 +23,7 @@ Stop the app with `run.serve-stop` when you're done, also when you stop early.
 
 ## Walk
 
-Walk every screen and interaction the diff touches in a real browser you can drive and screenshot (such as the `agent-browser` CLI), once at each width in `run.ui`, with a height of 800 pixels. On each touched screen, at each width and in every state you open (dialogs, expanded rows, errors), run an accessibility check and keep its colour-contrast violations (axe's `color-contrast` rule; `agent-browser a11y --json` reports it).
+Walk every screen and interaction the diff touches in a real browser you can drive and screenshot, such as the `agent-browser` CLI (`npm i -g agent-browser && agent-browser install`). When none is available, report "could not run: no browser to drive" with that way to get one, and stop. Walk each once at each width in `run.ui`, with a height of 800 pixels. On each touched screen, at each width and in every state you open (dialogs, expanded rows, errors), run an accessibility check and keep its colour-contrast violations (axe's `color-contrast` rule; `agent-browser a11y --json` reports it).
 
 Save screenshots in a fresh temporary folder outside the repository (`mktemp -d`): one per touched screen per width, plus one of each thing you report.
 

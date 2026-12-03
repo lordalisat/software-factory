@@ -32,10 +32,11 @@ When you need the person's answer, ask the one who ran this role and wait for it
 
 Green tests rarely catch a broken layout, a dead end or a wrong empty state; only the running app shows them. So when `run.ui` lists widths and the work changes what a user sees (components, views, routes, styles, templates or UI text), look before you hand off:
 
-1. Serve the app with `run.serve`. It starts with no data; open it at the `url:` line it prints, and sign in as its `login:` line says.
-2. Open each screen the work touches, in a browser you can drive, once at each width in `run.ui`, in the states the work adds (loaded with `run.seed <state>` where it has them, `empty` included).
-3. Fix what's visibly broken, as its own committed change, and look again.
-4. Stop the app with `run.serve-stop`, also when you stop early.
+1. Check a browser you can drive is available, such as the `agent-browser` CLI (`npm i -g agent-browser && agent-browser install`). When none is, say so in your report, with that way to get one, and skip the rest of this look.
+2. Serve the app with `run.serve`. It starts with no data; open it at the `url:` line it prints, and sign in as its `login:` line says.
+3. Open each screen the work touches, in a browser you can drive, once at each width in `run.ui`, in the states the work adds (loaded with `run.seed <state>` where it has them, `empty` included).
+4. Fix what's visibly broken, as its own committed change, and look again.
+5. Stop the app with `run.serve-stop`, also when you stop early.
 
 It's a quick look, not a review: there's no report and no screenshots to keep. The before-PR checkpoint's `experience-review` judges the UI afterwards. When `run.ui` is empty or the work touches nothing a user sees, skip this step.
 

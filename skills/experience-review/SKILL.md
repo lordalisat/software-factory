@@ -11,6 +11,8 @@ The fixed point is the one you were given; with none, it's the default branch (`
 
 Read `run.ui` in the project's manifest, `factory.yaml`: the widths the UI is reviewed at. When it's empty the project has no UI: report "nothing to review: no UI" and stop. Otherwise check the diff touches user-facing UI (components, views, routes, styles, templates, or UI text); when it doesn't, report "nothing to review: the diff touches no UI" and stop.
 
+Then check a browser you can drive and screenshot is available, such as the `agent-browser` CLI (`npm i -g agent-browser && agent-browser install`). When none is, report "could not run: no browser to drive; install one, such as agent-browser: `npm i -g agent-browser && agent-browser install`" and stop.
+
 ## 2. Take the spec's path
 
 The spec's path is passed in by whoever runs the checkpoint. It's optional: it says what the UI should do, and without it the review judges against the UX baseline alone.
