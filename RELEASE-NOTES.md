@@ -17,6 +17,14 @@ The backbone, the factory and the Pocock pack: `factory init`, `upgrade`, `readi
 - The Pocock pack's setup step also writes `docs/agents/domain.md`, how the engineering skills read `GLOSSARY.md`, `GLOSSARY-MAP.md` and `docs/adr/`, use the glossary's vocabulary and flag ADR conflicts: single-context by default, or `--domain multi`, which init asks about. It keeps one the project has, and adds a "Domain docs" pointer under `## Agent skills` in AGENTS.md when it lacks one. Its setup check requires the doc.
 - The Claude Code adapter adds `.claude/agents/reviewer.md`, a lean `reviewer` agent: it reads and runs (Read, Grep, Glob, Bash) and can't edit. The review skills start their sub-agents as it where the agent supports agent types, instead of as general-purpose agents. init and upgrade stop on a project's own file of that name unless it's identical; the doctor's new **agent files** rule checks it's the release's.
 
+- A quoted `factory:` pin (as `init --ref` writes a commit) works everywhere: `./dev` and the session hooks of each agent strip the quotes. The Claude Code and Codex hooks say so when the factory CLI itself can't run, and every session hook says when the session runs the factory from a commit rather than a release.
+- `init` reads a `devcontainer.json` with comments and trailing commas; when it still can't add the skills restore, its note says why, and names the post-create script when there is one.
+- `init` and the doctor no longer count a committed or staged pinned skill whose content equals the release's (such as `setup-factory` from the README's first step) as the project's own.
+- `factory dev` reports a container runtime that doesn't answer with the runtime's own error, shows the devcontainer CLI's message when `up` fails, and with no command opens the container user's login shell.
+- The .NET + React template's `./check`, `./serve` and `./seed` rerun in the devcontainer through one line, `. ./dev --rerun "$@"`.
+- The CI workflow's `factory` job also runs on a push to the default branch; with no API key, the review job posts one "review skipped" comment, updated on reruns.
+- `factory --version` (`-v`) prints the version; `factory clean-up` says "nothing to remove" when nothing qualifies. The README's first step sets `TMPDIR` for sandboxes that block the system temp folder.
+
 ### Agent trial
 
 - claude-code: pending

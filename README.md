@@ -51,10 +51,10 @@ You need Node 22 or later, `gh` signed in, and one of the agents. Each release i
 1. Add the `setup-factory` skill to the repo, at the release you want:
 
    ```sh
-   npx skills@1.9.0 add lordalisat/software-factory@v0.2.0-rc.3 --full-depth --skill setup-factory
+   TMPDIR=$PWD/.factory/tmp npx skills@1.9.0 add lordalisat/software-factory@v0.2.0-rc.3 --full-depth --skill setup-factory
    ```
 
-   It asks which agents to add it for. Add it to the repo, not with `-g`: the doctor warns about a personal copy of a skill the project pins.
+   `TMPDIR` keeps the skills CLI's clone inside the repo, so the step works in a sandbox that blocks the system temp folder; init gitignores `.factory/` in step 2. It asks which agents to add it for. Add it to the repo, not with `-g`: the doctor warns about a personal copy of a skill the project pins. The CLI's panel may label `setup-factory` "Snyk: High Risk": likely because the skill runs shell commands (`factory init`, the doctor) and `gh api` calls that set the ruleset and the upgrade secret, each only after you say yes.
 2. On a branch, ask your agent to set up the factory. The skill asks the questions init would (the release, your agents, where the pack keeps its issues), runs `factory init` with your answers, and fits the run contract to the project with you, writing `./check` and the other scripts where the project has none. It proposes the ruleset and the secret for the scheduled upgrade PR, applies them only when you say yes, and leaves the doctor passing.
 3. Commit, push and open a PR.
 4. Write a spec with `/to-spec`, then ask your agent to `build` it.
