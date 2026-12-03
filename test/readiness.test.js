@@ -26,9 +26,9 @@ const realRun = (command, dir) => ({ status: spawnSync('sh', ['-c', command], { 
 const RULESET = [{ type: 'pull_request', ruleset_id: 1 }];
 
 /** `factory readiness <args>` on the project in `dir`: its exit code and what it printed. */
-function readiness(dir, args = [], { run = runner().run, gh = ghWith(RULESET) } = {}) {
+function readiness(dir, args = [], { run = runner().run, gh = ghWith(RULESET), onPath = () => true } = {}) {
   let out = '';
-  const status = readinessCommand(args, { cwd: dir, run, gh, out: (s) => (out += s), err: (s) => (out += s) });
+  const status = readinessCommand(args, { cwd: dir, run, gh, onPath, out: (s) => (out += s), err: (s) => (out += s) });
   return { status, out, findings: out.split('\n').filter((l) => /^\d+\. /.test(l)) };
 }
 
@@ -170,4 +170,17 @@ test('factory readiness --quick on the CLI prints its findings and exits zero', 
 
   assert.equal(status, 0);
   assert.match(stdout, /^readiness: \d+ findings, most limiting first\n1\. no tests;/);
+});
+
+test('with a UI in the run contract and no browser an agent can drive on the PATH, it names agent-browser and how to get it', () => {
+  const asked = [];
+  const onPath = (program) => (asked.push(program), false);
+  const line = readiness(project(), ['--quick'], { onPath }).findings.find((f) => /browser/.test(f));
+
+  assert.deepEqual(asked, ['agent-browser']);
+  assert.match(line, /no browser an agent can drive/);
+  assert.match(line, /fix: install one, such as agent-browser: npm i -g agent-browser && agent-browser install/);
+  assert.ok(!readiness(project(), ['--quick']).findings.some((f) => /browser/.test(f)), 'none when one is on the PATH');
+  const noUi = project(validManifest.replace('ui: [390, 1280]', 'ui: []'));
+  assert.ok(!readiness(noUi, ['--quick'], { onPath }).findings.some((f) => /browser/.test(f)), 'none without a UI');
 });

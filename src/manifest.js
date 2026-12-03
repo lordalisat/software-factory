@@ -31,9 +31,9 @@ const schemaFor = (packs) => object('the manifest', {
   pack: oneOf('the pack this project writes its specs with', packs),
   run: object('the run contract: one command per role', {
     check: command('the command that runs everything a PR must pass, as CI runs it'),
-    serve: optional(command('the command that serves the app or service on a throwaway database, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it')),
+    serve: optional(command('the command that serves the app or service on a throwaway database with no data, printing a `url: <its URL>` line and, when it has sign-in, a `login: <how to sign in>` line, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it')),
     'serve-stop': optional(command('the command that stops what serve started from the checkout it runs in, and nothing else, exiting 0 when nothing is serving')),
-    seed: optional(command('the command that seeds data in every state a screen can show')),
+    seed: optional(command('the command that loads a named state a screen can show (one is `empty`) into what serve started, and with no argument lists the states, one per line')),
     'test-one': command('the command that runs a single test file or name'),
     ui: list(
       'the widths in pixels the UI is reviewed at, such as [390, 1280], or [] when there is no UI',

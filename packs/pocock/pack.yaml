@@ -4,19 +4,18 @@
 
 # The upstream skills this pack pins, like pins.yaml's (their part is the pack's name).
 # grill-with-docs, to-spec, to-questionnaire and wayfinder (with research and prototype,
-# which it calls) reach a spec; to-tickets and triage fill the roles. upstream-implement is the upstream
-# implement, which the pack's own implement wraps (ADR 0001).
+# which it calls) reach a spec; to-tickets and triage cut and sort the work. `userOnly: true` marks a skill whose
+# upstream SKILL.md sets disable-model-invocation: only a person may start it, so no role may name it, and the pack's
+# own implement carries the upstream implement's steps instead of wrapping it (ADR 0001, amended 2026-12-02).
 pins:
   - name: to-tickets
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: triage
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-  - name: upstream-implement
-    skill: implement
-    source: mattpocock/skills
-    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: research
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
@@ -26,15 +25,19 @@ pins:
   - name: wayfinder
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: grill-with-docs
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: to-spec
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: to-questionnaire
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
 
 # The skill that fills each of the factory's roles: next-batch, implement, close, and optionally spec-check.
 # Each must be pinned above or owned under skills/. Pocock names no spec check.

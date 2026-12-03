@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Open the PR for HEAD (spec decision 9), or update an open PR's evidence (decision 10, for babysit):
-//   open.js --title <title> --body <draft.md> --results <results.json> [--closing <closing-lines file>]
+//   open.js [--title <title>] --body <draft.md> --results <results.json> [--closing <closing-lines file>]
 //   open.js --edit <PR> --results <results.json>
 // The results are what `factory before-pr show --json` printed: the CLI owns their format, so this reads
 // only its fields, never the results' lines.
@@ -9,14 +9,16 @@
 // `## Batch` gets a `Spec:` line (none when the results' spec is none) and close's lines, copied;
 // with neither, the section is dropped.
 // A section the draft lacks is appended. It writes the body back into the draft, then runs
-// `gh pr create`. It reads HEAD from git and does nothing else with the branch.
+// `gh pr create`, or, when the branch already has an open PR (such as the PR that set the factory up),
+// `gh pr edit` on it: the body, and the title only when --title is given. A new PR needs --title.
+// It reads HEAD from git and does nothing else with the branch.
 // With --edit it replaces only `## Evidence` in the PR's current body, with passing results for the
 // PR's head commit, and runs `gh pr edit`. It doesn't call git.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 
-const USAGE = `usage: open.js --title <title> --body <draft.md> --results <results.json> [--closing <file>]
+const USAGE = `usage: open.js [--title <title>] --body <draft.md> --results <results.json> [--closing <file>]
        open.js --edit <PR> --results <results.json>`;
 const fail = (message, code = 1) => {
   console.error(message);
@@ -32,7 +34,7 @@ try {
   fail(`${error.message}\n${USAGE}`, 2);
 }
 const { title, body: draft, results: resultsFile, closing: closingFile, edit: pr } = values;
-if (!resultsFile || (pr ? title || draft || closingFile : !title || !draft)) fail(USAGE, 2);
+if (!resultsFile || (pr ? title || draft || closingFile : !draft)) fail(USAGE, 2);
 
 let results;
 try {
@@ -87,6 +89,17 @@ const batch = [spec ? `Spec: ${spec}` : '', closing].filter(Boolean).join('\n\n'
 const body = `${section(section(readFileSync(draft, 'utf8'), 'Evidence', evidence), 'Batch', batch).trimEnd()}\n`;
 writeFileSync(draft, body);
 
+// The branch's open PR, when it has one, is the one to fill; `gh pr view` fails when the branch has none.
+const viewed = gh(['pr', 'view', '--json', 'number,state,url']);
+const open = viewed.why ? null : JSON.parse(viewed);
+if (open?.state === 'OPEN') {
+  const edited = gh(['pr', 'edit', `${open.number}`, ...(title ? ['--title', title] : []), '--body-file', '-'], body);
+  if (edited.why) fail(`couldn't fill the branch's open PR ${open.number} (${edited.why}); the body is in ${draft}`);
+  console.log(open.url);
+  process.exit(0);
+}
+
+if (!title) fail(`the branch has no open PR, and a new one needs --title; the body is in ${draft}`, 2);
 const created = gh(['pr', 'create', '--title', title, '--body-file', '-'], body);
 if (created.why) fail(`couldn't open the PR (${created.why}); the body is in ${draft}`);
 process.stdout.write(created);

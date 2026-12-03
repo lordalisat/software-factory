@@ -22,8 +22,6 @@ test('the release lists each pinned skill with its source, commit, install name 
     overrides.map((pin) => [pin.name, pin.skill]),
     [
       ['upstream-code-review', 'code-review'],
-      ['upstream-retro', 'retro'],
-      ['upstream-implement', 'implement'],
     ],
   );
 });
@@ -60,13 +58,13 @@ test('a lock entry missing or at another commit fails, naming the skill', () => 
 test('an override installed without its upstream rename fails, with a fix that renames it', () => {
   const dir = project();
   const skills = lockFor(pinsFor('pocock'));
-  delete skills['upstream-retro'].skillName;
+  delete skills['upstream-code-review'].skillName;
   writeLock(dir, skills);
 
   const [problem] = lockResult(dir).problems;
 
-  assert.equal(problem.message, 'upstream-retro is locked as upstream-retro, not retro');
-  assert.match(problem.fix, /--skill retro --rename upstream-retro$/);
+  assert.equal(problem.message, 'upstream-code-review is locked as upstream-code-review, not code-review');
+  assert.match(problem.fix, /--skill code-review --rename upstream-code-review$/);
 });
 
 test("the lock holds only the project's pack, not another pack's skills", () => {

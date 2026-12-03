@@ -45,8 +45,24 @@ export function packTemplate(name, root) {
   };
 }
 
-/** Problems with a pack's roles: each required one filled, none unknown, each by a skill the pack pins or owns. */
-export function roleProblems({ name, pins, roles, owned }) {
+/**
+ * Whether skill `skill` of the pack only a person may start: an owned one whose SKILL.md front matter sets
+ * `disable-model-invocation: true`, or a pin marked `userOnly: true`. An agent can't run such a skill, so no role may name it.
+ */
+function userOnly({ dir, pins, owned }, skill) {
+  if (owned.includes(skill)) {
+    const front = readFileSync(join(dir, 'skills', skill, 'SKILL.md'), 'utf8').match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
+    return /^disable-model-invocation:\s*true\s*$/m.test(front);
+  }
+  return pins.some((pin) => pin.name === skill && pin.userOnly === true);
+}
+
+/**
+ * Problems with a pack's roles: each required one filled, none unknown, each by a skill the pack pins or owns
+ * and an agent may start.
+ */
+export function roleProblems(pack) {
+  const { name, pins, roles, owned } = pack;
   const problem = (role, message) => ({
     key: `${name} pack: ${role}`,
     message,
@@ -64,10 +80,15 @@ export function roleProblems({ name, pins, roles, owned }) {
         `the ${name} pack's ${role} role names ${skill}, which the release doesn't pin and the pack doesn't own, for the ${name} pack`,
       ),
     );
+  const gated = Object.entries(roles)
+    .filter(([role, skill]) => ROLES.includes(role) && ours.includes(skill) && userOnly(pack, skill))
+    .map(([role, skill]) =>
+      problem(role, `the ${name} pack's ${role} role names ${skill}, which only a person may start (disable-model-invocation), so no agent can run it`),
+    );
   const unknown = Object.keys(roles)
     .filter((role) => !ROLES.includes(role))
     .map((role) => problem(role, `the ${name} pack names ${role}, which isn't a role; the roles are ${ROLES.join(', ')}`));
-  return [...missing, ...unfilled, ...unknown];
+  return [...missing, ...unfilled, ...gated, ...unknown];
 }
 
 /**

@@ -75,17 +75,17 @@ test('the Pocock pack fills next batch with batch, implement with implement, and
   assert.ok(owned.includes('batch') && owned.includes('close-batch'));
 });
 
-test("the Pocock pack's implement wraps upstream-implement, leaving the review to the before-PR checkpoint (ADR 0001)", () => {
+test("the Pocock pack's implement carries the upstream implement's steps, leaving the review to the before-PR checkpoint (ADR 0001)", () => {
   const { pins, owned } = pocock;
   assert.ok(owned.includes('implement'));
-  const upstream = pins.find((pin) => pin.name === 'upstream-implement');
-  assert.equal(upstream?.skill, 'implement');
-  assert.ok(!pins.some((pin) => pin.name === 'implement'), 'the upstream copy is pinned under its upstream- name only');
+  assert.ok(!pins.some((pin) => pin.skill === 'implement' || pin.name === 'implement'), 'upstream implement is no longer pinned');
 
   const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
   const front = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
   assert.match(front, /^name: implement$/m);
-  assert.match(text, /Run the `upstream-implement` skill/);
+  assert.doesNotMatch(text, /upstream-implement/);
+  assert.match(text, /mattpocock\/skills/);
+  for (const step of ['state its title', '`tdd`', '`run.test-one`', 'Commit the work']) assert.ok(text.includes(step), step);
   assert.match(text, /Don't run `code-review`/);
   assert.match(text, /before-PR checkpoint/);
 });
@@ -153,6 +153,31 @@ test("a role naming a skill the release doesn't pin or the pack doesn't own, for
     ],
   );
   assert.match(result.problems[0].fix, /pocock pack template/);
+});
+
+test('a role whose skill only a person may start fails the doctor: an owned one by its front matter, a pin by its userOnly flag', () => {
+  const root = mkdtempSync(join(tmpdir(), 'release-'));
+  for (const shared of ['package.json', 'pins.yaml', 'skills', 'templates', 'adapters']) symlinkSync(join(repo, shared), join(root, shared));
+  const dir = join(root, 'packs', 'pocock');
+  for (const [name, front] of [['own', ''], ['manual', 'disable-model-invocation: true\n']]) {
+    mkdirSync(join(dir, 'skills', name), { recursive: true });
+    writeFileSync(join(dir, 'skills', name, 'SKILL.md'), `---\nname: ${name}\n${front}---\n`);
+  }
+  const pins = [{ name: 'gated', source: 'a/b', commit: 'c'.repeat(40), userOnly: true }];
+  writeFileSync(join(dir, 'pack.yaml'), stringify({ pins, roles: { 'next-batch': 'own', implement: 'manual', close: 'gated' } }));
+  const problems = roleProblems(loadRelease(root).packs.pocock);
+
+  assert.deepEqual(problems.map((p) => p.message), [
+    "the pocock pack's implement role names manual, which only a person may start (disable-model-invocation), so no agent can run it",
+    "the pocock pack's close role names gated, which only a person may start (disable-model-invocation), so no agent can run it",
+  ]);
+});
+
+test('the pins mark each upstream skill only a person may start, and no pack role or override wraps one', () => {
+  const pins = thisRelease().pins;
+  const userOnly = pins.filter((pin) => pin.userOnly).map((pin) => pin.name).sort();
+  assert.deepEqual(userOnly, ['grill-with-docs', 'to-questionnaire', 'to-spec', 'to-tickets', 'triage', 'wayfinder']);
+  assert.ok(!pins.some((pin) => pin.skill && pin.userOnly), 'an override wraps a user-only skill');
 });
 
 test("the manifest's pack is checked against the release it's validated for, not only the one this code ships", () => {
@@ -285,6 +310,18 @@ const close = (dir, ...batch) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
+test("close ticks each resolved markdown ticket's acceptance checkboxes, leaving other text alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'close-'));
+  writeFileSync(join(dir, '01-a.md'), '# 01: A\n\nStatus: ready-for-agent\n\n## Acceptance criteria\n\n- [ ] one\n  - [ ] nested\n- [x] two\n* [ ] three\n\nNot a box: - [ ] inline.\n');
+
+  close(dir, '01-a.md');
+
+  assert.equal(
+    readFileSync(join(dir, '01-a.md'), 'utf8'),
+    '# 01: A\n\nStatus: resolved\n\n## Acceptance criteria\n\n- [x] one\n  - [x] nested\n- [x] two\n* [x] three\n\nNot a box: - [ ] inline.\n',
+  );
+});
+
 test("close marks the batch's markdown tickets resolved and returns their paths", () => {
   const dir = mkdtempSync(join(tmpdir(), 'close-'));
   mkdirSync(join(dir, 'issues'));
@@ -295,7 +332,7 @@ test("close marks the batch's markdown tickets resolved and returns their paths"
   const out = close(dir, 'issues/01-a.md', 'issues/02-b.md', 'issues/03-c.md');
 
   assert.equal(out, 'issues/01-a.md\nissues/02-b.md\nissues/03-c.md\n');
-  assert.equal(readFileSync(join(dir, 'issues/01-a.md'), 'utf8'), '# 01: A\n\n**Status:** resolved\n\n- [ ] a\n');
+  assert.equal(readFileSync(join(dir, 'issues/01-a.md'), 'utf8'), '# 01: A\n\n**Status:** resolved\n\n- [x] a\n');
   assert.equal(readFileSync(join(dir, 'issues/02-b.md'), 'utf8'), '# 02: B\n\nStatus: resolved\n');
   assert.equal(readFileSync(join(dir, 'issues/03-c.md'), 'utf8'), '# 03: C\n\nStatus: resolved\n\nNo status yet.\n');
 });
@@ -368,4 +405,17 @@ test("batch's frontier refuses a spec with no issues folder", () => {
   const run = frontier(dir, 'nowhere/spec.md');
   assert.equal(run.status, 1);
   assert.match(run.stderr, /no tickets at nowhere\/issues/);
+});
+
+test("the Pocock pack's implement adds a new state as a named seed state, and opens the app at serve's url: line with its login: line", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  assert.match(text, /named state `run\.seed` loads/);
+  assert.match(text, /`url:`/);
+  assert.match(text, /`login:`/);
+});
+
+test("the Pocock pack's implement checks for a browser it can drive before its look, and says how to get one", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  const look = text.slice(text.indexOf('## 3. Look at the screens'), text.indexOf('## 4. Report'));
+  assert.match(look, /npm i -g agent-browser && agent-browser install/);
 });

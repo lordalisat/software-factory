@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { programOf } from './commands.js';
 import { ghIn } from './gh.js';
+import { onPathIn } from './init.js';
 import { MANIFEST, readManifest, sectionValid, validate } from './manifest.js';
 
 /** A finding's rank: the lower, the more it limits what agents can build well. */
@@ -24,6 +25,7 @@ const RANKS = [
   'coverage',
   'test one slow',
   'end-to-end',
+  'browser',
   'format',
   'check slow',
   'coding standards',
@@ -37,11 +39,12 @@ const LOW_COVERAGE = 60;
 
 /**
  * Run `factory readiness [--quick]` on the project at `cwd`. `run(command, dir)` runs a project command
- * and returns `{ status, ms }`; `gh(args)` returns gh's stdout and throws when gh fails. Tests pass fakes.
+ * and returns `{ status, ms }`; `gh(args)` returns gh's stdout and throws when gh fails; `onPath(program)` says
+ * whether a program is on the PATH. Tests pass fakes.
  */
-export function readinessCommand(args, { cwd, env, run = runCommand, gh = ghIn(cwd, env), out }) {
+export function readinessCommand(args, { cwd, env, run = runCommand, gh = ghIn(cwd, env), onPath = onPathIn(env), out }) {
   const quick = args.includes('--quick');
-  const report = readiness(cwd, { quick, run, gh });
+  const report = readiness(cwd, { quick, run, gh, onPath });
   const { findings } = report;
   out(`readiness: ${findings.length ? `${findings.length} findings, most limiting first` : 'no findings'}\n`);
   findings.forEach(({ message, fix }, i) => out(`${i + 1}. ${message}; fix: ${fix}\n`));
@@ -55,7 +58,7 @@ export function readinessCommand(args, { cwd, env, run = runCommand, gh = ghIn(c
  * The project's findings, most limiting first, the facts it reports beside them, what --quick skipped, and what
  * couldn't be checked. `--quick` needs neither `run` nor `gh`.
  */
-export function readiness(dir, { quick, run, gh }) {
+export function readiness(dir, { quick, run, gh, onPath = () => true }) {
   const findings = [];
   const facts = [];
   const skipped = [];
@@ -83,6 +86,15 @@ export function readiness(dir, { quick, run, gh }) {
   if (!tests.length) find('tests', 'no tests', 'add tests beside the code, and run them from check');
   else if (contract?.ui?.length && !counts['end-to-end']) {
     find('end-to-end', 'no end-to-end tests, though the run contract has a UI', 'add end-to-end tests in an e2e/ folder that drive the UI, and run them from check');
+  }
+
+  // experience-review and the implement role's look drive a browser; agent-browser is the one the factory suggests.
+  if (contract?.ui?.length && !onPath('agent-browser')) {
+    find(
+      'browser',
+      'no browser an agent can drive on the PATH, though the run contract has a UI, so experience-review and the look before handing off can only stop',
+      'install one, such as agent-browser: npm i -g agent-browser && agent-browser install',
+    );
   }
 
   if (contract) {

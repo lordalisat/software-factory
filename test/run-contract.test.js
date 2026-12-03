@@ -13,7 +13,7 @@ test("a run contract command that doesn't exist fails, naming the role and the c
     {
       key: 'run.seed',
       message: "run.seed runs ./seed, which doesn't exist",
-      fix: 'add ./seed to the project, or point run.seed in factory.yaml at the command that seeds data in every state a screen can show',
+      fix: 'add ./seed to the project, or point run.seed in factory.yaml at the command that loads a named state a screen can show (one is `empty`) into what serve started, and with no argument lists the states, one per line',
     },
   ]);
 });
@@ -29,7 +29,7 @@ test("a run contract command that isn't executable fails, naming the role and th
     {
       key: 'run.seed',
       message: "run.seed runs ./seed, which isn't executable",
-      fix: 'make ./seed executable (chmod +x ./seed), or point run.seed in factory.yaml at the command that seeds data in every state a screen can show',
+      fix: 'make ./seed executable (chmod +x ./seed), or point run.seed in factory.yaml at the command that loads a named state a screen can show (one is `empty`) into what serve started, and with no argument lists the states, one per line',
     },
   ]);
 });

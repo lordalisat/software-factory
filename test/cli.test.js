@@ -48,7 +48,7 @@ test('factory doctor names a run contract command that is missing, and exits 1',
     '✓ manifest\n' +
       '✓ manifest schema\n' +
       "✗ run contract: run.serve runs ./serve, which doesn't exist\n" +
-      '    fix: add ./serve to the project, or point run.serve in factory.yaml at the command that serves the app or service on a throwaway database, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it\n' +
+      '    fix: add ./serve to the project, or point run.serve in factory.yaml at the command that serves the app or service on a throwaway database with no data, printing a `url: <its URL>` line and, when it has sign-in, a `login: <how to sign in>` line, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it\n' +
       "✗ run contract: run.serve-stop runs ./serve, which doesn't exist\n" +
       '    fix: add ./serve to the project, or point run.serve-stop in factory.yaml at the command that stops what serve started from the checkout it runs in, and nothing else, exiting 0 when nothing is serving\n' +
       '✓ skills lock\n' +

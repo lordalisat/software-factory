@@ -110,13 +110,15 @@ test('serve stop is safe when nothing is serving', () => {
   assert.equal(run('serve', 'stop').status, 0);
 });
 
-test('seed lists its states, and runs one on the database serve started', () => {
+test('seed with no argument lists its states, one per line, empty first; with one it runs it on the database serve started', () => {
   const { dir, run } = scaffolded();
   mkdirSync(join(dir, 'seeds'));
   writeFileSync(join(dir, 'seeds/many.sql'), 'insert into chores values (1);\n');
   writeFileSync(join(dir, 'seeds/empty.sql'), 'delete from chores;\n');
 
-  assert.match(run('seed').stdout, /usage: \.\/seed <state>; the states:\nempty\nmany\n/);
+  const listed = run('seed');
+  assert.equal(listed.status, 0);
+  assert.equal(listed.stdout, 'empty\nmany\n');
   assert.match(run('seed', 'many').stderr, /nothing is serving: run \.\/serve first/);
 
   mkdirSync(join(dir, '.factory/serve'), { recursive: true });
@@ -130,8 +132,21 @@ test('seed lists its states, and runs one on the database serve started', () => 
   assert.match(run('seed', 'some').stderr, /no state some: the states are empty many/);
 });
 
-test('seed with no states yet says how to add one', () => {
-  assert.match(scaffolded().run('seed').stdout, /none yet: add one as seeds\/<state>\.sql/);
+test('seed with no state files yet still lists empty, which serves the app afresh, as serve starts it with no data', () => {
+  const { dir, run } = scaffolded({ database: 'sqlite' });
+  assert.equal(run('seed').stdout, 'empty\n');
+
+  writeFileSync(join(dir, 'serve'), `#!/bin/sh\necho "serve $*" >> "${dir}/calls"\n`, { mode: 0o755 });
+  const { status, calls } = run('seed', 'empty');
+  assert.equal(status, 0);
+  assert.deepEqual(calls.slice(-2), ['serve stop', 'serve']);
+});
+
+test("serve doesn't seed, and prints the app's url: and login: lines the run contract names", () => {
+  const text = readFileSync(join(thisRelease().root, 'templates/stacks/dotnet-react/serve'), 'utf8');
+  assert.doesNotMatch(text, /seed/);
+  assert.match(text, /^echo "url: http:\/\/127\.0\.0\.1:\$web_port"$/m);
+  assert.match(text, /^\[ "\$login" = none \] \|\| echo "login: \$login"$/m);
 });
 
 // The scripts run themselves through ./dev only on the host; inside a container they'd run as they are.

@@ -5,17 +5,27 @@ description: "Run a retrospective on a coding session or a run, and route each f
 
 # Retro
 
-The factory's override of the upstream `retro`: `upstream-retro` finds what to improve, and this skill decides where each improvement belongs, then sends it there.
+The factory's retro: it finds what to improve in the agent's environment, then decides where each improvement belongs and sends it there. Its first step carries the upstream `retro` skill's steps (credit: [mattpocock/skills](https://github.com/mattpocock/skills), `retro`, at 6f7f783), which only a person may start upstream, so the factory can't wrap it ([ADR 0001](https://github.com/lordalisat/software-factory/blob/main/docs/adr/0001-upstream-skills-with-wrapping-overrides.md)).
 
-## 1. Run `upstream-retro`
+## 1. Find the candidates
 
-Run the `upstream-retro` skill by name, passing on what you were given: a session, or a run's digest and findings from `factory retro <run>`. Some agents only let a person start it; then read its `SKILL.md` in the project's skills folder (`.agents/skills/upstream-retro/SKILL.md`) and follow its steps. Stop before its last step, presenting the candidates: you present them in step 3.
+1. Read the `writing-for-agents` skill for the writing style.
+2. Read the primary sources for what you were given: a session (the current one by default; search the session logs on this machine for another), or a run's digest and findings from `factory retro <run>`.
+3. Look for candidates for improvement in these categories:
+   - **Navigation**: did the agent take long to find the right files? Would a navigation pointer, or making a hidden dependency between files visible, help?
+   - **Automated checks**: could a lint rule, a type, a test or a file-layout check have caught a mistake the agent made? Read the repo's own check (`run.check`, its scripts, its CI workflow) first, so a check that exists but is unwired or silently broken is the finding, not a new one. A repo where nothing runs its lint, typecheck and tests on every change is itself a finding.
+   - **Coding standards**: should the reviewer enforce a new rule, or drop or clarify one? A mechanical violation (a fixed syntactic pattern, a banned API, an import shape, a file's location) gets a deterministic check instead, the cheapest the repo's tooling allows. Keep `CODING_STANDARDS.md` for judgement calls no check could make.
+   - **Agent instructions**: are there steering lines in `AGENTS.md` (the repo's or the person's) that belong in the standards or a check instead, or that don't change what an agent does?
+   - **Tool economy**: did the agent make expensive tool calls that a script, a narrower command or a cheaper tool would replace?
+   - **Information access**: was something crucial out of the agent's reach, such as a dev server's logs or read-only access to a service?
+
+Keep in mind: the implementing agent has the most context pressure (exploring, writing, debugging), and the reviewer the least (it gets a diff), so standards are the reviewer's to impose. `AGENTS.md` reaches every agent's context, so keep it to navigation pointers; `CODING_STANDARDS.md` is read in review; docs are reference files other files point to; skills suit docs an agent should find by their description, or commands a person runs.
 
 ## 2. Route each candidate to its part
 
 Ask of each: is this only about this project, or would any project using the same pack, factory or backbone hit it?
 
-- **project**: something only this project needs. It goes into the project's coding standards, its `check` (a lint rule, a test), its scripts or its docs, as `upstream-retro` advises.
+- **project**: something only this project needs. It goes into the project's coding standards, its `check` (a lint rule, a test), its scripts or its docs, as step 1's categories suggest.
 - **pack**: how specs get written and work gets cut, batched, built and closed: the pack's skills and its setup. Name the pack (`factory.yaml`'s `pack`).
 - **factory**: the process from a ready spec to a merged PR: the order of the checkpoints, `build`, `open-pr`, `babysit`.
 - **backbone**: assurance and tools: the reviews and checkpoints (`spec-review`, `code-review`, `security-review`, `experience-review`), the doctor, the CI workflow, the `factory` CLI, the skills the release pins, and this skill.

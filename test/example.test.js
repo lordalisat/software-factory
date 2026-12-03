@@ -1,5 +1,8 @@
 import { test } from 'node:test';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -32,4 +35,20 @@ test("the example's coverage command writes an lcov report to the path its manif
   execSync(command, { cwd: example, env, stdio: 'ignore' });
 
   assert.match(read(report), /^SF:.*server\.js$/m);
+});
+
+test("the example's seed lists its states with no argument, and its serve starts with no data and prints its url: line", () => {
+  const example = fileURLToPath(new URL('../example/', import.meta.url));
+  const env = { ...process.env, TMPDIR: mkdtempSync(join(tmpdir(), 'example-serve-')), PORT: '4199' };
+  const run = (script, ...args) => spawnSync(join(example, script), args, { cwd: example, env, encoding: 'utf8' });
+
+  assert.equal(run('seed').stdout, 'empty\nsome\nmany\n');
+  assert.equal(run('seed', 'many').status, 0);
+  const served = run('serve');
+  try {
+    assert.equal(served.stdout, 'url: http://127.0.0.1:4199\n');
+    assert.equal(readFileSync(join(env.TMPDIR, 'factory-example/todos.json'), 'utf8').trim(), '[]');
+  } finally {
+    run('serve', 'stop');
+  }
 });

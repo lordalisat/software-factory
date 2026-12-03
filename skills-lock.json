@@ -202,15 +202,6 @@
       "computedHash": "b30fa64b5c8b27fe6459a4c23564eaf5306057ff59ff73af2477f8cd22fa619c",
       "skillName": "code-review"
     },
-    "upstream-retro": {
-      "source": "mattpocock/skills",
-      "ref": "6f7f7831a625f040a8e06a0e7954826b87ce775a",
-      "commit": "6f7f7831a625f040a8e06a0e7954826b87ce775a",
-      "sourceType": "github",
-      "skillPath": "skills/engineering/retro/SKILL.md",
-      "computedHash": "37ff53f0047d16c9749cb4954e002bf87a1e1db3c8722c8e4a0ced8e61ac5b8b",
-      "skillName": "retro"
-    },
     "wayfinder": {
       "source": "mattpocock/skills",
       "ref": "6f7f7831a625f040a8e06a0e7954826b87ce775a",
