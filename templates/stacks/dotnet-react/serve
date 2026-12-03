@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Serve the app on a throwaway database: ./serve, or ./serve stop. Prints its URL, login and ports.
 # Ports: API_PORT (5080), WEB_PORT (5173) and DB_PORT (5433); SERVE_WAIT, the seconds each may take to answer (120).
-# State and logs: .factory/serve/.
+# State and logs: .factory/serve/. What it started is recorded in the main checkout's .factory/serving/, for factory clean-up.
 set -euo pipefail
 cd "$(dirname "$0")"
 # On the host, run in the project's devcontainer instead, which has the toolchain: ./dev runs this script there.
@@ -23,6 +23,22 @@ state=.factory/serve
 container="factory-serve-$(basename "$PWD" | tr -c 'a-zA-Z0-9_.\n-' -)"
 password="Factory-serve-1"
 
+# The serving registry entry: <main checkout>/.factory/serving/<id>.json, which factory clean-up reads to stop what this
+# started should the checkout be removed while it serves. factory dev names the main checkout and the container; on
+# the host, git finds the main checkout. In a container factory dev didn't run it in, nothing is recorded.
+entry=""
+main="${FACTORY_MAIN_CHECKOUT:-}"
+if [ -z "$main" ] && [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ]; then
+  if common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then main="$(dirname "$common")"; fi
+fi
+if [ -n "$main" ]; then
+  checkout="${PWD#"$main"/}"
+  if [ "$PWD" = "$main" ]; then checkout=.; fi
+  id="$(printf %s "$checkout" | tr -c 'a-zA-Z0-9_-' -)"
+  if [ "$checkout" = . ]; then id=main; fi
+  entry="$main/.factory/serving/$id.json"
+fi
+
 stop() {
   for pidfile in "$state"/*.pid; do
     [ -f "$pidfile" ] || continue
@@ -31,6 +47,7 @@ stop() {
   done
   if command -v docker >/dev/null; then docker rm -f "$container" >/dev/null 2>&1 || true; fi
   rm -f "$state/app.db"
+  if [ -n "$entry" ]; then rm -f "$entry"; fi
 }
 
 answers() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -98,6 +115,11 @@ VITE_API_URL="$ASPNETCORE_URLS" nohup npm --prefix "$web" run dev -- --host 127.
   > "$state/web.log" 2>&1 &
 echo $! > "$state/web.pid"
 set +m
+if [ -n "$entry" ]; then
+  mkdir -p "$(dirname "$entry")"
+  printf '{ "checkout": "%s", "pids": [%s, %s]%s }\n' "$checkout" "$(cat "$state/api.pid")" "$(cat "$state/web.pid")" \
+    "${FACTORY_CONTAINER:+, \"container\": \"$FACTORY_CONTAINER\"}" > "$entry"
+fi
 
 await "answers $api_port" "$state/api.log"
 await "answers $web_port" "$state/web.log"
