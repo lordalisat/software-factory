@@ -3,17 +3,20 @@
 # and `factory upgrade` replaces it with the next release's.
 #
 # The project's ruleset requires the factory job on the default branch, and requires branches to be up to
-# date before merging.
+# date before merging. The factory job also runs on a push to the default branch, so a merge gets its check.
 name: factory
 
 on:
   pull_request:
+  push:
+    branches: [main, master]
 
 permissions:
   contents: read
 
 jobs:
   factory:
+    if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,24 +30,42 @@ jobs:
       - name: skills restore, frozen to skills-lock.json
         run: |
           # Fails when a restored skill differs from its hash in the lock. It runs first, so the doctor sees
-          # the installed skills.
-          npx --yes skills@1.9.0 install --frozen-lockfile
+          # the installed skills. It installs for the manifest's agents only, not each agent the CLI detects.
+          npx --yes skills@1.9.0 install --frozen-lockfile --agent $(yq '.agents | join(" ")' factory.yaml)
       - name: factory doctor, at the release factory.yaml pins
         if: ${{ !cancelled() }}
         run: |
-          npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#v$(yq '.factory' factory.yaml)" factory doctor
-      - name: check, from the run contract
+          # A release's ref is its tag, v<version>; a commit pin, to try a fix before its release, is its own ref.
+          pin=$(yq '.factory' factory.yaml)
+          case "$pin" in *.*) ref="v$pin" ;; *) ref="$pin" ;; esac
+          npx --yes --allow-git=root --package="git+https://github.com/lordalisat/software-factory.git#$ref" factory doctor
+      - name: the run contract's check, and whether the project has a devcontainer
+        id: contract
         if: ${{ !cancelled() }}
+        run: |
+          { echo 'check<<FACTORY_CHECK'; yq '.run.check' factory.yaml; echo FACTORY_CHECK; } >> "$GITHUB_OUTPUT"
+          if [ -f .devcontainer/devcontainer.json ]; then echo devcontainer=true; else echo devcontainer=false; fi >> "$GITHUB_OUTPUT"
+      - name: check, from the run contract, in the project's devcontainer
+        # The devcontainer has the toolchain check needs, as factory run builds each batch in it; nothing is pushed.
+        if: ${{ !cancelled() && steps.contract.outputs.devcontainer == 'true' }}
+        uses: devcontainers/ci@v0.3.1900000450
+        with:
+          runCmd: ${{ steps.contract.outputs.check }}
+          push: never
+      - name: check, from the run contract, on the runner (the project has no devcontainer)
+        if: ${{ !cancelled() && steps.contract.outputs.devcontainer == 'false' }}
         run: sh -c "$(yq '.run.check' factory.yaml)"
 
   # Advisory reviews (spec decision 20): `factory review` runs each in the headless agent listed first under
   # agents in factory.yaml, with the spec from the PR's Spec: line, and posts its report as a PR comment.
   # The ruleset doesn't require this job, and a review's verdict never fails it, so it never blocks a merge.
   # It runs on the agent's API key as a repo secret: ANTHROPIC_API_KEY for claude-code, OPENAI_API_KEY for
-  # codex, either for opencode and pi. Without one the review is skipped; PRs from forks get no secrets.
+  # codex, either for opencode and pi. Without one the review is skipped, saying so in one PR comment that a rerun
+  # updates; PRs from forks get no secrets.
   # The agent reads a diff anyone with push access wrote, so the reviews' step gets only the API key it runs on
   # and the GitHub token it posts with, and no other secret.
   review:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
@@ -73,7 +94,9 @@ jobs:
           esac
       - name: install the factory, at the release factory.yaml pins
         run: |
-          npm install --global --allow-git=root "git+https://github.com/lordalisat/software-factory.git#v$(yq '.factory' factory.yaml)"
+          pin=$(yq '.factory' factory.yaml)
+          case "$pin" in *.*) ref="v$pin" ;; *) ref="$pin" ;; esac
+          npm install --global --allow-git=root "git+https://github.com/lordalisat/software-factory.git#$ref"
       - name: skills restore, frozen to the base branch's skills-lock.json
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -86,14 +109,28 @@ jobs:
           fi
           cp skills-lock.json "$RUNNER_TEMP/head-skills-lock.json"
           cp "$RUNNER_TEMP/skills-lock.json" skills-lock.json
-          npx --yes skills@1.9.0 install --frozen-lockfile
+          npx --yes skills@1.9.0 install --frozen-lockfile --agent $(yq '.agents | join(" ")' factory.yaml)
           cp "$RUNNER_TEMP/head-skills-lock.json" skills-lock.json
       - name: factory review security and code-review
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
+          if [ -z "$ANTHROPIC_API_KEY$OPENAI_API_KEY" ]; then
+            case "$(yq '.agents[0]' factory.yaml)" in
+              claude-code) key=ANTHROPIC_API_KEY ;;
+              codex) key=OPENAI_API_KEY ;;
+              *) key='ANTHROPIC_API_KEY or OPENAI_API_KEY' ;;
+            esac
+            mark='<!-- factory: review skipped -->'
+            body="review skipped: no $key secret $mark"
+            id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq ".[] | select(.body | contains(\"$mark\")) | .id" | head -n 1)
+            if [ -n "$id" ]; then gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f "body=$body" >/dev/null
+            else gh pr comment "$PR" --body "$body"; fi
+            exit 0
+          fi
           # Each review posts its own comment; one failing doesn't stop the next.
           factory review security || failed=1
           factory review code-review || failed=1

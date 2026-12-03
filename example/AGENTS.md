@@ -12,3 +12,4 @@ Build a spec's next batch with the `build` skill. Finish with `open-pr`: it open
 
 - **Issue tracker**: see `docs/agents/issue-tracker.md`.
 - **Triage labels**: see `docs/agents/triage-labels.md`.
+- **Domain docs**: see `docs/agents/domain.md`.

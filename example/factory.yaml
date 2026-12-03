@@ -1,4 +1,4 @@
-factory: 0.2.0-rc.2
+factory: 0.2.0-rc.3
 pack: pocock
 run:
   check: ./check

@@ -11,7 +11,7 @@ The spec's path is the input: whoever calls this skill passes it. When nobody di
 
 ## 2. Hand the review to a fresh context
 
-The reviewer starts from only the spec's path and [`REVIEW.md`](REVIEW.md), so what was said while writing the spec can't fill its gaps. Start it in a fresh context: a sub-agent where the agent has them, otherwise `factory review spec-review <spec-path>`, which runs it in a fresh headless session.
+The reviewer starts from only the spec's path and [`REVIEW.md`](REVIEW.md), so what was said while writing the spec can't fill its gaps. Start it in a fresh context: a sub-agent where the agent has them, otherwise `factory review spec-review <spec-path>`, which runs it in a fresh headless session. Start the sub-agent as the `reviewer` agent where your agent supports agent types: it reads and runs, and can't edit.
 
 Give the reviewer this brief, with the path filled in: "Review the spec at `<spec-path>` by following `REVIEW.md` in the `spec-review` skill's folder. Return its verdict block and nothing else."
 

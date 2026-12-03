@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\" && npx -y --allow-git=root \"github:lordalisat/software-factory#v$(sed -n 's/^factory: *//p' factory.yaml)\" doctor --session-start",
+            "command": "cd \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)\" && pin=$(sed -n 's/^factory: *//p' factory.yaml | tr -d \"\\\"' \\r\") && case \"$pin\" in *.*) pin=\"v$pin\" ;; esac && npx -y --allow-git=root \"github:lordalisat/software-factory#$pin\" doctor --session-start || echo \"{\\\"systemMessage\\\":\\\"factory doctor didn't run: npx github:lordalisat/software-factory#$pin failed, so nothing checked this project at session start\\\"}\"",
             "statusMessage": "factory doctor"
           }
         ]

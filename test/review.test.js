@@ -331,3 +331,32 @@ test('specLine reads the path from a Spec: line, with or without backticks', () 
   assert.equal(specLine('The Spec: is missing'), undefined);
   assert.equal(specLine(null), undefined);
 });
+
+test("experience-review makes a seed missing a state this diff adds a hard finding; other seed gaps stay gaps", () => {
+  const report = experienceBrief.slice(experienceBrief.indexOf('## Report'));
+  const hard = report.split('\n').find((line) => line.startsWith('- **Hard findings**'));
+  const gaps = report.split('\n').find((line) => line.startsWith('- **Gaps**'));
+
+  assert.match(hard, /seed.*state this diff adds/);
+  assert.match(gaps, /other states the seed lacks/);
+  assert.match(readFileSync(new URL('../skills/experience-review/SKILL.md', import.meta.url), 'utf8'), /seed.*state the diff adds.*hard finding/);
+});
+
+test("experience-review seeds each state the touched screens need by name, empty included, and opens the app at serve's url: line, signing in with its login: line", () => {
+  const read = experienceBrief.slice(experienceBrief.indexOf('## Read'), experienceBrief.indexOf('## Walk'));
+  assert.match(read, /`run\.seed <state>`/);
+  assert.match(read, /`empty`/);
+  assert.match(read, /with no argument[^\n]*lists/);
+  assert.match(read, /`url:`/);
+  assert.match(read, /`login:`/);
+  assert.match(readFileSync(new URL('../skills/experience-review/SKILL.md', import.meta.url), 'utf8'), /`empty` included/);
+});
+
+test('experience-review checks a browser it can drive is available before it starts, and says how to get one when not', () => {
+  const skill = readFileSync(new URL('../skills/experience-review/SKILL.md', import.meta.url), 'utf8');
+  for (const text of [skill, experienceBrief]) {
+    assert.match(text, /browser you can drive/);
+    assert.match(text, /agent-browser/);
+    assert.match(text, /npm i -g agent-browser && agent-browser install/);
+  }
+});

@@ -33,11 +33,13 @@ test('a branch behind its base gets the base merged in, never rebased', () => {
   assert.match(body, /Never rebase/);
 });
 
-test('each fix reruns the before-PR checkpoint as build does, then updates the evidence through open-pr', () => {
+test('each fix goes through implement-and-review, then the push updates the evidence through open-pr', () => {
   const body = text();
-  assert.match(body, /step 5 of the `build` skill/);
+  assert.match(body, /Run the `implement-and-review` skill with the spec's path and the list of fixes/);
+  assert.doesNotMatch(body, /step 5 of the `build` skill/);
   assert.match(body, /`factory before-pr show`/);
   assert.ok(commands().some((c) => c.includes('open.js --edit <PR> --results')));
+  assert.ok(body.indexOf('implement-and-review` skill with') < body.indexOf('git push origin HEAD'));
   assert.ok(body.indexOf('git push origin HEAD') < body.indexOf('open.js --edit'));
 });
 
@@ -63,11 +65,20 @@ test('one PR and no loop makes one pass and exits; it stops on merge, close or i
   assert.match(body, /babysit: #<PR> <open \| merged \| closed \| idle>/);
 });
 
+test('when its PR is merged, it runs the after-merge sweep before it reports', () => {
+  assert.match(text(), /merged[^\n]*run `factory clean-up`/);
+});
+
+test("code changes go through implement-and-review, which runs the pack's implement role, as build's do", () => {
+  const body = text();
+  assert.match(body, /Fix the cause, not the check/);
+  assert.doesNotMatch(body, /\*\*Concrete changes\*\*: make each one/);
+  assert.doesNotMatch(body, /Run the implement role/);
+});
+
 test('it refuses while a skill it uses is shadowed (A4)', () => {
   const line = text().split('\n').find((l) => l.includes('`factory find-shadowed'));
-  for (const skill of ['babysit', 'open-pr', 'code-review', 'upstream-code-review', 'experience-review', 'security-review', 'clean-up']) {
-    assert.ok(line.includes(skill), skill);
-  }
+  for (const skill of ['babysit', 'implement-and-review', 'open-pr']) assert.ok(line.includes(skill), skill);
 });
 
 // pr.js and open.js --edit, against a stubbed gh.

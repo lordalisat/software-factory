@@ -17,6 +17,7 @@ test('a conforming project passes every rule, one result per rule', () => {
       ['pack roles', 'pass'],
       ['pack setup', 'pass'],
       ['CI workflow', 'pass'],
+      ['agent files', 'pass'],
       ['accepted exceptions', 'pass'],
       ['shadowing', 'pass'],
     ],
@@ -46,7 +47,7 @@ test('a manifest key with the wrong type fails, naming the key and the type it n
     {
       key: 'factory',
       message: 'factory is a number, not a string',
-      fix: "set factory to a string in factory.yaml, in quotes so YAML doesn't read it as a number: the release this project pins, such as 0.1.0",
+      fix: "set factory to a string in factory.yaml, in quotes so YAML doesn't read it as a number: the release this project pins, such as 0.1.0, or a commit of the factory to try before its release",
     },
   ]);
 });
@@ -134,10 +135,16 @@ test('a factory version that is not semver fails, naming the shape it needs', ()
   assert.deepEqual(result.problems, [
     {
       key: 'factory',
-      message: 'factory is latest, not a version like 1.2.3',
-      fix: 'set factory to a version like 1.2.3 in factory.yaml: the release this project pins, such as 0.1.0',
+      message: 'factory is latest, not a version like 1.2.3 or a full commit sha',
+      fix: 'set factory to a version like 1.2.3 or a full commit sha in factory.yaml: the release this project pins, such as 0.1.0, or a commit of the factory to try before its release',
     },
   ]);
+});
+
+test('a factory pin may be a full commit sha of the factory, but not a short one', () => {
+  const sha = '0123456789abcdef0123456789abcdef01234567';
+  assert.equal(schemaResult(project(validManifest.replace('factory: 0.1.0', `factory: ${sha}`))).status, 'pass');
+  assert.equal(schemaResult(project(validManifest.replace('factory: 0.1.0', 'factory: 0123456'))).status, 'fail');
 });
 
 test('a key the manifest does not know fails, listing the keys it could be', () => {
@@ -205,12 +212,12 @@ test('a project with a UI needs serve and serve-stop, naming the UI as why', () 
     {
       key: 'run.serve',
       message: 'run.serve is missing, and run.ui names widths to review the UI at',
-      fix: 'add run.serve to factory.yaml, or set run.ui to [] when the project has no UI: the command that serves the app or service on a throwaway database',
+      fix: 'add run.serve to factory.yaml, or set run.ui to [] when the project has no UI: the command that serves the app or service on a throwaway database with no data, printing a `url: <its URL>` line and, when it has sign-in, a `login: <how to sign in>` line, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it',
     },
     {
       key: 'run.serve-stop',
       message: 'run.serve-stop is missing, and run.ui names widths to review the UI at',
-      fix: 'add run.serve-stop to factory.yaml, or set run.ui to [] when the project has no UI: the command that stops what serve started',
+      fix: 'add run.serve-stop to factory.yaml, or set run.ui to [] when the project has no UI: the command that stops what serve started from the checkout it runs in, and nothing else, exiting 0 when nothing is serving',
     },
   ]);
 });
@@ -223,7 +230,7 @@ test('serve without serve-stop fails, since what serve starts must be stoppable'
     {
       key: 'run.serve-stop',
       message: 'run.serve-stop is missing, and run.serve names a command that serves the app',
-      fix: 'add run.serve-stop to factory.yaml, or remove run.serve: the command that stops what serve started',
+      fix: 'add run.serve-stop to factory.yaml, or remove run.serve: the command that stops what serve started from the checkout it runs in, and nothing else, exiting 0 when nothing is serving',
     },
   ]);
 });

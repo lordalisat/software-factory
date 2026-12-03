@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { doctor } from '../src/doctor.js';
-import { roleProblems, setupStep } from '../src/packs.js';
+import { questionProblems, roleProblems, setupStep } from '../src/packs.js';
 import { loadRelease, thisRelease } from '../src/release.js';
 import { validate } from '../src/manifest.js';
 import { project } from './fixtures.js';
@@ -33,10 +33,76 @@ test("every pack's roles name a skill the release pins or the pack owns, for tha
   for (const [name, pack] of Object.entries(thisRelease().packs)) assert.deepEqual(roleProblems(pack), [], name);
 });
 
+test("every pack's setup questions are well formed, and the Pocock pack asks for its tracker and its domain docs' shape", () => {
+  for (const [name, pack] of Object.entries(thisRelease().packs)) assert.deepEqual(questionProblems(pack), [], name);
+  assert.deepEqual(pocock.questions.map(({ flag, choices, default: fallback }) => ({ flag, choices, fallback })), [
+    { flag: 'tracker', choices: ['markdown', 'github'], fallback: 'markdown' },
+    { flag: 'domain', choices: ['single', 'multi'], fallback: 'single' },
+  ]);
+});
+
+test('malformed setup questions fail the doctor, each naming what is wrong', () => {
+  const release = releaseWith({
+    ...stripped(),
+    questions: [
+      { flag: 'tracker', about: 'where issues live', choices: ['markdown', 'github'], default: 'jira' },
+      { flag: '--Size', about: 'how big', choices: ['s'], default: 's' },
+      { flag: 'tracker', choices: [], default: 'x' },
+      'colour',
+    ],
+  }, { 'setup.sh': '#!/bin/sh\n', 'check.sh': '#!/bin/sh\n' });
+  const result = doctor(project(), { release }).find((r) => r.rule === 'pack roles');
+
+  assert.equal(result.status, 'fail');
+  assert.deepEqual(
+    result.problems.filter((p) => p.key === 'pocock pack: questions').map((p) => p.message),
+    [
+      "the pocock pack's tracker question defaults to jira, which isn't one of its choices",
+      "the pocock pack's question 2 has flag --Size, which isn't a flag name: lowercase letters, digits and dashes",
+      "the pocock pack's tracker question has no about, the line that says what it asks",
+      "the pocock pack's tracker question has no choices",
+      "the pocock pack's tracker question defaults to x, which isn't one of its choices",
+      "the pocock pack asks for --tracker twice",
+      "the pocock pack's question 4 isn't a map of flag, about, choices and default",
+    ],
+  );
+  assert.match(result.problems[0].fix, /pocock pack template/);
+});
+
 test('the Pocock pack fills next batch with batch, implement with implement, and close, with no spec check', () => {
   const { roles, owned } = pocock;
   assert.deepEqual(roles, { 'next-batch': 'batch', implement: 'implement', close: 'close-batch' });
   assert.ok(owned.includes('batch') && owned.includes('close-batch'));
+});
+
+test("the Pocock pack's implement carries the upstream implement's steps, leaving the review to the before-PR checkpoint (ADR 0001)", () => {
+  const { pins, owned } = pocock;
+  assert.ok(owned.includes('implement'));
+  assert.ok(!pins.some((pin) => pin.skill === 'implement' || pin.name === 'implement'), 'upstream implement is no longer pinned');
+
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  const front = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
+  assert.match(front, /^name: implement$/m);
+  assert.doesNotMatch(text, /upstream-implement/);
+  assert.match(text, /mattpocock\/skills/);
+  for (const step of ['state its title', '`tdd`', '`run.test-one`', 'Commit the work']) assert.ok(text.includes(step), step);
+  assert.match(text, /Don't run `code-review`/);
+  assert.match(text, /before-PR checkpoint/);
+});
+
+test("the Pocock pack's implement looks at each touched screen at each run.ui width before handing off, and fixes what's visibly broken", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  const look = text.slice(text.indexOf('## 3. Look at the screens'), text.indexOf('## 4. Report'));
+
+  for (const part of ['`run.ui`', '`run.serve`', '`run.serve-stop`', 'a browser you can drive', 'visibly broken']) assert.ok(look.includes(part), part);
+  assert.match(look, /no report/i);
+  assert.match(text, /## 4\. Report[\s\S]*screens you looked at/);
+});
+
+test("the Pocock pack's implement adds a state a screen can show to run.seed in the same batch", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+
+  assert.match(text, /`run\.seed`[^\n]*state a screen can show[^\n]*same batch/);
 });
 
 /**
@@ -45,7 +111,7 @@ test('the Pocock pack fills next batch with batch, implement with implement, and
  */
 function releaseWith(template, files = {}, name = 'pocock') {
   const root = mkdtempSync(join(tmpdir(), 'release-'));
-  for (const shared of ['package.json', 'pins.yaml', 'skills', 'templates']) symlinkSync(join(repo, shared), join(root, shared));
+  for (const shared of ['package.json', 'pins.yaml', 'skills', 'templates', 'adapters']) symlinkSync(join(repo, shared), join(root, shared));
   const dir = join(root, 'packs', name);
   mkdirSync(join(dir, 'skills', 'own'), { recursive: true });
   writeFileSync(join(dir, 'skills', 'own', 'SKILL.md'), '---\nname: own\n---\n');
@@ -53,6 +119,14 @@ function releaseWith(template, files = {}, name = 'pocock') {
   for (const [path, body] of Object.entries(files)) writeFileSync(join(dir, path), body, { mode: 0o755 });
   return loadRelease(root);
 }
+
+/** The Pocock pack's template, with its pins and roles only, and the fixture's setup commands. */
+const stripped = () => ({
+  pins: pocock.pins.map(({ name, source, commit }) => ({ name, source, commit })),
+  roles: pocock.roles,
+  setup: 'setup.sh',
+  'setup-check': 'check.sh',
+});
 
 const fixturePack = (roles, files, name) =>
   releaseWith(
@@ -81,6 +155,31 @@ test("a role naming a skill the release doesn't pin or the pack doesn't own, for
   assert.match(result.problems[0].fix, /pocock pack template/);
 });
 
+test('a role whose skill only a person may start fails the doctor: an owned one by its front matter, a pin by its userOnly flag', () => {
+  const root = mkdtempSync(join(tmpdir(), 'release-'));
+  for (const shared of ['package.json', 'pins.yaml', 'skills', 'templates', 'adapters']) symlinkSync(join(repo, shared), join(root, shared));
+  const dir = join(root, 'packs', 'pocock');
+  for (const [name, front] of [['own', ''], ['manual', 'disable-model-invocation: true\n']]) {
+    mkdirSync(join(dir, 'skills', name), { recursive: true });
+    writeFileSync(join(dir, 'skills', name, 'SKILL.md'), `---\nname: ${name}\n${front}---\n`);
+  }
+  const pins = [{ name: 'gated', source: 'a/b', commit: 'c'.repeat(40), userOnly: true }];
+  writeFileSync(join(dir, 'pack.yaml'), stringify({ pins, roles: { 'next-batch': 'own', implement: 'manual', close: 'gated' } }));
+  const problems = roleProblems(loadRelease(root).packs.pocock);
+
+  assert.deepEqual(problems.map((p) => p.message), [
+    "the pocock pack's implement role names manual, which only a person may start (disable-model-invocation), so no agent can run it",
+    "the pocock pack's close role names gated, which only a person may start (disable-model-invocation), so no agent can run it",
+  ]);
+});
+
+test('the pins mark each upstream skill only a person may start, and no pack role or override wraps one', () => {
+  const pins = thisRelease().pins;
+  const userOnly = pins.filter((pin) => pin.userOnly).map((pin) => pin.name).sort();
+  assert.deepEqual(userOnly, ['grill-with-docs', 'to-questionnaire', 'to-spec', 'to-tickets', 'triage', 'wayfinder']);
+  assert.ok(!pins.some((pin) => pin.skill && pin.userOnly), 'an override wraps a user-only skill');
+});
+
 test("the manifest's pack is checked against the release it's validated for, not only the one this code ships", () => {
   const release = fixturePack(pocock.roles, {}, 'other');
   const pack = (problems) => problems.filter((p) => p.key === 'pack').map((p) => p.message);
@@ -90,7 +189,7 @@ test("the manifest's pack is checked against the release it's validated for, not
 });
 
 test('a pack template missing a required role, or naming an unknown one, fails', () => {
-  const problems = roleProblems(fixturePack({ implement: 'implement', 'clean-up': 'own' }).packs.pocock);
+  const problems = roleProblems(fixturePack({ implement: 'own', 'clean-up': 'own' }).packs.pocock);
 
   assert.deepEqual(
     problems.map((p) => p.message),
@@ -126,13 +225,36 @@ test('a project missing the Pocock tracker docs fails the pack setup rule; after
   assert.equal(before.status, 'fail');
   assert.deepEqual(
     before.problems.map((p) => p.message),
-    ['docs/agents/issue-tracker.md is missing', 'docs/agents/triage-labels.md is missing'],
+    ['docs/agents/issue-tracker.md is missing', 'docs/agents/triage-labels.md is missing', 'docs/agents/domain.md is missing'],
   );
   assert.match(before.problems[0].fix, /setup step/);
 
   setupStep(pocock, dir);
   assert.equal(doctor(dir).find((r) => r.rule === 'pack setup').status, 'pass');
   assert.match(readFileSync(join(dir, 'docs/agents/issue-tracker.md'), 'utf8'), /## Wayfinding operations/);
+});
+
+test('the Pocock setup step writes a single-context domain doc by default, a multi-context one on request, and keeps one the project has', () => {
+  const single = project();
+  const doc = readFileSync(join(single, 'docs/agents/domain.md'), 'utf8');
+  assert.match(doc, /# Domain docs/);
+  assert.match(doc, /`GLOSSARY\.md`/);
+  assert.match(doc, /`docs\/adr\/`/);
+  assert.match(doc, /## Flag ADR conflicts/);
+
+  const multi = project();
+  rmSync(join(multi, 'docs/agents/domain.md'));
+  setupStep(pocock, multi, ['--domain', 'multi']);
+  assert.match(readFileSync(join(multi, 'docs/agents/domain.md'), 'utf8'), /more than one context/);
+  assert.notEqual(readFileSync(join(multi, 'docs/agents/domain.md'), 'utf8'), doc);
+
+  writeFileSync(join(multi, 'docs/agents/domain.md'), 'ours');
+  setupStep(pocock, multi);
+  assert.equal(readFileSync(join(multi, 'docs/agents/domain.md'), 'utf8'), 'ours');
+});
+
+test('the Pocock setup step refuses a domain shape it has no doc for', () => {
+  assert.throws(() => setupStep(pocock, project(), ['--domain', 'triple']));
 });
 
 test('the Pocock setup step writes the GitHub tracker on request, and never overwrites a doc', () => {
@@ -147,7 +269,7 @@ test('the Pocock setup step writes the GitHub tracker on request, and never over
   assert.match(readFileSync(join(dir, 'docs/agents/issue-tracker.md'), 'utf8'), /# Issue tracker: GitHub/);
 });
 
-test("the Pocock setup step points AGENTS.md at the tracker and triage label docs, once", () => {
+test("the Pocock setup step points AGENTS.md at the tracker, triage label and domain docs, once", () => {
   const dir = project();
   writeFileSync(join(dir, 'AGENTS.md'), '# Agents\n\nOurs.\n');
   setupStep(pocock, dir);
@@ -155,7 +277,20 @@ test("the Pocock setup step points AGENTS.md at the tracker and triage label doc
 
   assert.equal(
     readFileSync(join(dir, 'AGENTS.md'), 'utf8'),
-    '# Agents\n\nOurs.\n\n## Agent skills\n\n- **Issue tracker**: see `docs/agents/issue-tracker.md`.\n- **Triage labels**: see `docs/agents/triage-labels.md`.\n',
+    '# Agents\n\nOurs.\n\n## Agent skills\n\n- **Issue tracker**: see `docs/agents/issue-tracker.md`.\n- **Triage labels**: see `docs/agents/triage-labels.md`.\n- **Domain docs**: see `docs/agents/domain.md`.\n',
+  );
+});
+
+test('the Pocock setup step adds the domain docs pointer to an Agent skills section that lacks it, at its end, once', () => {
+  const dir = project();
+  const before = '# Agents\n\n## Agent skills\n\n### Issue tracker\n\nSee `docs/agents/issue-tracker.md`.\n\n### Triage labels\n\nSee `docs/agents/triage-labels.md`.\n\n## Other\n\nOurs.\n';
+  writeFileSync(join(dir, 'AGENTS.md'), before);
+  setupStep(pocock, dir);
+  setupStep(pocock, dir);
+
+  assert.equal(
+    readFileSync(join(dir, 'AGENTS.md'), 'utf8'),
+    before.replace('\n\n## Other', '\n\n- **Domain docs**: see `docs/agents/domain.md`.\n\n## Other'),
   );
 });
 
@@ -175,6 +310,18 @@ const close = (dir, ...batch) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
+test("close ticks each resolved markdown ticket's acceptance checkboxes, leaving other text alone", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'close-'));
+  writeFileSync(join(dir, '01-a.md'), '# 01: A\n\nStatus: ready-for-agent\n\n## Acceptance criteria\n\n- [ ] one\n  - [ ] nested\n- [x] two\n* [ ] three\n\nNot a box: - [ ] inline.\n');
+
+  close(dir, '01-a.md');
+
+  assert.equal(
+    readFileSync(join(dir, '01-a.md'), 'utf8'),
+    '# 01: A\n\nStatus: resolved\n\n## Acceptance criteria\n\n- [x] one\n  - [x] nested\n- [x] two\n* [x] three\n\nNot a box: - [ ] inline.\n',
+  );
+});
+
 test("close marks the batch's markdown tickets resolved and returns their paths", () => {
   const dir = mkdtempSync(join(tmpdir(), 'close-'));
   mkdirSync(join(dir, 'issues'));
@@ -185,7 +332,7 @@ test("close marks the batch's markdown tickets resolved and returns their paths"
   const out = close(dir, 'issues/01-a.md', 'issues/02-b.md', 'issues/03-c.md');
 
   assert.equal(out, 'issues/01-a.md\nissues/02-b.md\nissues/03-c.md\n');
-  assert.equal(readFileSync(join(dir, 'issues/01-a.md'), 'utf8'), '# 01: A\n\n**Status:** resolved\n\n- [ ] a\n');
+  assert.equal(readFileSync(join(dir, 'issues/01-a.md'), 'utf8'), '# 01: A\n\n**Status:** resolved\n\n- [x] a\n');
   assert.equal(readFileSync(join(dir, 'issues/02-b.md'), 'utf8'), '# 02: B\n\nStatus: resolved\n');
   assert.equal(readFileSync(join(dir, 'issues/03-c.md'), 'utf8'), '# 03: C\n\nStatus: resolved\n\nNo status yet.\n');
 });
@@ -258,4 +405,17 @@ test("batch's frontier refuses a spec with no issues folder", () => {
   const run = frontier(dir, 'nowhere/spec.md');
   assert.equal(run.status, 1);
   assert.match(run.stderr, /no tickets at nowhere\/issues/);
+});
+
+test("the Pocock pack's implement adds a new state as a named seed state, and opens the app at serve's url: line with its login: line", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  assert.match(text, /named state `run\.seed` loads/);
+  assert.match(text, /`url:`/);
+  assert.match(text, /`login:`/);
+});
+
+test("the Pocock pack's implement checks for a browser it can drive before its look, and says how to get one", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  const look = text.slice(text.indexOf('## 3. Look at the screens'), text.indexOf('## 4. Report'));
+  assert.match(look, /npm i -g agent-browser && agent-browser install/);
 });

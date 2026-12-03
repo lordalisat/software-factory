@@ -3,10 +3,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { gitIn } from './git.js';
 import { programOf, whyNotRunnable } from './commands.js';
-import { roleProblems, setupProblems } from './packs.js';
-import { thisRelease } from './release.js';
+import { questionProblems, roleProblems, setupProblems } from './packs.js';
+import { AGENT_FILES, atCommit, COMMIT, refOf, thisRelease } from './release.js';
 import { shadowingProblems } from './shadowing.js';
-import { hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock } from './skills.js';
+import { clashProblems, hashProblems, installedIn, lockProblems, mirrorProblems, needsMirror, pinsFor, readLock, sharedSkills } from './skills.js';
 import { COMMAND_KEYS, MANIFEST as FILE, about, readManifest, sectionValid, validate } from './manifest.js';
 
 const EXCEPTIONS = 'accepted exceptions';
@@ -33,7 +33,9 @@ export function doctorCommand(args, { cwd, env, out, git, release }) {
     for (const line of lines) out(`${line}\n`);
     return failed ? 1 : 0;
   }
-  const report = lines.filter((line) => line.startsWith(MARKS.fail) || line.startsWith(MARKS.warn)).join('\n');
+  const pin = readManifest(cwd).manifest?.factory;
+  const fromCommit = COMMIT.test(pin) ? [`${MARKS.warn} pin: ${FILE} pins commit ${pin}, so this session runs the factory from a commit, not a release`] : [];
+  const report = [...lines.filter((line) => line.startsWith(MARKS.fail) || line.startsWith(MARKS.warn)), ...fromCommit].join('\n');
   if (report) {
     const summary = failed ? 'this project fails a conformance rule, so CI will too' : 'warnings';
     const output = {
@@ -50,11 +52,13 @@ export function doctorCommand(args, { cwd, env, out, git, release }) {
  * each `{ rule, status: 'pass' | 'fail' | 'warn' | 'skip' | 'excused', problems }`.
  * A warning never fails the doctor. `home` is the home folder that holds the personal skills folders,
  * `release` is the release to verify against (release.js), and `git(args)` returns git's stdout in `dir`.
+ * A manifest that pins a commit runs the doctor from that commit, so the release's ref is that commit.
  */
 export function doctor(dir, { home = homedir(), release = thisRelease(), git = gitIn(dir) } = {}) {
   const { manifest, problem } = readManifest(dir);
   if (problem) return [result('manifest', [problem]), skip('manifest schema'), ...RULES.map(({ rule }) => skip(rule))];
 
+  if (COMMIT.test(manifest?.factory)) release = atCommit(release, manifest.factory);
   const schemaProblems = validate(manifest, release);
   const valid = (section) => sectionValid(schemaProblems, section);
   const excused = new Map(valid('exceptions') ? (manifest.exceptions ?? []).map((e) => [e.rule, e.reason]) : []);
@@ -63,7 +67,7 @@ export function doctor(dir, { home = homedir(), release = thisRelease(), git = g
     result('manifest schema', schemaProblems),
     ...RULES.map(({ rule, needs, warns, problems }) => {
       if (excused.has(rule) && EXCUSABLE.includes(rule)) return { rule, status: 'excused', reason: excused.get(rule), problems: [] };
-      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, release, git }), warns) : skip(rule);
+      return !needs || valid(needs) ? result(rule, problems(manifest?.[needs], dir, { home, release, git, manifest }), warns) : skip(rule);
     }),
   ];
 }
@@ -77,7 +81,10 @@ const RULES = [
   {
     rule: 'skills lock',
     needs: 'pack',
-    problems: (pack, dir, { release }) => withLock(dir, (skills) => lockProblems(skills, pinsFor(pack, release))),
+    problems: (pack, dir, { release, git }) => {
+      const pins = pinsFor(pack, release);
+      return [...withLock(dir, (skills) => lockProblems(skills, pins)), ...clashProblems(git, pins, dir)];
+    },
   },
   {
     rule: 'installed skills',
@@ -87,12 +94,21 @@ const RULES = [
   {
     rule: 'skills mirror',
     needs: 'agents',
-    problems: (agents, dir) =>
-      needsMirror(agents) ? withLock(dir, (skills) => mirrorProblems(Object.keys(skills), dir), []) : [],
+    problems: (agents, dir) => {
+      if (!agents.includes('claude-code')) return [];
+      // With Claude Code alone, the pins install into .claude/skills itself; .agents/skills holds the project's own.
+      const locked = needsMirror(agents) ? withLock(dir, (skills) => Object.keys(skills), []) : [];
+      return mirrorProblems([...locked, ...sharedSkills(dir)], dir, locked);
+    },
   },
-  { rule: 'pack roles', needs: 'pack', problems: (pack, _, { release }) => roleProblems(release.packs[pack]) },
+  {
+    rule: 'pack roles',
+    needs: 'pack',
+    problems: (pack, _, { release }) => [...roleProblems(release.packs[pack]), ...questionProblems(release.packs[pack])],
+  },
   { rule: 'pack setup', needs: 'pack', problems: (pack, dir, { release }) => setupProblems(release.packs[pack], dir) },
   { rule: 'CI workflow', needs: 'factory', problems: (version, dir, { release }) => workflowProblems(version, dir, release) },
+  { rule: 'agent files', needs: 'agents', problems: (agents, dir, { release, manifest }) => agentFileProblems(agents, dir, release, manifest.factory) },
   { rule: EXCEPTIONS, needs: 'exceptions', problems: (exceptions = [], dir, { git }) => acceptedExceptions(exceptions, dir, git) },
   {
     rule: 'shadowing',
@@ -113,6 +129,7 @@ const EXCUSABLE = RULES.filter(({ rule, warns }) => rule !== EXCEPTIONS && !warn
 /**
  * Problems with the accepted exceptions: each must name a rule that can be excused,
  * and none may be new compared with the default branch, so the list only shrinks.
+ * A default branch with no manifest yet, as when adopting the factory, takes the PR's list as the starting one.
  */
 function acceptedExceptions(exceptions, dir, git) {
   const unknown = exceptions.flatMap(({ rule }, i) =>
@@ -144,8 +161,8 @@ function acceptedExceptions(exceptions, dir, git) {
 
 /**
  * The rules the default branch's manifest excuses, with the branch's ref,
- * or null when there's no default branch to compare with (not a git repo, or no remote).
- * A default branch without a readable manifest excuses nothing.
+ * or null when there's nothing to compare with: not a git repo, no remote, or no manifest on the default branch yet.
+ * A default branch whose manifest isn't YAML excuses nothing.
  */
 function defaultBranchExceptions(dir, git) {
   const ref = ['refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master'].find((r) => {
@@ -157,7 +174,9 @@ function defaultBranchExceptions(dir, git) {
     }
   });
   if (!ref) return null;
-  const exceptions = readManifest(dir, { at: ref, git }).manifest?.exceptions;
+  const { manifest, missing } = readManifest(dir, { at: ref, git });
+  if (missing) return null;
+  const exceptions = manifest?.exceptions;
   return { ref: ref.replace('refs/remotes/', ''), rules: Array.isArray(exceptions) ? exceptions.map((e) => e?.rule) : [] };
 }
 
@@ -166,7 +185,7 @@ function defaultBranchExceptions(dir, git) {
  * The doctor runs at the release the manifest pins, so the templates it ships are the pinned release's.
  */
 function workflowProblems(version, dir, release) {
-  const at = `the factory at v${version}`;
+  const at = `the factory at ${refOf(version)}`;
   return Object.entries(release.workflows).flatMap(([path, { template, text }]) => {
     let copy;
     try {
@@ -184,6 +203,33 @@ function workflowProblems(version, dir, release) {
       },
     ];
   });
+}
+
+/**
+ * Problems with the files the listed `agents`' adapters copy whole (AGENT_FILES), such as Claude Code's reviewer agent:
+ * each must be the release's, byte for byte, like the CI workflows.
+ */
+function agentFileProblems(agents, dir, release, version) {
+  const at = `the factory at ${refOf(String(version))}`;
+  return agents
+    .flatMap((agent) => Object.entries(AGENT_FILES[agent] ?? {}))
+    .flatMap(([path, source]) => {
+      let copy;
+      try {
+        copy = readFileSync(join(dir, path), 'utf8');
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return [{ key: path, message: `${path} is missing`, fix: `run factory upgrade, which writes it, or copy ${source} from ${at}` }];
+      }
+      if (copy === readFileSync(join(release.root, source), 'utf8')) return [];
+      return [
+        {
+          key: path,
+          message: `${path} differs from the factory's ${source}`,
+          fix: `replace ${path} with ${source} from ${at}, and don't edit the copy; give a reviewer of the project's own another name`,
+        },
+      ];
+    });
 }
 
 /** Problems with the run contract's commands: each must exist and be executable. It runs none of them. */

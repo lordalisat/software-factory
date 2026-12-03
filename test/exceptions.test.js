@@ -41,7 +41,7 @@ test('an exception naming no rule a project can be excused from fails', () => {
   assert.deepEqual(result.problems[0], {
     key: 'exceptions[0].rule',
     message: 'exceptions[0].rule is accepted exceptions, not a rule a project can be excused from',
-    fix: 'set exceptions[0].rule in factory.yaml to one of run contract, skills lock, installed skills, skills mirror, pack roles, pack setup, CI workflow, or remove the exception',
+    fix: 'set exceptions[0].rule in factory.yaml to one of run contract, skills lock, installed skills, skills mirror, pack roles, pack setup, CI workflow, agent files, or remove the exception',
   });
 });
 
@@ -87,12 +87,17 @@ test('keeping an exception the default branch has passes', () => {
   assert.equal(result.status, 'pass');
 });
 
-test("a default branch without a manifest, or with broken YAML, excuses nothing", () => {
-  for (const base of [null, 'exceptions: [unclosed\n']) {
-    const result = exceptionsIn(repo(base, excusingRunContract));
-    assert.equal(result.status, 'fail');
-    assert.match(result.problems[0].message, /origin\/main doesn't; the list can only shrink/);
-  }
+test("a default branch with broken YAML excuses nothing", () => {
+  const result = exceptionsIn(repo('exceptions: [unclosed\n', excusingRunContract));
+
+  assert.equal(result.status, 'fail');
+  assert.match(result.problems[0].message, /origin\/main doesn't; the list can only shrink/);
+});
+
+test("a default branch without a manifest, as when adopting the factory, takes the PR's exceptions as the starting list", () => {
+  const result = exceptionsIn(repo(null, excusingRunContract));
+
+  assert.equal(result.status, 'pass');
 });
 
 test('outside a git repo there is no default branch to compare with, so the exceptions pass', () => {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { doctor as runDoctor } from '../src/doctor.js';
 import { folderHash, lockEntry, pinsFor } from '../src/skills.js';
 import { setupStep } from '../src/packs.js';
-import { thisRelease, WORKFLOWS } from '../src/release.js';
+import { AGENT_FILES, thisRelease, WORKFLOWS } from '../src/release.js';
 import { beforePr } from '../src/before-pr.js';
 import { dirname, join } from 'node:path';
 
@@ -39,6 +39,10 @@ export function project(manifest = validManifest, scripts = {}) {
   setupStep(thisRelease().packs.pocock, dir);
   mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
   for (const [path, template] of Object.entries(WORKFLOWS)) copyFileSync(new URL(`../${template}`, import.meta.url), join(dir, path));
+  for (const [path, source] of Object.entries(AGENT_FILES['claude-code'])) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    copyFileSync(new URL(`../${source}`, import.meta.url), join(dir, path));
+  }
   for (const [path, body] of Object.entries({ ...validScripts, ...scripts })) {
     if (body === null) continue;
     mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -100,7 +104,7 @@ export const repo = (commits, { dirty = false, diff = '', top = mkdtempSync(join
 export function shownResults({ head, verdict = 'pass', spec = 'docs/specs/search.md' }) {
   const r = repo([[head, ['src/app.js']]]);
   const file = join(mkdtempSync(join(tmpdir(), 'factory-results-')), 'results.md');
-  const sections = ['Check', 'Standards', 'Spec', 'Experience', 'Security'].map((s) => `## ${s}\n${s === 'Security' ? 'security: pass' : 'No findings.'}\n`);
+  const sections = ['Check', 'Environment', 'Standards', 'Spec', 'Experience', 'Security'].map((s) => `## ${s}\n${s === 'Security' ? 'security: pass' : 'No findings.'}\n`);
   const impact = '## Impact\nimpact: low\nA small change to one handler.\n';
   writeFileSync(file, [`before-pr: ${verdict}`, `spec: ${spec}`, '', ...sections, impact].join('\n'));
   let out = '';
@@ -115,13 +119,14 @@ export function shownResults({ head, verdict = 'pass', spec = 'docs/specs/search
  * A fake skills CLI, as `run(program, args, { cwd })` calls it, for the Pocock pack of `release`: `skills add`
  * writes each skill's lock entry, installs it under .agents/skills, and links it into .claude/skills only when
  * that folder already exists, as the real one does; `skills remove` takes each named skill out of the lock and
- * both folders. It records each call, with whether .claude existed then.
+ * both folders. It records each call, with whether .claude existed then, the environment it added, and whether
+ * its TMPDIR existed then.
  */
 export function skillsCli({ status = 0, release = thisRelease() } = {}) {
   const pins = Object.fromEntries(pinsFor('pocock', release).map((pin) => [pin.name, pin]));
   const calls = [];
-  const run = (program, args, { cwd }) => {
-    calls.push({ program, args, claudeFolder: existsSync(join(cwd, '.claude')) });
+  const run = (program, args, { cwd, env = {} }) => {
+    calls.push({ program, args, claudeFolder: existsSync(join(cwd, '.claude')), env, tmpExists: Boolean(env.TMPDIR && existsSync(env.TMPDIR)) });
     if (status) return { status };
     const command = args[2];
     assert.ok(program === 'npx' && ['add', 'remove'].includes(command), `unexpected ${program} ${args.join(' ')}`);
@@ -143,7 +148,9 @@ export function skillsCli({ status = 0, release = thisRelease() } = {}) {
         mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, 'SKILL.md'), `---\nname: ${pin.name}\n---\n`);
       }
-      lock.skills[pin.name] = { ...lockEntry(pin), computedHash: folderHash(folder) };
+      // An owned skill is locked at the ref it was added from, as `source@ref`.
+      const ref = pin.ref && args[3].split('@')[1];
+      lock.skills[pin.name] = { ...lockEntry(pin), ...(ref && { ref }), computedHash: folderHash(folder) };
       if (existsSync(join(cwd, '.claude')) && !existsSync(join(cwd, '.claude', 'skills', pin.name))) {
         mkdirSync(join(cwd, '.claude', 'skills'), { recursive: true });
         symlinkSync(join('..', '..', '.agents', 'skills', pin.name), join(cwd, '.claude', 'skills', pin.name));

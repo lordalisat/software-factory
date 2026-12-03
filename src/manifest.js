@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { thisRelease } from './release.js';
+import { COMMIT, thisRelease } from './release.js';
 import { AGENT_NAMES as AGENTS } from './headless.js';
 
 export const MANIFEST = 'factory.yaml';
@@ -23,15 +23,17 @@ export const VERSION = /^\d+\.\d+\.\d+(-rc\.\d+)?$/;
 
 /** The manifest's schema, for a release whose packs are `packs`. */
 const schemaFor = (packs) => object('the manifest', {
-  factory: shaped(string('the release this project pins, such as 0.1.0'), 'a version like 1.2.3', (v) =>
-    VERSION.test(v),
+  factory: shaped(
+    string('the release this project pins, such as 0.1.0, or a commit of the factory to try before its release'),
+    'a version like 1.2.3 or a full commit sha',
+    (v) => VERSION.test(v) || COMMIT.test(v),
   ),
   pack: oneOf('the pack this project writes its specs with', packs),
   run: object('the run contract: one command per role', {
     check: command('the command that runs everything a PR must pass, as CI runs it'),
-    serve: optional(command('the command that serves the app or service on a throwaway database')),
-    'serve-stop': optional(command('the command that stops what serve started')),
-    seed: optional(command('the command that seeds data in every state a screen can show')),
+    serve: optional(command('the command that serves the app or service on a throwaway database with no data, printing a `url: <its URL>` line and, when it has sign-in, a `login: <how to sign in>` line, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it')),
+    'serve-stop': optional(command('the command that stops what serve started from the checkout it runs in, and nothing else, exiting 0 when nothing is serving')),
+    seed: optional(command('the command that loads a named state a screen can show (one is `empty`) into what serve started, and with no argument lists the states, one per line')),
     'test-one': command('the command that runs a single test file or name'),
     ui: list(
       'the widths in pixels the UI is reviewed at, such as [390, 1280], or [] when there is no UI',
@@ -75,7 +77,7 @@ export function about(key) {
 
 /**
  * The manifest of the project at `dir`, parsed but not validated: `{ manifest }`,
- * or `{ problem }` when it's missing or isn't YAML.
+ * or `{ problem }` when it isn't YAML, or `{ problem, missing: true }` when it's missing.
  * With `at`, it reads the manifest committed at that git ref instead, through `git(args)`, which returns git's stdout.
  */
 export function readManifest(dir, { at, git } = {}) {
@@ -85,7 +87,7 @@ export function readManifest(dir, { at, git } = {}) {
   } catch (error) {
     if (!at && error.code !== 'ENOENT') throw error;
     const where = at ? ` at ${at}` : '';
-    return { problem: { key: MANIFEST, message: `${MANIFEST} is missing${where}`, fix: `add ${MANIFEST} at the project's root` } };
+    return { problem: { key: MANIFEST, message: `${MANIFEST} is missing${where}`, fix: `add ${MANIFEST} at the project's root` }, missing: true };
   }
   try {
     return { manifest: parse(text) };

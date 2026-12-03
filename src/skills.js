@@ -22,7 +22,7 @@ export const installedIn = (agents) => (agents.length > 0 && agents.every((agent
 /** Where a project installs this release's owned skills from: this repo, at the release's tag. */
 const OWNED_SOURCE = 'lordalisat/software-factory';
 /** The owned skills under skills/ that are the factory's (spec decision 3); the rest are the backbone's. */
-const FACTORY_OWNED = ['babysit', 'build', 'open-pr'];
+const FACTORY_OWNED = ['babysit', 'build', 'implement-and-review', 'open-pr'];
 
 /**
  * The skills a project on pack `pack` must lock, for `release` (release.js): the backbone's, the factory's and
@@ -78,7 +78,10 @@ export function readLock(dir) {
   return { problem: { key: LOCK, message: `${LOCK} is not a skills lock`, fix: fix(`fix ${LOCK}`) } };
 }
 
-/** Problems with the lock against `wanted` pins: each skill missing, extra, or from another source or commit. */
+/**
+ * Problems with the lock against `wanted` pins: each pin missing, or locked from another source or commit.
+ * Any other entry is the project's own, and none of the factory's business; one named like a pin is that pin's entry.
+ */
 export function lockProblems(skills, wanted) {
   const problem = (name, message, fix) => ({ key: `${LOCK}: ${name}`, message: `${name} ${message}`, fix });
   const reinstall = (pin) =>
@@ -101,11 +104,36 @@ export function lockProblems(skills, wanted) {
     }
     return [];
   });
-  const names = wanted.map((pin) => pin.name);
-  const extra = Object.keys(skills)
-    .filter((name) => !names.includes(name))
-    .map((name) => problem(name, "is in the lock but the release doesn't pin it", `remove it with npx skills remove ${name}`));
-  return [...missing, ...changed, ...extra];
+  return [...missing, ...changed];
+}
+
+/**
+ * The folders under .claude/skills and .agents/skills of the project in `dir`, of skills named like one of `pins`,
+ * that hold files git tracks: the project's own skills, which installing the pins would replace. A folder with the
+ * release's own content for that skill isn't one: it's the factory's copy, committed or staged. `git(args)` returns
+ * git's stdout in the project; outside a git repo there are none.
+ */
+export function ownSkillClashes(git, pins, dir) {
+  const folders = pins.flatMap((pin) => [`.claude/skills/${pin.name}`, `.agents/skills/${pin.name}`].map((folder) => ({ folder, pin })));
+  let tracked;
+  try {
+    tracked = git(['ls-files', '--', ...folders.map(({ folder }) => folder)]).split('\n').filter(Boolean);
+  } catch {
+    return [];
+  }
+  return folders
+    .filter(({ folder }) => tracked.some((file) => file.startsWith(`${folder}/`)))
+    .filter(({ folder, pin }) => !pin.hash || !existsSync(join(dir, folder)) || folderHash(join(dir, folder)) !== pin.hash)
+    .map(({ folder }) => folder);
+}
+
+/** Problems with ownSkillClashes: each tracked skill folder named like one of `pins`. */
+export function clashProblems(git, pins, dir) {
+  return ownSkillClashes(git, pins, dir).map((folder) => ({
+    key: folder,
+    message: `${folder} is a skill the project commits, named like ${folder.split('/').pop()}, which the release pins`,
+    fix: "rename the project's skill: its folder and the name: in its SKILL.md",
+  }));
 }
 
 /** Problems with an owned skill's lock entry: it must come from this repo at the release's tag, with the release's content. */
@@ -136,21 +164,28 @@ export function hashProblems(skills, dir, root = INSTALLED) {
 }
 
 /**
- * Problems with Claude Code's mirror of the skills named `names` (spec decision 18), when the agents needsMirror:
- * each installed under .agents/skills must be in .claude/skills with the same content, and none may be there alone.
- * A skill in neither isn't a problem; the restore installs both.
+ * Problems with Claude Code's mirror (spec decision 18) of the skills named `names`: each in .agents/skills must
+ * be in .claude/skills with the same content, and none may be there alone. Those in `locked` the skills CLI mirrors;
+ * the others are the project's own, which init and upgrade link. A skill in neither isn't a problem; the restore installs both.
  */
-export function mirrorProblems(names, dir) {
+export function mirrorProblems(names, dir, locked = names) {
   const content = (folder) => (existsSync(join(dir, folder, 'SKILL.md')) ? folderHash(join(dir, folder)) : null);
   const remirror = 'mirror it with npx skills install --agent claude-code';
-  return [...names].sort().flatMap((name) => {
+  return [...new Set(names)].sort().flatMap((name) => {
     const [installed, mirrored] = [content(join(INSTALLED, name)), content(join(MIRROR, name))];
     const key = `${MIRROR}/${name}`;
+    const relink = locked.includes(name) ? remirror : `link it with ln -s ../../${INSTALLED}/${name} ${key}, and commit the link`;
     if (installed === mirrored) return [];
-    if (!mirrored) return [{ key, message: `${key} is missing, so Claude Code doesn't see ${name}`, fix: remirror }];
+    if (!mirrored) return [{ key, message: `${key} is missing, so Claude Code doesn't see ${name}`, fix: relink }];
     const message = installed ? `${key} differs from ${INSTALLED}/${name}` : `${key} is in the mirror but not in ${INSTALLED}`;
-    return [{ key, message, fix: `remove ${key} and ${remirror}` }];
+    return [{ key, message, fix: `remove ${key} and ${relink}` }];
   });
+}
+
+/** The skill folders under .agents/skills in the project at `dir`: the pins installed there, and the project's own. */
+export function sharedSkills(dir) {
+  const root = join(dir, INSTALLED);
+  return existsSync(root) ? readdirSync(root).filter((name) => existsSync(join(root, name, 'SKILL.md'))).sort() : [];
 }
 
 /** A skill folder's content hash, as the skills CLI computes it. */

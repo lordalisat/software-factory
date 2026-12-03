@@ -26,6 +26,9 @@ A skill we don't own, installed in projects from its own source at the commit th
 An owned skill that takes an upstream skill's name and wraps it, while the upstream skill is installed under a prefixed name the override calls.
 _Avoid_: Fork (a fork copies upstream; an override calls it)
 
+**Project skill**:
+A skill of the project's own: a folder it commits under `.agents/skills/`, or an entry in its skills lock the release doesn't pin. The factory leaves it alone, but none may share the name of a skill the release pins.
+
 **Shadowing**:
 A personal skill with the same name as a skill the project pins, which some agents prefer over the project's.
 
@@ -39,7 +42,7 @@ _Avoid_: Gate (for the general idea)
 The checkpoint before building: an agent judges whether a spec has what's needed to build from.
 
 **Before-PR checkpoint**:
-The checkpoint before a PR is opened: the check and the code, experience and security reviews, run on the branch.
+The checkpoint before a PR is opened: the check, a run of any build environment the diff changes, and the code, experience and security reviews, run on the branch.
 _Avoid_: Gate, ship-check
 
 **Doctor**:
@@ -90,8 +93,11 @@ The role that makes a batch's closing changes in its PR, such as marking tickets
 An optional role: a mechanical check of a spec that runs before spec ready.
 
 **Build**:
-The factory skill that takes a batch from next batch to an open PR, calling the pack's roles around the checkpoints.
+The factory skill that takes a batch from next batch to an open PR: it agrees the batch and checks the spec, then hands the batch to implement-and-review and open-pr.
 _Avoid_: ship
+
+**Implement and review**:
+The factory skill that runs the implement role on a batch or a list of fixes, then the before-PR checkpoint, sending its findings back to the implement role until it's clean. `build` and babysitting both go through it.
 
 **Babysitting**:
 Watching an open PR until it's merged, closed or idle, fixing failing checks and answering review comments. It's done in **passes**: one look at the PR that handles what's new on it, then reports.

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Run a command in the project's devcontainer: ./dev <command>…, from the main checkout or a worktree under it; ./dev alone opens a shell there.
+# It's `factory dev` at the release factory.yaml pins.
+# ./check, ./serve and ./seed start with `. ./dev --rerun "$@"`: on the host, in a project with a devcontainer, that
+# runs the script there instead, which has the toolchain; elsewhere it returns, and the script goes on.
+if [ "${1:-}" = --rerun ]; then
+  shift
+  if [ -f .devcontainer/devcontainer.json ] && [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ]; then exec ./dev "./$(basename "$0")" "$@"; fi
+  return 0 2>/dev/null || exit 0
+fi
+set -euo pipefail
+pin=$(sed -n 's/^factory: *//p' "$(dirname "$0")/factory.yaml" | tr -d "\"' \r")
+case "$pin" in *.*) pin="v$pin" ;; esac
+exec npx -y --allow-git=root "github:lordalisat/software-factory#$pin" dev "$@"

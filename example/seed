@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Seed the throwaway data with every state the page can show: ./seed [empty|some|many].
+# Load one named state the page can show into the throwaway data: ./seed <state>. ./seed alone lists the states, one per line.
 set -euo pipefail
 state="${TMPDIR:-/tmp}/factory-example"
 mkdir -p "$state"
-case "${1:-some}" in
+if [ -z "${1:-}" ]; then printf '%s\n' empty some many; exit 0; fi
+case "$1" in
   empty) echo '[]' ;;
   some) echo '[{"title":"Write the spec","done":true},{"title":"Build the batch","done":false}]' ;;
   many) node -e 'console.log(JSON.stringify(Array.from({length:50},(_,i)=>({title:`Todo ${i+1}`,done:i%3===0}))))' ;;
-  *) echo "usage: ./seed [empty|some|many]" >&2; exit 2 ;;
+  *) echo "usage: ./seed <state>; the states are empty some many" >&2; exit 2 ;;
 esac > "$state/todos.json"

@@ -29,6 +29,9 @@ const AGENTS = {
 /** The supported agents, by the names the manifest and the person's config use. */
 export const AGENT_NAMES = Object.keys(AGENTS);
 
+/** The program supported agent `agent` runs as, such as `claude`. */
+export const agentProgram = (agent) => AGENTS[agent].command('', false)[0];
+
 /** The API keys supported agent `agent` can run on in CI, any one of which is enough. */
 export const keysFor = (agent) => AGENTS[agent].keys;
 

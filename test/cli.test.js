@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { home, project, validManifest } from './fixtures.js';
 
@@ -13,7 +14,7 @@ const factory = (dir, ...args) => factoryWith(home(), dir, ...args);
 test('factory doctor on a conforming project prints one passing line per rule and exits 0', () => {
   const { status, stdout } = factory(project(), 'doctor');
 
-  assert.equal(stdout, '✓ manifest\n✓ manifest schema\n✓ run contract\n✓ skills lock\n✓ installed skills\n✓ skills mirror\n✓ pack roles\n✓ pack setup\n✓ CI workflow\n✓ accepted exceptions\n✓ shadowing\n');
+  assert.equal(stdout, '✓ manifest\n✓ manifest schema\n✓ run contract\n✓ skills lock\n✓ installed skills\n✓ skills mirror\n✓ pack roles\n✓ pack setup\n✓ CI workflow\n✓ agent files\n✓ accepted exceptions\n✓ shadowing\n');
   assert.equal(status, 0);
 });
 
@@ -32,6 +33,7 @@ test('factory doctor prints a failing rule with the key and its fix, and exits 1
       '✓ pack roles\n' +
       '✓ pack setup\n' +
       '✓ CI workflow\n' +
+      '✓ agent files\n' +
       '✓ accepted exceptions\n' +
       '✓ shadowing\n',
   );
@@ -46,15 +48,16 @@ test('factory doctor names a run contract command that is missing, and exits 1',
     '✓ manifest\n' +
       '✓ manifest schema\n' +
       "✗ run contract: run.serve runs ./serve, which doesn't exist\n" +
-      '    fix: add ./serve to the project, or point run.serve in factory.yaml at the command that serves the app or service on a throwaway database\n' +
+      '    fix: add ./serve to the project, or point run.serve in factory.yaml at the command that serves the app or service on a throwaway database with no data, printing a `url: <its URL>` line and, when it has sign-in, a `login: <how to sign in>` line, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it\n' +
       "✗ run contract: run.serve-stop runs ./serve, which doesn't exist\n" +
-      '    fix: add ./serve to the project, or point run.serve-stop in factory.yaml at the command that stops what serve started\n' +
+      '    fix: add ./serve to the project, or point run.serve-stop in factory.yaml at the command that stops what serve started from the checkout it runs in, and nothing else, exiting 0 when nothing is serving\n' +
       '✓ skills lock\n' +
       '✓ installed skills\n' +
       '✓ skills mirror\n' +
       '✓ pack roles\n' +
       '✓ pack setup\n' +
       '✓ CI workflow\n' +
+      '✓ agent files\n' +
       '✓ accepted exceptions\n' +
       '✓ shadowing\n',
   );
@@ -104,4 +107,22 @@ test('factory find-shadowed without a skill is a usage error', () => {
 
   assert.match(stderr, /^usage: factory find-shadowed <skill>\.\.\./);
   assert.equal(status, 2);
+});
+
+test('factory clean-up is a command, listed in the usage', () => {
+  const { status, stderr } = factory(project(), 'clean-up', '--bogus');
+  assert.match(stderr, /^usage: factory clean-up \[--session\] \[-n\]/);
+  assert.equal(status, 2);
+
+  assert.match(factory(project(), 'help').stdout, /^ {2}clean-up \[--session\] \[-n\]$/m);
+});
+
+test('factory --version and -v print the version the factory ships as, from its package.json', () => {
+  for (const flag of ['--version', '-v']) {
+    const { status, stdout } = factory(project(), flag);
+    // The release bumps package.json, so the expected version is read from it, the source the flag names.
+    assert.equal(stdout, `${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}\n`, flag);
+    assert.match(stdout, /^\d+\.\d+\.\d+(-[\w.]+)?\n$/);
+    assert.equal(status, 0);
+  }
 });

@@ -4,17 +4,18 @@
 
 # The upstream skills this pack pins, like pins.yaml's (their part is the pack's name).
 # grill-with-docs, to-spec, to-questionnaire and wayfinder (with research and prototype,
-# which it calls) reach a spec; to-tickets, triage and implement fill the roles.
+# which it calls) reach a spec; to-tickets and triage cut and sort the work. `userOnly: true` marks a skill whose
+# upstream SKILL.md sets disable-model-invocation: only a person may start it, so no role may name it, and the pack's
+# own implement carries the upstream implement's steps instead of wrapping it (ADR 0001, amended 2026-12-02).
 pins:
   - name: to-tickets
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: triage
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
-  - name: implement
-    source: mattpocock/skills
-    commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: research
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
@@ -24,15 +25,19 @@ pins:
   - name: wayfinder
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: grill-with-docs
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: to-spec
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
   - name: to-questionnaire
     source: mattpocock/skills
     commit: 6f7f7831a625f040a8e06a0e7954826b87ce775a
+    userOnly: true
 
 # The skill that fills each of the factory's roles: next-batch, implement, close, and optionally spec-check.
 # Each must be pinned above or owned under skills/. Pocock names no spec check.
@@ -41,9 +46,22 @@ roles:
   implement: implement
   close: close-batch
 
+# What factory init asks the person, at a terminal, for the setup step: each fills one of its flags, `--<flag> <value>`,
+# with one of `choices` (`default` when they press Enter). init asks only for flags not already given after `--`.
+questions:
+  - flag: tracker
+    about: where the pack keeps its specs and tickets, as markdown files in the repo or as GitHub issues
+    choices: [markdown, github]
+    default: markdown
+  - flag: domain
+    about: "the shape of the project's domain docs: one glossary and ADR folder (single), or one per context, listed in GLOSSARY-MAP.md (multi)"
+    choices: [single, multi]
+    default: single
+
 # Commands relative to this folder, run from the project's root.
-# The setup step writes the issue tracker docs (with their wayfinding operations) and the triage label docs:
-# setup.js [--tracker markdown|github], markdown by default. It never overwrites a doc the project has.
+# The setup step writes the issue tracker docs (with their wayfinding operations), the triage label docs and the domain docs,
+# and points AGENTS.md at them: setup.js [--tracker markdown|github] [--domain single|multi], markdown and single by default.
+# It never overwrites a doc the project has.
 setup: setup.js
 # The setup check exits 0 when the project is set up; otherwise it prints each problem on a line,
 # with its fix on the next line after "fix:", and exits non-zero.
