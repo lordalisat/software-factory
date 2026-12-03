@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { home, project, validManifest } from './fixtures.js';
 
@@ -114,4 +115,14 @@ test('factory clean-up is a command, listed in the usage', () => {
   assert.equal(status, 2);
 
   assert.match(factory(project(), 'help').stdout, /^ {2}clean-up \[--session\] \[-n\]$/m);
+});
+
+test('factory --version and -v print the version the factory ships as, from its package.json', () => {
+  for (const flag of ['--version', '-v']) {
+    const { status, stdout } = factory(project(), flag);
+    // The release bumps package.json, so the expected version is read from it, the source the flag names.
+    assert.equal(stdout, `${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}\n`, flag);
+    assert.match(stdout, /^\d+\.\d+\.\d+(-[\w.]+)?\n$/);
+    assert.equal(status, 0);
+  }
 });

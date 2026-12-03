@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // The factory CLI: it only dispatches. Each command is `(args, { cwd, env, out, err }) => exit code`, or a promise of one.
+import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { beforePr } from '../src/before-pr.js';
 import { cleanUp } from '../src/clean-up.js';
@@ -14,7 +15,7 @@ import { answer, run } from '../src/run.js';
 import { findShadowed } from '../src/shadowing.js';
 import { upgrade } from '../src/upgrade.js';
 
-const USAGE = `usage: factory <command>
+const USAGE = `usage: factory <command>, or factory --version
 
 commands:
   doctor [--session-start]
@@ -101,6 +102,8 @@ const io = {
 
 if (Object.hasOwn(COMMANDS, command)) {
   process.exitCode = await COMMANDS[command](args, io);
+} else if (['--version', '-v'].includes(command)) {
+  console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
 } else if (!command || ['help', '-h', '--help'].includes(command)) {
   console.log(USAGE);
 } else {
