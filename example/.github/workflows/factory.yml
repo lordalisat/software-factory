@@ -3,17 +3,20 @@
 # and `factory upgrade` replaces it with the next release's.
 #
 # The project's ruleset requires the factory job on the default branch, and requires branches to be up to
-# date before merging.
+# date before merging. The factory job also runs on a push to the default branch, so a merge gets its check.
 name: factory
 
 on:
   pull_request:
+  push:
+    branches: [main, master]
 
 permissions:
   contents: read
 
 jobs:
   factory:
+    if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,10 +60,12 @@ jobs:
   # agents in factory.yaml, with the spec from the PR's Spec: line, and posts its report as a PR comment.
   # The ruleset doesn't require this job, and a review's verdict never fails it, so it never blocks a merge.
   # It runs on the agent's API key as a repo secret: ANTHROPIC_API_KEY for claude-code, OPENAI_API_KEY for
-  # codex, either for opencode and pi. Without one the review is skipped; PRs from forks get no secrets.
+  # codex, either for opencode and pi. Without one the review is skipped, saying so in one PR comment that a rerun
+  # updates; PRs from forks get no secrets.
   # The agent reads a diff anyone with push access wrote, so the reviews' step gets only the API key it runs on
   # and the GitHub token it posts with, and no other secret.
   review:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:
@@ -111,7 +116,21 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
+          if [ -z "$ANTHROPIC_API_KEY$OPENAI_API_KEY" ]; then
+            case "$(yq '.agents[0]' factory.yaml)" in
+              claude-code) key=ANTHROPIC_API_KEY ;;
+              codex) key=OPENAI_API_KEY ;;
+              *) key='ANTHROPIC_API_KEY or OPENAI_API_KEY' ;;
+            esac
+            mark='<!-- factory: review skipped -->'
+            body="review skipped: no $key secret $mark"
+            id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq ".[] | select(.body | contains(\"$mark\")) | .id" | head -n 1)
+            if [ -n "$id" ]; then gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f "body=$body" >/dev/null
+            else gh pr comment "$PR" --body "$body"; fi
+            exit 0
+          fi
           # Each review posts its own comment; one failing doesn't stop the next.
           factory review security || failed=1
           factory review code-review || failed=1

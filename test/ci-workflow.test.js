@@ -111,8 +111,34 @@ test('the required factory job needs no agent, no API key and no secret', () => 
   assert.doesNotMatch(job, /claude|codex|opencode|anthropic|openai|api.key|review/i);
 });
 
-test('the workflow runs on pull requests only', () => {
-  assert.deepEqual(Object.keys(parse(template).on), ['pull_request']);
+test('the workflow runs on pull requests, and the factory job (not the review job) on a push to the default branch', () => {
+  const { on } = parse(template);
+  assert.deepEqual(Object.keys(on), ['pull_request', 'push']);
+  assert.deepEqual(on.push.branches, ['main', 'master']);
+  assert.equal(jobs.factory.if, "github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch");
+  assert.equal(jobs.review.if, "github.event_name == 'pull_request'");
+});
+
+/** The reviews' step run with no API key, for `agent`, with a fake gh that logs its calls and lists `comments`' ids for the marker. */
+function skippedReview(agent, comments = '') {
+  const bin = mkdtempSync(join(tmpdir(), 'factory-gh-'));
+  const log = join(bin, 'calls');
+  const reviews = jobs.review.steps.find((step) => step.run?.includes('factory review')).run;
+  const gh = `printf '%s\\n' "gh $*" >> ${log}; case "$*" in *--jq*) printf '${comments}' ;; esac`;
+  const { stdout } = runStep(`export PR=12; unset ANTHROPIC_API_KEY OPENAI_API_KEY; ${reviews}`, agent, { gh, factory: 'echo "factory $*"' });
+  return { stdout, calls: readFileSync(log, 'utf8').trim().split('\n') };
+}
+
+test('with no API key, the review job posts one line saying the review was skipped, and updates that comment on a rerun', () => {
+  const MARK = '<!-- factory: review skipped -->';
+  const first = skippedReview('claude-code');
+  assert.doesNotMatch(first.stdout, /factory review/);
+  assert.deepEqual(first.calls.slice(1), [`gh pr comment 12 --body review skipped: no ANTHROPIC_API_KEY secret ${MARK}`]);
+
+  const rerun = skippedReview('codex', '991\\n');
+  assert.deepEqual(rerun.calls.slice(1), [`gh api --method PATCH repos/o/p/issues/comments/991 -f body=review skipped: no OPENAI_API_KEY secret ${MARK}`]);
+
+  assert.match(skippedReview('pi').calls.at(-1), /no ANTHROPIC_API_KEY or OPENAI_API_KEY secret/);
 });
 
 test('the review job runs factory review security and code-review, advisory, posting with the job token', () => {
@@ -122,7 +148,8 @@ test('the review job runs factory review security and code-review, advisory, pos
   const last = review.steps.at(-1);
   for (const axis of ['security', 'code-review']) assert.match(last.run, new RegExp(`^factory review ${axis} \\|\\| failed=1$`, 'm'));
   assert.match(last.run, /exit "\$\{failed:-0\}"\n$/);
-  assert.deepEqual(Object.keys(last.env), ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GH_TOKEN']);
+  assert.deepEqual(Object.keys(last.env), ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GH_TOKEN', 'PR']);
+  assert.equal(last.env.PR, '${{ github.event.pull_request.number }}');
 });
 
 test("the review job installs the factory at the release factory.yaml pins, and the reviews' step holds only its API keys and the job token", () => {
