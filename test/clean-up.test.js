@@ -230,3 +230,11 @@ test('an unknown argument prints the usage and exits 2', () => {
   assert.equal(status, 2);
   assert.match(out, /usage: factory clean-up \[--session\] \[-n\]/);
 });
+
+test('with no worktree or branch to remove, clean-up and clean-up -n say so', () => {
+  for (const args of [[], ['-n']]) {
+    const r = repo({ worktrees: [{ branch: 'wip' }] });
+    assert.match(cleanUpIn(r, args).out, /^nothing to remove: no worktree or branch is merged$/m, args.join(' '));
+  }
+  assert.doesNotMatch(cleanUpIn(repo({ worktrees: [{ branch: 'feature', merged: 'ancestor' }] })).out, /nothing to remove/);
+});

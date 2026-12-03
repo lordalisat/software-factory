@@ -170,6 +170,7 @@ function sweep({ cwd, git, gh, run, dry, out }) {
     say(`${would('deleted', 'would delete')}: branch ${branch} (gone on origin, ${done})`);
   }
 
+  if (!lines.some((l) => /^(would )?(remove|delete|prune)d?:/.test(l))) say('nothing to remove: no worktree or branch is merged');
   if (!dry) inMain(['worktree', 'prune']);
 
   const onBranch = inMain(['symbolic-ref', '--short', 'HEAD']).trim();
