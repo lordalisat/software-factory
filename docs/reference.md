@@ -126,7 +126,7 @@ The backbone's and the factory's own skills live in `skills/<name>/`, one folder
 - **`spec-review`**: the spec-ready checkpoint. Given a spec's path, a reviewer in a fresh context judges whether it's ready to build from: testable acceptance criteria, no open questions, nothing against the glossary or the ADRs. It answers pass or fail with findings. The reviewer's brief is `REVIEW.md`, so it starts from only the spec and its rules.
 - **`security-review`**: the before-PR checkpoint's review of a branch's diff for injection, leaked secrets, broken access and unsafe handling, each finding at a file and line.
 - **`code-review`**: an override ([ADR 0001](adr/0001-upstream-skills-with-wrapping-overrides.md)). It takes the spec's path and runs `upstream-code-review` with it, so the Spec axis reviews against the spec it's given. Without a spec only the Standards axis runs. The brief for `factory review code-review` is the quoted section at the end of its `SKILL.md`.
-- **`experience-review`**: the before-PR checkpoint's review of a UI change in the running app. A reviewer in a fresh context serves the app with `run.serve`, seeds each state with `run.seed`, and walks the screens the diff touches at every width in `run.ui` against a UX baseline, with screenshots and a colour-contrast check. A seed missing a state the diff adds is a hard finding; any other state it lacks is a gap. Its brief is `REVIEW.md`. A project whose `run.ui` is `[]` has nothing to review.
+- **`experience-review`**: the before-PR checkpoint's review of a UI change in the running app. A reviewer in a fresh context serves the app with `run.serve`, opens it at its `url:` line, loads each state the touched screens need with `run.seed <state>` (`empty` included), and walks the screens the diff touches at every width in `run.ui` against a UX baseline, with screenshots and a colour-contrast check. A seed missing a state the diff adds is a hard finding; any other state it lacks is a gap. Its brief is `REVIEW.md`. A project whose `run.ui` is `[]` has nothing to review.
 - **`clean-up`**: tidies up at two moments, through `factory clean-up`. At the end of a session it stops the app with `factory clean-up --session` and removes the temporary files the session made, keeping the change. After a merge it runs the sweep, `factory clean-up`, and passes on what it kept and why; from inside a done worktree it stops what that worktree served, has the agent leave and remove it by its own means, then sweeps from the main checkout. `babysit` runs it when its PR merges.
 - **`build`** (the factory's): takes a batch from a ready spec to its PR. It reads the roles with `factory roles` and refuses while a skill it uses is shadowed. It asks the pack's next-batch role for a batch and goes on once the person agrees (or takes a batch it's handed), runs the spec check if there is one and `spec-review`, and stops before any code when the spec isn't ready. It hands the batch to `implement-and-review`, then to `open-pr`.
 - **`implement-and-review`** (the factory's): takes what to build, a batch's tickets or a list of fixes (checkpoint findings, failing checks with their cause, review-comment changes), and the spec's path. It reads the roles and refuses while a skill it uses is shadowed. It runs the pack's implement role, passing its questions to the person (in a run, ending with a `question:` line), then the before-PR checkpoint (the check, the environment run of a changed build environment, `code-review`, `experience-review` when the diff touches a UI, `security-review`), labels the PR's impact, and has the implement role fix the findings and reruns until it's clean, recording each cycle with `factory before-pr record`; after five cycles without a clean one it asks the person. With nothing to build it runs only the checkpoint. It runs `clean-up` when a review served the app.
@@ -145,9 +145,9 @@ pack: pocock # how this project writes its specs; its version comes with the rel
 
 run: # the run contract: one command per role
   check: ./check # everything a PR must pass, as CI runs it
-  serve: ./serve # the app or service on a throwaway database; a CLI or a library leaves it out
+  serve: ./serve # the app or service on a throwaway database, with no data, printing `url: <URL>` and, with sign-in, `login: <how>`; a CLI or a library leaves it out
   serve-stop: ./serve stop # stops what serve started from this checkout, and nothing else; exits 0 when nothing is serving
-  seed: ./seed # optional: data in every state a screen can show
+  seed: ./seed # optional: `./seed <state>` loads a named state a screen can show (one is `empty`); `./seed` alone lists the states, one per line
   test-one: ./check --one # a single test file or name
   ui: [390, 1280] # the widths the UI is reviewed at, or [] when there is no UI
   coverage: # optional: the tests with coverage
@@ -163,7 +163,7 @@ exceptions: # optional: rules this project is excused from; the list can only sh
 
 There's no pack binding. The spec's path is passed to each checkpoint and recorded in the PR, so no backbone code needs to know where a pack keeps its specs.
 
-The **run contract** names one command per role, so no factory skill or command hard-codes `./check` or a port. In a repo we own, these are scripts from a stack template. In a client's repo, they map onto what's already there.
+The **run contract** names one command per role, so no factory skill or command hard-codes `./check` or a port. `serve` starts the app with no data and prints a `url: <the app's URL>` line, and a `login: <how to sign in>` line when the app has sign-in; `experience-review` and the Pocock pack's `implement` open the app there. `seed <state>` loads one named state into what `serve` started (`empty` is always one), and `seed` with no argument lists the states, one per line, so a review can load each state a screen needs by name. In a repo we own, these are scripts from a stack template. In a client's repo, they map onto what's already there.
 
 ## Working on this repo
 
@@ -171,7 +171,7 @@ The **skill lint** (`scripts/lint-skills.js`) reads every Markdown file in `skil
 
 `./check` runs the lint (oxlint), the skill lint, the tests (`node:test`), then the doctor and the check on `example/`. It's what CI runs on every PR.
 
-`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed [empty|some|many]`, and `./coverage`, which writes `reports/lcov.info`), the Pocock pack's tracker docs, its skills lock, a devcontainer that restores the skills, and one page. Later work builds and tests against it.
+`example/` is a small project with a hand-written manifest, its run contract (`./check`, `./serve`, `./serve stop`, `./seed <empty|some|many>`, which lists its states with no argument, and `./coverage`, which writes `reports/lcov.info`), the Pocock pack's tracker docs, its skills lock, a devcontainer that restores the skills, and one page. Later work builds and tests against it.
 
 ```sh
 npm ci

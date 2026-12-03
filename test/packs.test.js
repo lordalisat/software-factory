@@ -406,3 +406,10 @@ test("batch's frontier refuses a spec with no issues folder", () => {
   assert.equal(run.status, 1);
   assert.match(run.stderr, /no tickets at nowhere\/issues/);
 });
+
+test("the Pocock pack's implement adds a new state as a named seed state, and opens the app at serve's url: line with its login: line", () => {
+  const text = readFileSync(join(repo, 'packs/pocock/skills/implement/SKILL.md'), 'utf8');
+  assert.match(text, /named state `run\.seed` loads/);
+  assert.match(text, /`url:`/);
+  assert.match(text, /`login:`/);
+});

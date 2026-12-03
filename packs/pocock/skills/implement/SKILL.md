@@ -22,7 +22,7 @@ For a ticket reference, fetch the ticket from the issue tracker (`docs/agents/is
 
 Don't run `code-review` when the work is done: the before-PR checkpoint reviews it next.
 
-When the manifest, `factory.yaml`, has `run.seed` and the work adds a state a screen can show (a new kind of value, a new section, a new mark on a row), add data in that state to what `run.seed` seeds, in the same batch, so every later look at the app can open that state in one step.
+When the manifest, `factory.yaml`, has `run.seed` and the work adds a state a screen can show (a new kind of value, a new section, a new mark on a row), add it as a named state `run.seed` loads (`run.seed <state>`; `run.seed` alone lists them), in the same batch, so every later look at the app can open that state in one step.
 
 For a list of fixes, make each item its own change: a behaviour gets its test first, and a fix with no behaviour to test, such as a lint failure, is made directly. Fix the cause, never the check.
 
@@ -32,8 +32,8 @@ When you need the person's answer, ask the one who ran this role and wait for it
 
 Green tests rarely catch a broken layout, a dead end or a wrong empty state; only the running app shows them. So when `run.ui` lists widths and the work changes what a user sees (components, views, routes, styles, templates or UI text), look before you hand off:
 
-1. Serve the app with `run.serve`.
-2. Open each screen the work touches, in a browser you can drive, once at each width in `run.ui`, in the states the work adds (with `run.seed`'s data where it has them).
+1. Serve the app with `run.serve`. It starts with no data; open it at the `url:` line it prints, and sign in as its `login:` line says.
+2. Open each screen the work touches, in a browser you can drive, once at each width in `run.ui`, in the states the work adds (loaded with `run.seed <state>` where it has them, `empty` included).
 3. Fix what's visibly broken, as its own committed change, and look again.
 4. Stop the app with `run.serve-stop`, also when you stop early.
 

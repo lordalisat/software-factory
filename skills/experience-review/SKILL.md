@@ -25,4 +25,4 @@ Done when the reviewer's report is back.
 
 ## 4. Report
 
-Present the report under an `## Experience` heading, beside the other reviews' headings rather than merged into them. A seed that lacks a state the diff adds is a hard finding; any other state it lacks is a gap. End with one line: **fail** when there's any hard finding, else **pass**, with the counts of hard findings and judgement calls, and the worst one. List the screenshot paths for whoever writes the PR; its evidence describes in words what the review saw.
+Present the report under an `## Experience` heading, beside the other reviews' headings rather than merged into them. The reviewer loads each state the touched screens need by name with `run.seed <state>`, `empty` included. A seed that lacks a state the diff adds is a hard finding; any other state it lacks is a gap. End with one line: **fail** when there's any hard finding, else **pass**, with the counts of hard findings and judgement calls, and the worst one. List the screenshot paths for whoever writes the PR; its evidence describes in words what the review saw.

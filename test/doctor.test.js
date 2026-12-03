@@ -212,7 +212,7 @@ test('a project with a UI needs serve and serve-stop, naming the UI as why', () 
     {
       key: 'run.serve',
       message: 'run.serve is missing, and run.ui names widths to review the UI at',
-      fix: 'add run.serve to factory.yaml, or set run.ui to [] when the project has no UI: the command that serves the app or service on a throwaway database, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it',
+      fix: 'add run.serve to factory.yaml, or set run.ui to [] when the project has no UI: the command that serves the app or service on a throwaway database with no data, printing a `url: <its URL>` line and, when it has sign-in, a `login: <how to sign in>` line, stoppable by serve-stop from the same checkout: it tags what it starts with the checkout, or keeps its PIDs or state under it',
     },
     {
       key: 'run.serve-stop',

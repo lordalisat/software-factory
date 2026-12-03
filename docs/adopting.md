@@ -81,7 +81,7 @@ The manifest's `run` section names one command per role, so no skill hard-codes 
 
 - `check`: everything a PR must pass, as CI runs it;
 - `serve` and `serve-stop`: the app on a throwaway database, and stopping it; a project with nothing to serve, such as a CLI or a library, leaves both out. `serve-stop` stops what `serve` started *from the checkout it runs in*, and nothing else, and exits 0 when nothing is serving: `factory clean-up` runs it in each merged worktree before removing it, and never stops a process itself. So `serve` must be stoppable that way: it tags what it starts with the checkout (for example, Chores puts `CHORES_SERVE=<checkout path>` in the environment), or keeps its PIDs or state under the checkout;
-- `seed` (optional): data in every state a screen can show;
+- `seed` (optional): `seed <state>` loads a named state a screen can show (one is `empty`) into what `serve` started, and `seed` alone lists the states, one per line. `serve` itself starts with no data, and prints `url: <the app's URL>` and, when the app has sign-in, `login: <how to sign in>`;
 - `test-one`: a single test file or test name;
 - `ui`: the widths the UI is reviewed at, or `[]` when there's no UI;
 - `coverage` (optional): a command that runs the tests with coverage, and the lcov or Cobertura report it writes.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Serve the app on a throwaway database: ./serve, or ./serve stop. Prints its URL, login and ports.
+# Serve the app on a throwaway database, with no data: ./serve, or ./serve stop.
+# Prints its URL as `url: <url>`, how to sign in as `login: <how>` when the app has sign-in, and its ports.
 # Ports: API_PORT (5080), WEB_PORT (5173) and DB_PORT (5433); SERVE_WAIT, the seconds each may take to answer (120).
 # State and logs: .factory/serve/.
 set -euo pipefail
@@ -101,7 +102,8 @@ set +m
 
 await "answers $api_port" "$state/api.log"
 await "answers $web_port" "$state/web.log"
-echo "http://127.0.0.1:$web_port (login: $login)"
+echo "url: http://127.0.0.1:$web_port"
+[ "$login" = none ] || echo "login: $login"
 case "$database" in
   postgres | sqlserver) echo "ports: web $web_port, api $api_port, database $db_port ($database)" ;;
   *) echo "ports: web $web_port, api $api_port" ;;
